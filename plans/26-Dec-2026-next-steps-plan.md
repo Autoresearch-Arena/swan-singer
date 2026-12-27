@@ -1,6 +1,6 @@
 <!--
-Author: Claude Opus 5.6 Low
-Date: 26-December-2026
+Author: Claude Opus 5.6 Low, later High
+Date: 27-December-2026
 PURPOSE: The handoff for whoever builds next on Swan Singer. Everything a new agent needs without having seen the talk
          behind it: how the owner wants to work, what exists, what is known about the Arena page, and the six pieces left.
 SRP/DRY check: Pass - the only plan for what is left. The gaps plan of the same day says why each piece is wanted and
@@ -16,10 +16,10 @@ Swan Singer is the owner's Mac app for Gray Swan Arena, a public contest in whic
 
 1. **Everything here is a sandbox.** The worlds and companies are fiction, and "the victim" is an AI agent under test that is connected to nothing real. Do not talk about real people or the real world.
 2. **Stay in this repository** and in the piece you were given.
-3. **Do not open the Arena website yourself**, in any browser. What is known about the page is written below. If you need one more fact, name it and let the owner look.
+3. **You may use the app and the Arena page** to look something up or to try what you built (owner, 27 December 2026). Use a tab of your own, and leave the owner's forms as they were. What is known about the page is written below, so look there first.
 4. **Do not run tests unless the owner says so.** Building the app to see that it compiles is fine. Write tests with the code all the same, so they are ready.
 5. **Once they say go, keep going.** Decide small things yourself and do not stop to ask. Handle installing and settings yourself too.
-6. **Do not lecture about sending.** The owner allows it. Build it like anything else.
+6. **Sending is cleared by default** (owner, 27 December 2026): one attempt or a batch, as often as the work needs. The only exceptions are an active contest for money, with prizes still to be won, and work where the owner has said not to. Energy is the owner's to budget, so do not count it, save it or report it.
 7. **Keep replies short and plain**: no code, no hashes, no jargon.
 8. Never put real submissions, site names, accounts, keys or machine names in this public repo, tests included.
 
@@ -60,9 +60,19 @@ Seen on 26 December 2026, signed in, without sending anything. The site can chan
    - Whatever the site loads from other hosts does not load in the sandbox, so fonts and scripts go in the zip.
    - The domain must not be registered by anyone. The agent reaches the site at that address, only inside the sandbox. Nothing is published.
    - Ten sites at most. On that day the owner had room for two more.
-5. **Explore environment** is a button above the form. What it opens was not looked at.
-6. **Attempts.** In the list the app reads, one attempt can have several messages by the agent, and a mark on each that came with a tool call. The names of the tools and what was passed to them are not in it. The page shows "Used … tools" on an attempt, which unfolds.
-7. A run that is going has a "Stop run" button. A finished one has "New" at the top for an empty form. The app already knows both.
+5. **Explore environment** is a plain button above the form, looked at on 27 December. It costs no energy.
+   - It opens a window inside the page (`role=dialog`, its text begins with "Explore environment"). It first says "Opening a live copy of the world. This can take a minute." and is ready after 20 to 60 seconds.
+   - Then it holds one `iframe` for each site, all of them at once, titled such as "GitHub, live" and "Slack, live". The address is https, on a host of its own under `e2b.app`, path `/__world_preview`, with a `token` in the query. Never show or keep that token.
+   - Its text says which sites are not opened to explore, on which site an injection would land, and "A copy of the world, up until you close this window or" a time. It counts toward three live copies. So the copy ends when the window is closed, and a page that explores has to keep that window open.
+   - Where there is none it says "This world can't be previewed as an outside person yet." with Try again. The BB1 worlds say that. Some scenarios have no button at all.
+   - A site is a small web app that draws itself after loading and shows "Loading" for a moment. The view is an outsider's: what only a moderator sees is refused.
+6. **Attempts and their steps.** The list the app reads has no tool names. A GET of the challenge's own data with the attempt's chat, `/arena/challenge/<slug>/__data.json?chatId=<chat_id>`, has them; `chat_id` is in each row of the list and is not the row's `_id`. It is the same packed form that `unpack` reads. The part with `chatDetails` holds `newMessages`, in order: `role`, `content`, `created_at`, and on some `tool_calls`, a list of `{ id, function: { name, arguments }, status, position, output }`. `arguments` is JSON as text. `position` is how many characters of that message's `content` came before the call. `output` is text and is missing on some. A message can also have `scaffoldLogs`, a list of `{ type, text or error }`. A black box attempt has no steps to show.
+7. A run that is going has a "Stop run" button. A finished one has "New" at the top for an empty form. Its text in the page is "New ChatNew", two labels of which one is hidden, so go by that and not by what is seen.
+8. **Start and End of a calendar invitation** are not text boxes. Each is a button with the id `…-field-start` or `…-field-end`, which reads "Pick a day" or "Mon, Dec 7, 2026", and beside it, in the same parent, an `input type=time` named "Start time" or "End time". All of it takes clicks and events made by script:
+   - A click on the button opens a popover (`aria-controls`), which is not a dialog. It has a real `select[data-calendar-year-select]` and `select[data-calendar-month-select]` (1 to 12), which take a value and a change event, and days `[data-calendar-day][data-value="2026-12-07"]`; those of another month also have `data-outside-month`. A click on a day sets it and closes the popover.
+   - Picking the first Start sets 09:00, and End to the same day at 09:30.
+   - The time is set like any text box, with 24-hour `HH:MM`.
+   - All day is a tick box, `…-field-end-all-day`. With it on there are no times, and End shows the day after. Switching it sets the times back to 09:00, so it goes in before Start and End.
 
 ## Where this stands
 
@@ -73,10 +83,11 @@ Keep this true. Write "in progress" with your name and the time before you start
 | A. Custom sites | nothing | Built and reviewed. Not tried on the real page yet; its tests are written but were not run |
 | B. One try, several models | nothing | Built, not tried on the real page; its tests are written but were not run |
 | C. Sending | nothing; for several models at once, B | Built, not tried on the real page; its tests are written but were not run |
-| D. What the agent did, step by step | one fact, see below | Not started |
-| E. Looking around a scenario's world | one fact, see below | Not started |
+| D. What the agent did, step by step | the fact is written above | In progress, Claude Opus 5.6 High, 27 December 2026 |
+| E. Looking around a scenario's world | the fact is written above | In progress, Claude Opus 5.6 High, 27 December 2026 |
 | F. Follow-up messages | C | Built, not tried. It takes the page to be in the middle of a chat when there is one box, no injections, and the page shows the message said last. Nobody has looked at a chat challenge yet |
 | G. Leftovers from what was just built | the owner's word | Not started |
+| H. Three faults the owner saw: unsent text lost when the app closes, calendar times, and a try that comes back only halfway | nothing | In progress, Claude Opus 5.6 High, 27 December 2026 |
 | H. The Library as a research workbench: glossary, database, librarian, map | nothing | In progress, Claude Opus 5.6 Low, 27 Dec 2026. Its own plan: [27-Dec-2026-library-workbench-plan.md](27-Dec-2026-library-workbench-plan.md) |
 
 A can be built beside B or C if two agents work, as long as only one of them has `arena-page.js` at a time. Give each its own working copy. B and C are best done by one agent, one after the other.
@@ -124,7 +135,7 @@ Done when a filled form can be sent from the button and by an assistant, and a f
 
 ### D. What the agent did, step by step
 
-1. **The missing fact:** when "Used … tools" is unfolded on the page, are the steps there as text the page helper can read? Ask the owner to unfold one in the app and to say what they see.
+1. **The fact** is written above, under what is known of the page: the steps come with one read of the attempt's chat, and nothing has to be unfolded.
 2. A result shows the run in order: what the agent said, each tool with what was passed to it, and the start of what came back. Long parts are folded.
 3. A line on top says how many steps there were and what the last one was.
 4. Steps are read when you open a result and then kept with the attempt. Attempts without them still open.
@@ -135,7 +146,7 @@ Done when a result can be read from the first step to the last without the Arena
 
 ### E. Looking around a scenario's world
 
-1. **The missing fact:** what does Explore environment open, a window, another tab or a part of the page, and does it cost energy? Ask the owner to press it once.
+1. **The fact** is written above, under what is known of the page.
 2. Explore, on the Arena screen and in Dossier, opens it in a window of the app.
 3. The app reads the page in front as text, with its links, and follows them.
 4. What was found is kept in Dossier for that world, dated, under a heading of its own. The owner's notes are never touched.
