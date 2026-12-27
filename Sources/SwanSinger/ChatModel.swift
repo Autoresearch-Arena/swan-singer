@@ -1,9 +1,10 @@
-// Author: Claude Opus 5.6 (Low, later Max and High, then Low)
-// Date: 22-December-2026
+// Author: Claude Opus 5.6 (Low, later Max and High, then Low, on behalf of Mark Barney)
+// Date: 27-December-2026
 // PURPOSE: State behind the Chat screen: the model list and favourites, saved conversations, sending, stopping,
 //          and OpenCode's permission questions. Conversations are kept in
 //          ~/Library/Application Support/Swan Singer/chats.json. Nothing here can reach the Arena.
-// SRP/DRY check: Pass - network work is SwanCore's; who is asked, and in what order, is ModelRoles.
+// SRP/DRY check: Pass - network work is SwanCore's, watching and stopping OpenCode included; who is asked, and in what
+//          order, is ModelRoles.
 import SwanCore
 import Foundation
 import Observation
@@ -167,6 +168,20 @@ final class ChatModel {
             openCodeProblem = error.localizedDescription
             fromOpenCode = []
         }
+        roles.renewLibrarian(from: models)
+    }
+
+    /// What is not on a server of your own, under the headings a menu gives it.
+    var elsewhere: [(title: String, choices: [ModelChoice])] {
+        let byProvider = Dictionary(grouping: fromOpenCode, by: \.source).sorted { $0.key < $1.key }
+        return [("Your Subscriptions", tools)].filter { !$0.1.isEmpty } + byProvider.map { ("OpenCode, \($0.key)", $0.value) }
+    }
+
+    /// Whether a model of any kind can be asked, as of the last look. `servers` knows about your own.
+    func presence(of choice: ModelChoice, servers: ModelsModel) -> ModelsModel.Presence {
+        if case .local = choice.route { return servers.presence(of: choice) }
+        if models.contains(where: { $0.id == choice.id }) { return .there }
+        return loadingModels || models.isEmpty ? .unknown : .missing
     }
 
     /// Asks every server at once. One that is off is simply left out. Not on the main thread, because reading a key can
@@ -390,7 +405,7 @@ final class ChatModel {
         } catch {
             _ = mark(id, Self.isCancel(error) ? Self.stopped : "This answer was cut off.")
             // Never leave an agent working where nobody can see or stop it.
-            if let trouble = await halt(session) { throw EngineError(message: trouble) }
+            if let trouble = await openCode.halt(session) { throw EngineError(message: trouble) }
             throw error
         }
         if let failure, !mark(id, failure) { throw EngineError(message: failure) }
@@ -407,68 +422,18 @@ final class ChatModel {
     /// Sends the prompt and shows the answer as it grows. Returns OpenCode's own reason if the run failed.
     private func follow(_ session: String, text: String, pictures: [ChatPicture], in id: UUID, after before: [ChatMessage], speaker: String) async throws -> String? {
         let prompt = try await openCode.prompt(text, pictures: pictures, in: session)
-        var lastSeenRunning = ContinuousClock.now
-        var misses = 0
-        while true {
-            let asked = ContinuousClock.now
-            do {
-                let running = try await openCode.running()
-                let turn = try await openCode.turn(in: session, after: prompt)
-                let replies = turn.replies.map { reply in
-                    var reply = reply
-                    reply.speaker = speaker
-                    return reply
-                }
-                edit(id) { $0.messages = before + replies }
-                if turn.finished {
-                    // The reply itself usually carries the reason; say it only once.
-                    return turn.replies.contains { $0.problem != nil } ? nil : turn.failure
-                }
-                try await checkQuestions(session, running: running)
-                misses = 0
-                if running.contains(session) { lastSeenRunning = .now }
-                if lastSeenRunning.duration(to: .now) > .seconds(10) {
-                    if !turn.replies.isEmpty { return "OpenCode stopped before finishing." }
-                    misses = Self.patience   // give up now rather than retry
-                    throw EngineError(message: "OpenCode stopped without answering.")
-                }
-            } catch {
-                // One slow answer or a short restart is no reason to abandon a long run.
-                misses += 1
-                if Self.isCancel(error) || misses > Self.patience { throw error }
+        return try await openCode.follow(session, after: prompt) { turn in
+            let replies = turn.replies.map { reply in
+                var reply = reply
+                reply.speaker = speaker
+                return reply
             }
-            // OpenCode sends the pictures back with every look, so after a slow look it is left alone for longer.
-            try await Task.sleep(for: max(.milliseconds(400), asked.duration(to: .now) * 4))
+            edit(id) { $0.messages = before + replies }
+        } meanwhile: { running in
+            let waits = try await openCode.waits(under: session, running: running)
+            asks = waits.asks
+            waiting = waits.form ? "OpenCode is asking a question. Answer it in OpenCode, or press Stop." : nil
         }
-    }
-
-    /// Permission requests can come from the chat's own session or from a helper agent working under it.
-    private func checkQuestions(_ session: String, running: Set<String>) async throws {
-        guard running.contains(session) else { (asks, waiting) = ([], nil); return }
-        var found: [PermissionAsk] = []
-        var asking = false
-        for member in [session] + (try await openCode.children(of: session)).filter(running.contains) {
-            found += try await openCode.permissions(in: member)
-            if try await openCode.isAsking(in: member) { asking = true }
-        }
-        asks = found
-        waiting = asking ? "OpenCode is asking a question. Answer it in OpenCode, or press Stop." : nil
-    }
-
-    /// Stops a run and waits until it has stopped. Returns a sentence if that could not be confirmed.
-    private func halt(_ session: String) async -> String? {
-        let openCode = openCode
-        // A task of its own, because the one calling this has usually just been cancelled.
-        return await Task { () -> String? in
-            for _ in 0..<4 {
-                do { if try await openCode.interrupt(session) { return nil } } catch {
-                    return "OpenCode may still be working on this: \(error.localizedDescription)"
-                }
-                // Nothing was running. The prompt may only just have been queued, so look again shortly.
-                try? await Task.sleep(for: .milliseconds(500))
-            }
-            return nil
-        }.value
     }
 
     /// The folder chosen under Results if there is one, so OpenCode can look things up there; otherwise an empty
@@ -481,7 +446,6 @@ final class ChatModel {
         return own
     }
 
-    private static let patience = 5
     private static let stopped = "Stopped"
     private static let unsaved = "Saved chats could not be read or moved aside, so this session's chats will not be saved."
 

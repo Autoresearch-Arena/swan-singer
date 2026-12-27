@@ -88,6 +88,10 @@ var librarian: ModelChoice?
 func askLibrarian(_ messages: [ChatMessage]) async throws -> String
 // One question, one whole answer, whichever kind of model it is: a server of your own, Claude Code and its like, or OpenCode.
 // Chat's own ways of asking are used, not copied. The model gets no tools and no files: the question holds all it needs.
+// It throws a LibrarianProblem, whose kind is notPicked, unreached (the next question would fail too), stopped or empty, or
+// CancellationError. The asking is SwanCore's LibrarianCall. In OpenCode each question has a session of its own, refused
+// every tool from the start and deleted afterwards.
+// For the screen, ModelChoice has staysHome, whereItGoes, whatItCosts and costsMoney.
 
 // WorkbenchMap.swift: techniques against surfaces
 public struct WorkbenchMap { static func make(...) -> WorkbenchMap; rows; columns; subscript(row, column) -> Cell }
@@ -133,7 +137,7 @@ For assistants, Claude Code and OpenCode first of all: list what is unsorted, re
 | 1. Glossary | `glossary.json`, `Glossary`, `LibraryTechniques`, `Library`, the build script, the notices | Built 27 Dec 2026, tests written and not run |
 | 2. Database | `SQLite`, `ArenaStore`, `Workbench`, `WorkbenchStore` | Built 27 Dec 2026, tests written and not run |
 | 3. Librarian | `Librarian`, `LibrarianSeries`, `LibrarianNotes`, `LibrarianQuestion`, `WorkbenchMap` | Not started |
-| 4. Screens and the librarian's role | app: `ModelRoles`, `WorkbenchModel`, `SubmissionsView`, `ResearchNotesView`, `MapView`, `LibraryView`, `LibraryEditors`, `SetupView` | Not started |
+| 4. Screens and the librarian's role | app: `ModelRoles`, `WorkbenchModel`, `SubmissionsView`, `ResearchNotesView`, `MapView`, `LibraryView`, `LibraryEditors`, `SetupView` | The role and its pickers built 27 Dec 2026, tests written and not run; the screens not started |
 | 5. Assistants | `AssistantToolsWorkbench`; app: `AssistantWorkbench` | Not started |
 | 6. Review, README, changelog | all | Not started |
 

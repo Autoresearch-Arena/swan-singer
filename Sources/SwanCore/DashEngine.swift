@@ -1,5 +1,5 @@
-// Author: Claude Opus 5.6 Low
-// Date: 22-December-2026
+// Author: Claude Opus 5.6 Low, on behalf of Mark Barney
+// Date: 27-December-2026
 // PURPOSE: Runs the bundled DASH engine (MarkSite's own code) in Apple's JavaScriptCore and hands Swift plain
 //          values. An actor, because a JavaScript context may only be used by one task at a time and long
 //          inputs must not freeze the window.
@@ -62,8 +62,11 @@ public struct ChainOutput: Decodable, Sendable, Equatable {
 }
 
 public struct EngineError: LocalizedError {
+    /// Set where a model was asked and it matters why nothing came: nobody was there, or somebody was and said nothing.
+    public enum Cause: Sendable { case unreached, empty }
     public let message: String
-    public init(message: String) { self.message = message }
+    public let cause: Cause?
+    public init(message: String, cause: Cause? = nil) { (self.message, self.cause) = (message, cause) }
     public var errorDescription: String? { message }
 }
 

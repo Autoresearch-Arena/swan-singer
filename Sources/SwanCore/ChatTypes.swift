@@ -1,5 +1,5 @@
-// Author: Claude Opus 5.6 (Low, later Max)
-// Date: 22-December-2026
+// Author: Claude Opus 5.6 (Low, later Max), later Claude Opus 5.6 Low, on behalf of Mark Barney
+// Date: 27-December-2026
 // PURPOSE: The shapes shared by the chat connections (local servers, OpenCode and subscription tools) and the
 //          small HTTP helper they use.
 // CHANGELOG: 24-December-2026, Claude Fable 5.2 Low - the route through a subscription's own command-line tool.
@@ -22,8 +22,10 @@ public struct ModelChoice: Codable, Sendable, Hashable, Identifiable {
     public let name: String
     /// The server or provider name shown beside the model.
     public let source: String
-    /// True when OpenCode lists a price for it.
+    /// True when OpenCode lists a price for it. A subscription you signed in to there has none.
     public let costsMoney: Bool
+    /// True when OpenCode asks a server on your own network for it. Nil for every other route, and in what was saved before.
+    public var atHome: Bool?
 
     /// One address written two ways, such as localhost and 127.0.0.1, is one model.
     public var id: String {
