@@ -271,7 +271,8 @@ final class AssistantDesk {
             }
             let filled = try await arena.putNow(fillings) ?? [], trouble = arena.problem
             guard let form = arena.form else { throw EngineError(message: "The form could not be read back.") }
-            let names = form.names(in: scenario).filter { filled.contains($0.box.id) }.map(\.name)
+            // What the page refused is still a text of its own here.
+            let names = form.names(in: scenario).filter { filled.contains($0.box.id) && arena.draft($0.box) == nil }.map(\.name)
             return [names.isEmpty ? "Nothing was filled in." : "Filled in: \(names.joined(separator: "; ")).", isNew ? Self.pressedNew : nil, trouble, wrong(form, scenario)].compactMap(\.self).joined(separator: "\n\n")
         }
     }

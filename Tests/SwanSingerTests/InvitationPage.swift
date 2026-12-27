@@ -12,7 +12,7 @@ import WebKit
 
 /// What the page does badly, by the names in its script: `stages` draws the form in several goes after New, `lateMenu` leaves
 /// out the last site the first time the third surface's menu opens, `slowTake` shows a choice long after the click, `lateBoxes` draws the
-/// boxes of an invitation seconds later, `loseOne` draws the form anew without the surface that was added first.
+/// boxes of an invitation seconds later, `noMenu` never offers the last site, `loseOne` draws the form anew without the surface that was added first.
 let invitationPage = #"""
     <style>[role=option] { height: 24px } #list { position: fixed; top: 60px; left: 420px; width: 260px; background: white; z-index: 9 } main { padding-bottom: 700px } .calendar { position: absolute; background: white }</style>
     <button data-behavior-switch data-behavior-id="t1" aria-current="true">One</button>
@@ -76,7 +76,7 @@ let invitationPage = #"""
         card.box.innerHTML = `<button type="button" role="combobox" aria-expanded="false" id="${id}-site" ${empty(card.site)}>${card.site || 'Select a site'}</button>
           <button type="button" role="combobox" aria-expanded="false" id="${id}-action" ${empty(card.action)} ${card.site ? '' : 'disabled'}>${card.action || 'Select an action'}</button><div class="boxes"></div>`;
         const [site, action] = card.box.querySelectorAll('button');
-        menu(site, card, () => { const all = Object.keys(sites); return card.box === cards[2]?.box && bad.delete('lateMenu') ? all.slice(0, -1) : all; }, (name) => { card.site = name; const own = Object.keys(sites[name]); card.action = own.length === 1 ? own[0] : ''; draw(card); });
+        menu(site, card, () => { const all = Object.keys(sites); return bad.has('noMenu') || card.box === cards[2]?.box && bad.delete('lateMenu') ? all.slice(0, -1) : all; }, (name) => { card.site = name; const own = Object.keys(sites[name]); card.action = own.length === 1 ? own[0] : ''; draw(card); });
         menu(action, card, () => Object.keys(sites[card.site]), (name) => { card.action = name; draw(card); });
         const home = card.box.querySelector('.boxes'), kinds = sites[card.site]?.[card.action] ?? [];
         const fill = () => {

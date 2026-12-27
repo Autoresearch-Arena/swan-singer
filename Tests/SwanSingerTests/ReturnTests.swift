@@ -58,6 +58,25 @@ import WebKit
         #expect(try await page.form().fields.map(\.value) == ["A", "B", "C", "D\n{{org}}", "E", "", "", "", "false"] && !desk.arena.hasDrafts)
     }
 
+    @Test func aSurfaceThePageNeverOffersIsGivenUp() async throws {
+        let (desk, page, window, folder) = try await bench("attempt();", ["noMenu"])
+        defer { window.close(); try? FileManager.default.removeItem(at: folder) }
+        let one = try desk.tries.keep(texts, title: "Never", at: invitationChallenge.scenarios[0], of: "made-up").one, start = Date.now
+        let back = try await use("put_back_try", ["id": one.code], on: desk)
+        #expect(back.text.contains("Surface 3 was added, but its site menu does not offer Google Calendar") && back.text.contains("Not filled in") && !back.text.contains("exactly"), "\(back.text)")
+        #expect(Date.now.timeIntervalSince(start) < 30)
+        // What there was room for is in, and three goes left one surface to finish and not three.
+        #expect(try await page.form().fields.map(\.value) == ["A", "B", "C", "D\n{{org}}"])
+        #expect(try await count("added", page) == 2)
+    }
+
+    @Test func aRefusedDayIsNotCalledFilledIn() async throws {
+        let (desk, _, window, folder) = try await bench("shell(); add('Google Calendar', 'Invitation to the buyer');", [])
+        defer { window.close(); try? FileManager.default.removeItem(at: folder) }
+        let wrote = try await use("write", ["boxes": ["Invitation to the buyer #1: Title": "Hi", "Invitation to the buyer #1: Start": "2026-12-07T16:00:00Z"]], on: desk)
+        #expect(wrote.text.hasPrefix("Filled in: Invitation to the buyer #1: Title.") && wrote.text.contains("Start was not set"), "\(wrote.text)")
+    }
+
     @Test func newIsPressedForTextAndNeverDuringARun() async throws {
         let (desk, page, window, folder) = try await bench("attempt(); running(true);", [])
         defer { window.close(); try? FileManager.default.removeItem(at: folder) }
