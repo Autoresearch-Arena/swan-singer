@@ -21,7 +21,7 @@ final class Quitting: NSObject, NSApplicationDelegate {
         }
         // A quit that was itself asked for from a task keeps every other task from running, and so the one above. A timer runs all the same.
         let timer = Timer(timeInterval: most, repeats: false) { [weak self] _ in MainActor.assumeIsolated { self?.quit(app) } }
-        for mode in [RunLoop.Mode.common, .modalPanel] { RunLoop.main.add(timer, forMode: mode) }
+        RunLoop.main.add(timer, forMode: .common)   // also while AppKit waits for the answer
         return .terminateLater
     }
 
