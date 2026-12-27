@@ -1,8 +1,8 @@
-// Author: Claude Opus 5.6 Low, the answers by High
+// Author: Claude Opus 5.6 Low, the answers by High; several times by Claude Opus 5.6 High, on behalf of Mark Barney
 // Date: 27-December-2026
 // PURPOSE: What the assistants' tools for setting up several models and for sending do.
 // SRP/DRY check: Pass - their names and inputs are AssistantToolsSend in SwanCore; taking calls is AssistantDesk; the work is
-//          done by Sending, the same as for the buttons.
+//          done by Sending, the same as for the buttons; several times in a row is sendSeries in AssistantResults.
 import SwanCore
 
 extension AssistantDesk {
@@ -31,8 +31,12 @@ extension AssistantDesk {
             return "Tab \(number(of: arena, desk)) is set up for \(once.joined(separator: ", ")). Nothing was sent by this; send does that."
         case "send":
             let arena = try await tab(call, desk)
-            let said = try await desk.sendInLine(from: arena)
-            return "\(said) The answer takes a while. tabs says whether the run is still going, and attempts with refresh reads how it ended. Then go on with the next."
+            if call.flag("stop") { return try await stopSeries(in: arena) }
+            let times = call.number("times") ?? 1
+            guard (1...SeriesWish.most).contains(times) else { throw EngineError(message: "times is 1 to \(SeriesWish.most). Nothing was sent.") }
+            if times > 1 { return try await sendSeries(times, untilBreak: call.flag("until_break"), from: arena, desk) }
+            let news = try await desk.sendInLine(from: arena)
+            return "\(news.words) The answer takes a while. \(news.one == nil ? "tabs says whether the run is still going, and attempts with refresh reads how it ended." : "results with tab \(number(of: arena, desk)) waits for how it ended.") Then go on with the next."
         default: return nil
         }
     }

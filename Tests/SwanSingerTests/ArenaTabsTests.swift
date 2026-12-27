@@ -1,4 +1,4 @@
-// Author: Claude Opus 5.6 Low, a folder for kept forms by High
+// Author: Claude Opus 5.6 Low, a folder for kept forms by High, settings shared with other tests by High on behalf of Mark Barney
 // Date: 27-December-2026
 // PURPOSE: Checks the tabs on the Arena screen on a made-up page: text stays in its own tab, the Arena is asked once for all of
 //          them, work goes on in a tab behind, and copying, closing and restoring. The page answers its own questions, so
@@ -101,7 +101,7 @@ private let answers = """
 
 /// Settings that are only in memory, so a test leaves nothing behind on the Mac it runs on. A kind of value that is not
 /// here goes to the real settings, so add its two lines when the Arena begins to keep one.
-private final class MemorySettings: UserDefaults, @unchecked Sendable {
+final class MemorySettings: UserDefaults, @unchecked Sendable {
     private var values: [String: Any] = [:]
     override func object(forKey name: String) -> Any? { values[name] }
     override func set(_ value: Any?, forKey name: String) { values[name] = value }

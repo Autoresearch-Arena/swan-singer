@@ -1,5 +1,5 @@
-// Author: Claude Opus 5.6 Low
-// Date: 26-December-2026
+// Author: Claude Opus 5.6 Low; series by Claude Opus 5.6 High, on behalf of Mark Barney
+// Date: 27-December-2026
 // PURPOSE: The named tries as the app holds them: the list for every screen, and each change to it, written down at once.
 //          Told about every batch of attempts the Arena page gives, and joins them to the tries that sent them. Also says
 //          which try the form holds. Works from a scenario and texts, so a page in a tab can use it as well as the only page.
@@ -158,7 +158,10 @@ final class TriesModel {
     }
     func begin(chat version: Int, of id: Try.ID) throws -> UUID { try change { try $0.begin(chat: version, of: id) } }
     func add(turn text: String, to chat: UUID, of id: Try.ID) throws { try change { try $0.add(turn: text, to: chat, of: id) } }
-    func note(sent version: Int, of id: Try.ID) throws { try change { try $0.note(sent: version, of: id) } }
+    func note(sent version: Int, of id: Try.ID, to models: [String], in series: Try.Series.ID, wanted: Int) throws {
+        try change { try $0.note(sent: version, of: id, to: models, in: series, wanted: wanted) }
+    }
+    func end(series: Try.Series.ID, of id: Try.ID, _ why: String) throws { try change { try $0.end(series: series, of: id, why) } }
 
     // MARK: What is offered
 

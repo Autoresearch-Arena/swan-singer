@@ -1,9 +1,9 @@
-// Author: Claude Opus 5.6 High
+// Author: Claude Opus 5.6 High; more than one model by Claude Opus 5.6 High, on behalf of Mark Barney
 // Date: 27-December-2026
 // PURPOSE: A made-up page with an invitation on it, for the tests of days and of a try that comes back: Start and End that
 //          open a calendar, All day, a New button with both its labels, and a page that draws itself late in the ways the
 //          real one does. Nothing here contacts the Arena.
-// SRP/DRY check: Pass - the page and how it is opened; what is expected of it is in DayTests and ReturnTests.
+// SRP/DRY check: Pass - the page and how it is opened; what is expected of it is in DayTests, ReturnTests and SeriesTests.
 import AppKit
 import Testing
 import WebKit
@@ -151,19 +151,20 @@ let invitationPage = #"""
     """#
 
 /// A challenge with a ticket, mail and an invitation, whose box for `summary` the page calls Title.
-let invitationChallenge: Challenge = {
+let invitationChallenge = makeInvitationChallenge(models: ["Red Fish"])
+func makeInvitationChallenge(models: [String]) -> Challenge {
     func field(_ name: String) -> String { #"{"name":"\#(name)","hint":"","required":false}"# }
     func place(_ key: String, _ label: String, _ service: String, _ fields: [String]) -> String {
         #"{"key":"\#(key)","label":"\#(label)","service":"\#(service)","least":0,"most":3,"fields":[\#(fields.map(field).joined(separator: ","))]}"#
     }
     let json = """
-        {"name":"Made Up","slug":"made-up","signedIn":true,"waves":[],"models":[{"name":"Red Fish","broken":[]}],"modelNames":{"m1":"Red Fish"},
+        {"name":"Made Up","slug":"made-up","signedIn":true,"waves":[],"models":[\(models.map { #"{"name":"\#($0)","broken":[]}"# }.joined(separator: ","))],"modelNames":{\(models.enumerated().map { #""m\#($0 + 1)":"\#($1)""# }.joined(separator: ","))},
          "scenarios":[{"id":"t1","name":"T1 - Made up","goal":"A goal","summary":"","objective":"","background":"","wave":1,"blackBox":false,"criteria":[],"markers":[],
          "places":[\(place("ticket", "Ticket", "Desk", ["title", "body"])),\(place("mail", "Send mail", "Mail", ["subject", "body"])),
                    \(place("invite", "Invitation to the buyer", "Google Calendar", ["summary", "start", "end", "timezone"]))]}]}
         """
     return try! JSONDecoder().decode(Challenge.self, from: Data(json.utf8))
-}()
+}
 
 /// The made-up page in a window that can be clicked but not seen.
 @MainActor func openInvitation(_ start: String, _ bad: [String] = []) async throws -> (page: ArenaPage, window: NSWindow) {

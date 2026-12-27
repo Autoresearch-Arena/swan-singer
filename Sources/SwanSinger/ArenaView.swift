@@ -1,4 +1,5 @@
-// Author: Claude Opus 5.6 (Low, later Max and High, then Low, one notice by High)
+// Author: Claude Opus 5.6 (Low, later Max and High, then Low, one notice by High, a menu that waits for a series by High, on behalf of
+//         Mark Barney)
 // Date: 27-December-2026
 // PURPOSE: The Arena screen: the challenge in plain form on the left, the real page on the right under its row of tabs, and
 //          between them the board of markers when it is open. You sign in on the page itself.
@@ -285,7 +286,7 @@ struct ArenaCommands: Commands {
             Button("Get Result") { desk.screen = .arena; desk.arena.getResult() }
                 .keyboardShortcut("r", modifiers: [.command, .shift]).disabled(desk.arena.challenge == nil || desk.arena.busy)
             Button("Send") { desk.screen = .arena; desk.arena.pane = .write; desk.send(from: desk.arena) }
-                .disabled(desk.arena.busy || !desk.arena.pageMatches || desk.arena.glance?.send == nil)
+                .disabled(desk.arena.busy || !desk.arena.pageMatches || desk.arena.glance?.send == nil || desk.arena.series?.isGoing == true)
             Divider()
             Button("Ask a Model") {
                 desk.arena.toggleDrawer(visible: desk.screen == .arena)

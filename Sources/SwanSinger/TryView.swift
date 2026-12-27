@@ -1,9 +1,9 @@
-// Author: Claude Opus 5.6 Low
-// Date: 26-December-2026
+// Author: Claude Opus 5.6 Low; how often it broke by Claude Opus 5.6 High, on behalf of Mark Barney
+// Date: 27-December-2026
 // PURPOSE: Names for tries on the Arena's Write tab: a line that says which try the form holds and how it ended, the panel
 //          that names it, tags it and takes your own outcome, and the menu that brings an earlier try back under Write.
 // SRP/DRY check: Pass - the tries are TriesModel, the form's texts are SwanCore's Tries, bringing texts back is
-//          ArenaReturns; the filters of the Past list are PastPicker.
+//          ArenaReturns; the filters of the Past list are PastPicker; the counts are SeriesView.
 import SwanCore
 import SwiftUI
 
@@ -265,6 +265,7 @@ private struct TryOutcomes: View {
                 }
             }
             .frame(height: min(CGFloat(rows.count) * 26, 160))
+            TryCounts(one: one)
         }
     }
 

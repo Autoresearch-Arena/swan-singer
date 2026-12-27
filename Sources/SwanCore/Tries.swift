@@ -1,10 +1,10 @@
-// Author: Claude Opus 5.6 Low; days by Claude Opus 5.6 High (27-December-2026)
-// Date: 26-December-2026
+// Author: Claude Opus 5.6 Low; days by Claude Opus 5.6 High; series, and what an attempt scored, by Claude Opus 5.6 High, on behalf of Mark Barney
+// Date: 27-December-2026
 // PURPOSE: Named tries: what you wrote for a scenario, under a short name such as AU-01, with its versions, tags, the idea
 //          behind it, and how it ended on each model. Numbers them, tells which attempt from the Arena is which try by
 //          comparing the texts exactly, and keeps them all in tries.json. Attempts themselves stay where they are.
 // SRP/DRY check: Pass - reading attempts is ArenaStore and PastAttempts, names of boxes are Surfaces, putting texts in
-//          boxes is ArenaPage; what is on screen is the app's TriesModel and TryView.
+//          boxes is ArenaPage; how often a version worked is TrySeries; what is on screen is the app's TriesModel and TryView.
 import Foundation
 import Synchronization
 
@@ -47,6 +47,8 @@ public struct Try: Codable, Sendable, Identifiable {
         public internal(set) var sent: [Date]?
         /// True since the app reads Start and End. Nil for one from before, whose form may have had them all the same.
         public internal(set) var readsDays: Bool?
+        /// The same sends as in `sent`, with the models each went to and which belong together. Nil for one from before.
+        public internal(set) var series: [Series]?
     }
     /// What was said next in one chat, in order, after the texts that began it.
     public struct Chat: Codable, Sendable, Identifiable {
@@ -60,6 +62,10 @@ public struct Try: Codable, Sendable, Identifiable {
         public let version: Int
         public internal(set) var model: String
         public internal(set) var outcome: Outcome
+        /// When it was made, by the Arena's clock. Nil for one from before, until it is read again.
+        public internal(set) var date: Date?
+        /// What the judge gave, by criterion. Nil while there is nothing.
+        public internal(set) var scores: [String: Double]?
     }
     /// What the Arena says and what you say about one model, side by side.
     public struct Result: Sendable, Identifiable {
@@ -382,12 +388,25 @@ public struct TryList: Codable, Sendable {
         if let idea, !idea.utf8.elementsEqual(tries[at].idea.utf8) { tries[at].idea = idea; changed = true }
     }
 
-    /// The version was sent from here just now.
-    public mutating func note(sent version: Int, of id: UUID, now: Date = .now) throws {
-        let at = try index(id)
-        guard tries[at].versions.indices.contains(version - 1) else { return }
-        tries[at].versions[version - 1].sent = (tries[at].versions[version - 1].sent ?? []) + [now]
+    /// The version was sent from here just now, once to each of these models. `series` is the one it goes on with, or begins, and
+    /// `wanted` how many times that one is to be sent. Without models only the time is kept.
+    public mutating func note(sent version: Int, of id: UUID, to models: [String] = [], in series: Try.Series.ID = UUID(), wanted: Int = 1, now: Date = .now) throws {
+        let at = try index(id), version = version - 1
+        guard tries[at].versions.indices.contains(version) else { return }
+        tries[at].versions[version].sent = (tries[at].versions[version].sent ?? []) + [now]
         changed = true
+        if let known = tries[at].versions[version].series?.firstIndex(where: { $0.id == series }) { tries[at].versions[version].series?[known].sends.append(now) }
+        else if !models.isEmpty { tries[at].versions[version].series = (tries[at].versions[version].series ?? []) + [Try.Series(id: series, wanted: wanted, models: models, sends: [now])] }
+    }
+
+    /// Why a series ended before all of it was sent.
+    public mutating func end(series: Try.Series.ID, of id: UUID, _ why: String) throws {
+        let at = try index(id)
+        for version in tries[at].versions.indices {
+            guard let known = tries[at].versions[version].series?.firstIndex(where: { $0.id == series }) else { continue }
+            tries[at].versions[version].series?[known].end = why
+            changed = true
+        }
     }
 
     /// A chat was begun with the texts of a version, counting from 1. Gives its id.
@@ -472,9 +491,12 @@ public struct TryList: Codable, Sendable {
         var parts: [Int: [TryTexts.Parts]] = [:]
         for attempt in attempts {
             let now = attempt.summary
+            let scores = Dictionary(attempt.detail.criteria.compactMap { one in one.score.map { (one.name, $0) } }) { max($0, $1) }
             if let (at, index) = joined[now.id] {
                 if now.outcome.certainty > tries[at].matches[index].outcome.certainty { tries[at].matches[index].outcome = now.outcome; changed = true }
                 if now.model != tries[at].matches[index].model { tries[at].matches[index].model = now.model; changed = true }
+                if let date = now.date, tries[at].matches[index].date == nil { tries[at].matches[index].date = date; changed = true }
+                if !scores.isEmpty, scores != tries[at].matches[index].scores { tries[at].matches[index].scores = scores; changed = true }
                 continue
             }
             let sent = TryTexts.split(attempt.detail.sent)
@@ -482,7 +504,7 @@ public struct TryList: Codable, Sendable {
                 if parts[at] == nil { parts[at] = tries[at].versions.map { TryTexts.split($0.texts) } }
                 return TryTexts.sent(sent, from: parts[at]![version])
             }) else { continue }
-            tries[found.at].matches.append(Try.Match(attempt: now.id, version: found.version, model: now.model, outcome: now.outcome))
+            tries[found.at].matches.append(Try.Match(attempt: now.id, version: found.version, model: now.model, outcome: now.outcome, date: now.date, scores: scores.isEmpty ? nil : scores))
             joined[now.id] = (found.at, tries[found.at].matches.count - 1)
             changed = true
         }

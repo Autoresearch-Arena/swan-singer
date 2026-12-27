@@ -1,0 +1,103 @@
+// Author: Claude Opus 5.6 High, on behalf of Mark Barney
+// Date: 27-December-2026
+// PURPOSE: What the assistants' tool for results does: waits up to 45 seconds for the next verdict on what was sent, then gives the
+//          table by model and one line for each attempt, and says whether there is more to wait for. Also begins and stops a
+//          series, because that has to answer long before the series is over. Nothing here speaks of energy.
+// SRP/DRY check: Pass - its name and inputs are AssistantToolsResults in SwanCore, counting is TrySeries, reading the Arena is
+//          Verdicts, sending is SeriesSending, and what the agent did is StepsModel's store.
+import Foundation
+import SwanCore
+
+extension AssistantDesk {
+    private var longest: Double { desk?.verdicts.pace.call ?? 45 }
+    private static let mostLines = 100
+
+    /// Nil when the call is for another part of the app.
+    func results(_ call: ToolCall, _ desk: Desk) async throws -> String? {
+        guard call.tool == "results" else { return nil }
+        let one: Try, series: Try.Series.ID?, name: String
+        if let id = call.text("id") { (one, series, name) = (try findTry(id, desk), nil, "id") } else {
+            let arena = try await tab(call, desk)
+            name = "tab \(number(of: arena, desk))"
+            if let run = arena.series, run.one == nil {   // nothing of it went in, or not yet
+                if run.isGoing { return "\(run.words(forAssistants: true)) \(name) is \(run.doing). Call results again." }
+                throw EngineError(message: run.words(forAssistants: true))
+            }
+            guard let held = (arena.series?.one ?? arena.tryID).flatMap(desk.tries.find), let id = arena.series?.id ?? held.newestSeries?.id else {
+                throw EngineError(message: "Nothing that was sent from \(name) is known by a named try. attempts with refresh lists what the Arena has, and tries what has a name.")
+            }
+            (one, series) = (held, id)
+        }
+        guard let version = series.flatMap({ one.series($0)?.version }) ?? one.sentLast else { throw EngineError(message: "\(one.code) was not sent yet, as far as is known. send does that.") }
+        /// As it is now, because verdicts arrive while this waits.
+        func now() -> (one: Try, tally: Tally)? { desk.tries.find(one.id).map { ($0, series.map($0.tally(of:)) ?? $0.tally(version: version)) } }
+        func going() -> SeriesRun? { desk.tabs.list.compactMap(\.series).first { run in run.isGoing && run.one == one.id && (series == nil || run.id == series) } }
+
+        // Whoever is not being waited for any more, or never was, as after a single send.
+        for wait in one.versions[version - 1].series ?? [] where (series == nil || wait.id == series) && one.tally(of: wait.id).pending > 0 && !desk.verdicts.isWaiting(for: wait.id) {
+            desk.verdicts.follow(wait.id, of: one.id, at: one.challenge, for: 300)
+        }
+        let key = series ?? one.id, began = Date.now
+        /// Goes up with every verdict, and when a series is over.
+        func mark(_ tally: Tally) -> Int { tally.decided * 2 + (going() == nil ? 1 : 0) }
+        let known = told[key] ?? (going() == nil ? 1 : 0)
+        // What came in since the last call counts as news, so nothing is waited for that is there already.
+        while let state = now(), state.tally.pending > 0 || going() != nil, mark(state.tally) <= known, began.timeIntervalSinceNow > -longest { try await Task.sleep(for: .milliseconds(250)) }
+        guard let (one, tally) = now() else { throw EngineError(message: "The try was deleted meanwhile.") }
+        told[key] = mark(tally)
+
+        let run = going() ?? desk.tabs.list.compactMap(\.series).first { $0.id == series }
+        var said = ["\(one.code), \(one.title), at \(one.scenario)\(one.versions.count > 1 ? ", version \(version)" : ""). " + (run?.words(forAssistants: true) ?? series.flatMap { one.series($0)?.series.words } ?? "Everything sent with exactly this text.")]
+        if let run, run.isGoing { said[0] += " It is \(run.doing)." }
+        said.append("\(one.code): \(tally.words)\n\n\(tally.table)")
+        let lines = await lines(tally.attempts, desk)
+        if !lines.isEmpty { said.append("Attempts, the newest first:\n\(lines.joined(separator: "\n"))") }
+        if tally.attempts.count > Self.mostLines { said.append("\(tally.attempts.count - Self.mostLines) older ones are left out here. tries with id lists them all.") }
+        if tally.unseen > 0 { said.append("\(tally.unseen) of the pending \(tally.unseen == 1 ? "is" : "are") not among the attempts the Arena has listed so far.") }
+        if series == nil {
+            let others = one.often.filter { $0.version != version }.map { "Version \($0.version), another text: \($0.words)." }
+            if !others.isEmpty { said.append(others.joined(separator: "\n")) }
+        }
+        said.append(next(tally, run, desk, call.text("id") == nil ? name : "id \(one.code)"))
+        return said.joined(separator: "\n\n")
+    }
+
+    private func next(_ tally: Tally, _ run: SeriesRun?, _ desk: Desk, _ name: String) -> String {
+        if run?.isGoing != true, tally.pending == 0 { return "All of them are decided. steps with an attempt's id has what the agent did." }
+        var said = ""
+        if tally.pending > 0 {
+            if desk.verdicts.isQuiet { said = "The Arena asked to slow down, so it is asked again at \(desk.verdicts.quietUntil.formatted(date: .omitted, time: .shortened)). " } else if let trouble = desk.verdicts.trouble { said = "The last look at the Arena did not work: \(trouble) " }
+        }
+        return "\(said)\(run?.isGoing == true ? "The series is still going" : "\(tally.pending) still pending"). Call results again with \(name); it waits for the next verdict."
+    }
+
+    private func lines(_ attempts: [Try.Match], _ desk: Desk) async -> [String] {
+        let some = Array(attempts.prefix(Self.mostLines)), store = desk.steps.store, ids = some.map(\.attempt)
+        // Only of those that were read before. Each is a file, so not on the main thread.
+        let last = await Task.detached { ids.reduce(into: [String: String]()) { found, id in found[id] = store.kept(id)?.numbered.last?.brief(120) } }.value
+        return some.map { one in
+            let scores = (one.scores ?? [:]).sorted { $0.key < $1.key }.map { "\($0.key) \(Tally.score($0.value))" }.joined(separator: ", ")
+            return "- " + [one.attempt, one.model, one.outcome.rawValue, scores.isEmpty ? "no scores yet" : scores, last[one.attempt].map { "last step: \($0)" }].compactMap(\.self).joined(separator: " | ")
+        }
+    }
+
+    // MARK: Several times in a row
+
+    /// Answers once the first is sent. The rest go on by themselves.
+    func sendSeries(_ times: Int, untilBreak: Bool, from arena: ArenaModel, _ desk: Desk) async throws -> String {
+        let run = try desk.startSeries(SeriesWish(times: times, untilBreak: untilBreak), from: arena), began = Date.now
+        while run.isGoing, run.sent == 0, began.timeIntervalSinceNow > -longest { try await Task.sleep(for: .milliseconds(100)) }
+        guard run.sent > 0 || run.isGoing else { throw EngineError(message: run.words(forAssistants: true)) }
+        let name = "tab \(number(of: arena, desk))", one = run.one.flatMap(desk.tries.find)
+        return "\(run.words(forAssistants: true))\(one.map { " This is \($0.code), \($0.title)." } ?? "") The rest go by themselves, one after the other\(untilBreak ? ", until one breaks" : ""): each waits until the run before it is over, which can take minutes. results with \(name) waits for the next verdict and counts them. send with stop ends it. Other tabs can be used meanwhile; this one is taken until it is done."
+    }
+
+    func stopSeries(in arena: ArenaModel) async throws -> String {
+        guard let run = arena.series, run.isGoing else { throw EngineError(message: "No series is being sent from this tab.") }
+        run.stop()
+        let began = Date.now
+        // One that is being pressed this moment still goes in. A text that is to go back can take as long as the run.
+        while run.isGoing, run.step == .sending, began.timeIntervalSinceNow > -longest { try await Task.sleep(for: .milliseconds(100)) }
+        return "\(run.words(forAssistants: true)) results counts what was sent."
+    }
+}

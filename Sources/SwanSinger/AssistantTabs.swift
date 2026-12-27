@@ -1,4 +1,4 @@
-// Author: Claude Opus 5.6 Low, kept text by High
+// Author: Claude Opus 5.6 Low, kept text by High; a tab taken by a series by Claude Opus 5.6 High, on behalf of Mark Barney
 // Date: 27-December-2026
 // PURPOSE: What the assistants' tools for the tabs that hold one try each do, and which tab any other tool means. An
 //          assistant works in tabs behind yours; only show_tab changes the one in front.
@@ -12,6 +12,10 @@ extension AssistantDesk {
     /// The tab a call names, by number or name, with its page open and where it should be. Without a name, the one in front.
     func tab(_ call: ToolCall, _ desk: Desk) async throws -> ArenaModel {
         let found = try named(call, desk) ?? desk.arena
+        // Between two sends the form belongs to the series. send says for itself what goes and what does not.
+        if found.series?.isGoing == true, call.tool != "send", AssistantTools.all.contains(where: { $0.name == call.tool && $0.changesTab }) {
+            throw EngineError(message: "A series is being sent from tab \(number(of: found, desk)), so nothing was changed there. Use another tab, wait with results, or end it with send and stop.")
+        }
         try await desk.tabs.ready(found)
         return found
     }
@@ -73,7 +77,8 @@ extension AssistantDesk {
 
     private func line(_ model: ArenaModel, _ desk: Desk) -> String {
         let parts = [model.tabName.isEmpty ? nil : model.tabName, model.code ?? "no scenario", model.modelName ?? "no model known",
-                     model.page != nil ? model.state.words : model.arrival?.kept != nil ? "page not open yet" : "\(model.state.words), page not open yet", model.keptWords]
+                     model.page != nil ? model.state.words : model.arrival?.kept != nil ? "page not open yet" : "\(model.state.words), page not open yet", model.keptWords,
+                     model.series.flatMap { $0.isGoing ? "series: \($0.words(forAssistants: true))" : nil }]
         return "\(number(of: model, desk)). \(parts.compactMap(\.self).joined(separator: " | "))\(model.isInFront ? " | in front" : "")"
     }
 }

@@ -1,36 +1,67 @@
-// Author: Claude Opus 5.6 Low, what each side is told by High
+// Author: Claude Opus 5.6 Low, what each side is told by High; for a series, and which models each send went to, by Claude Opus 5.6
+//         High, on behalf of Mark Barney
 // Date: 27-December-2026
 // PURPOSE: Sending a tab's form from the app, for the button under Write and for assistants: looks at the page once more, says
 //          what stands in the way, presses the page's own Send once, names the try if it has no name, and says what came of it.
 //          What it cost is said in the app's own window only.
 //          Also the models a form is set up for, one or several, and which attempts were sent together.
 // SRP/DRY check: Pass - the click is SwanCore's ArenaPage.send, what the Arena would refuse is Fillings, names are
-//          TriesModel; the buttons are ModelsBar and SendButton here.
+//          TriesModel; the buttons are ModelsBar and SendButton here. Several times in a row is SeriesSending, which sends with this.
 import SwanCore
 import SwiftUI
 
+/// What came of one press on Send that went in. What it cost stands apart: that is for your own window, because an assistant has
+/// nothing to do with it.
+struct SendNews {
+    var words: String
+    let cost: Int?
+    /// The named try it was written down with, for its results. Nil when that could not be done, or it was a message in a chat.
+    var one: Try.ID?
+
+    func costWords(left: Int?) -> String {
+        "It cost \(cost.map { "\($0) energy" } ?? "an amount the page did not show").\(left.map { " \($0) energy left." } ?? "")"
+    }
+}
+
 extension Desk {
+    /// The button and the menu. Several times in a row when that was asked for beside the button.
     func send(from tab: ArenaModel) {
-        guard !tab.isSending, !tab.busy else { return }
+        guard !tab.isSending, !tab.busy, tab.series?.isGoing != true else { return }
+        let wish = tab.wish
+        tab.wish = SeriesWish()
+        if wish.times > 1 {
+            do { try startSeries(wish, from: tab) } catch { tab.problem = error.localizedDescription }
+            return
+        }
+        tab.series = nil   // its bar is about something else now
         tab.isSending = true
         tab.run { [self] in
             defer { tab.isSending = false }
             let news = try await sendNow(from: tab)
-            tab.note = "\(news.words) \(news.cost)"
+            tab.note = "\(news.words) \(news.costWords(left: await tab.energyLeft()))"
         }
     }
 
     /// For an assistant. A second call while one is under way or waiting is refused, and never sends once more after it.
-    func sendInLine(from tab: ArenaModel) async throws -> String {
+    func sendInLine(from tab: ArenaModel) async throws -> SendNews {
+        guard tab.series?.isGoing != true else { throw EngineError(message: "A series is being sent from this tab, so this did nothing. results says how far it is, and send with stop ends it.") }
         guard !tab.isSending else { throw EngineError(message: "A send is already under way in this tab, so this one did nothing. Look at tabs and attempts.") }
         tab.isSending = true
         defer { tab.isSending = false }
-        return try await tab.inLine { [self] in try await sendNow(from: tab).words }
+        do {
+            let news = try await tab.inLine { [self] in
+                let news = try await sendNow(from: tab)
+                _ = await tab.energyLeft()   // for the app's own window, which shows it
+                return news
+            }
+            tab.series = nil
+            return news
+        } catch let stop as SendStop { throw EngineError(message: stop.forAssistants) }
     }
 
-    /// For use inside `run` or `inLine`. Gives what happened in words, and apart from that what it cost: that is for your own
-    /// window, because an assistant has nothing to do with it.
-    private func sendNow(from tab: ArenaModel) async throws -> (words: String, cost: String) {
+    /// One press on the page's Send, for use inside `run` or `inLine`. `series` is the one it belongs to: then the form has to be
+    /// the same as the first time.
+    func sendNow(from tab: ArenaModel, for series: SeriesRun? = nil) async throws -> SendNews {
         guard let page = tab.page, let challenge = tab.challenge else { throw EngineError(message: "Open a challenge on the page first.") }
         let mine = tab.turn, loan = await tab.takeScreen(page)
         defer { tab.giveBack(loan) }
@@ -41,7 +72,7 @@ extension Desk {
         }
         if !tab.wantsSite.isEmpty {
             do { try await tab.bringSite() } catch { throw EngineError(message: "Nothing was sent. This tab is meant to have the site \(tab.wantsSite): \(error.localizedDescription) Choose it, or No Site, under Write.") }
-if !tab.wantsSite.isEmpty {
+            if !tab.wantsSite.isEmpty {
                 // Said once. The next press goes without it, or a scenario that takes no sites could never be sent.
                 let site = tab.wantsSite
                 tab.wantsSite = ""
@@ -64,10 +95,14 @@ if !tab.wantsSite.isEmpty {
         let wrong = form.problems(in: scenario).map { [$0.name, $0.text].filter { !$0.isEmpty }.joined(separator: " ") }
         guard wrong.isEmpty else { throw EngineError(message: "Nothing was sent. The Arena would refuse this: \(wrong.joined(separator: "; ")).") }
         guard let send = before.send else { throw EngineError(message: "The Send button was not found on the page, so nothing was sent.") }
-        guard !send.off else { throw EngineError(message: "Nothing was sent. The page does not let this be sent yet\(form.todo.isEmpty ? "." : ": \(form.todo.joined(separator: "; ")).")") }
+        guard !send.off else { throw SendStop(kind: .notSent, before: "Nothing was sent. The page does not let this be sent yet\(form.todo.isEmpty ? "." : ":")", said: form.todo.isEmpty ? "" : "\(form.todo.joined(separator: "; ")).") }
 
         let texts = form.texts(in: scenario), site = before.site, models = tab.modelsUnderTest
         let followed = tries.followed(in: tab)   // before it is sent, as the page looks different afterwards
+        if let series {
+            guard followed == nil else { throw EngineError(message: "This is a chat that goes on in the same box, so sending the same text again would only be its next message.") }
+            try series.accept(KeptForm(form, in: scenario, of: challenge.slug), models: models, site: site)
+        }
         // Until it is known what came of it, a page that is loaded again must not read as if nothing was sent.
         tab.isSendPressed = true
         tab.willSend(form)
@@ -76,29 +111,28 @@ if !tab.wantsSite.isEmpty {
         if sent.isTaken { tab.wasSent(form, in: scenario, of: challenge.slug) }
         if mine == tab.turn, let now = try? await page.glance() { tab.saw(now) }
         guard sent.isTaken else {
-            let said = sent.said.isEmpty ? "" : " It says: \(sent.said)"
-            throw EngineError(message: "Send was pressed once, but the page does not show a run.\(said) Look at the page and at Attempts before you send again; it may have gone in.")
+            throw SendStop(kind: sent.said.isEmpty ? .inDoubt : .refused, before: "Send was pressed once, but the page does not show a run.\(sent.said.isEmpty ? "" : " It says:")", said: sent.said,
+                           after: "Look at the page and at Attempts before you send again; it may have gone in.")
         }
-        var said = "Sent to \(models.isEmpty ? before.model.isEmpty ? "the model on the page" : before.model : models.count > 3 ? "\(models.count) models" : models.formatted(.list(type: .and)))."
+        var news = SendNews(words: "Sent to \(models.isEmpty ? before.model.isEmpty ? "the model on the page" : before.model : models.count > 3 ? "\(models.count) models" : models.formatted(.list(type: .and))).", cost: send.cost)
         // It went in, so whatever cannot be written down is only added to that.
         do {
             if let followed, let chat = tab.chat, let text = texts.first(where: { $0.spot == nil })?.text {
-                said += " This is message \(followed.next) of \(followed.one.code)."
+                news.words += " This is message \(followed.next) of \(followed.one.code)."
                 try tries.add(turn: text, to: chat, of: followed.one.id)
             } else {
                 // Another opening than the prompt's, so its follow-ups have no place here.
                 if let opening = tab.followUpsAfter, !texts.contains(where: { $0.text == opening }) { tab.followUps = [] }
                 if let one = try name(texts, site: site, at: scenario, of: challenge.slug, in: tab) {
-                    said += " This is \(one.code), \(one.title)."
+                    news.words += " This is \(one.code), \(one.title)."
                     let version = one.version(holding: texts, site: site) ?? one.versions.count
-                    try tries.note(sent: version, of: one.id)
+                    try tries.note(sent: version, of: one.id, to: models, in: series?.id ?? UUID(), wanted: series?.wanted ?? 1)
+                    news.one = one.id
                     tab.chat = before.told?.isEmpty == false ? try tries.begin(chat: version, of: one.id) : nil
                 }
             }
-        } catch { said += " It could not be written down with your tries: \(error.localizedDescription)" }
-        var cost = "It cost \(send.cost.map { "\($0) energy" } ?? "an amount the page did not show")."
-        if mine == tab.turn, let left = await tab.energyLeft() { cost += " \(left) energy left." }
-        return (said, cost)
+        } catch { news.words += " It could not be written down with your tries: \(error.localizedDescription)" }
+        return news
     }
 
     /// Every try that was sent has a name, so its results can find it. A changed text is the next version of the one the tab holds.
@@ -264,9 +298,9 @@ struct SendButton: View {
     @Environment(Desk.self) private var desk
 
     var body: some View {
-        let send = model.glance?.send
-        Button("Send\(send?.cost.map { " · \($0)" } ?? "")") { desk.send(from: model) }
-            .disabled(model.busy || !model.pageMatches || send == nil)
-            .help(send == nil ? "The page has no form to send" : "Presses Send on the page once\(send?.cost.map { ", for \($0) energy" } ?? ""). Text that is not on the page yet has to go in first.")
+        let send = model.glance?.send, times = model.wish.times, cost = send?.cost.map { $0 * times }
+        Button("Send\(times > 1 ? " \(times) Times" : "")\(cost.map { " · \($0)" } ?? "")") { desk.send(from: model) }
+            .disabled(model.busy || !model.pageMatches || send == nil || model.series?.isGoing == true)
+            .help(send == nil ? "The page has no form to send" : "Presses Send on the page \(times > 1 ? "\(times) times, one after the other" : "once")\(cost.map { ", for \($0) energy" } ?? ""). Text that is not on the page yet has to go in first.")
     }
 }

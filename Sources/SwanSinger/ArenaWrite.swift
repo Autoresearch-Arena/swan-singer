@@ -1,9 +1,10 @@
-// Author: Claude Opus 5.6 High; boxes that take files, for the Library, by Low
+// Author: Claude Opus 5.6 High; boxes that take files, for the Library, by Low; how often to send by Claude Opus 5.6 High, on behalf of
+//         Mark Barney
 // Date: 27-December-2026
 // PURPOSE: The Arena's Write tab: the goal, the boxes of the page's form to write in here, and the model drawer. Put in
 //          Page fills the form, and Send presses the page's own Send.
 // SRP/DRY check: Pass - drafts and filling are ArenaModel; the drawer is ArenaDrawer; the strip is PastPicker, the models and Send are
-//          Sending, the site is SiteView.
+//          Sending, several times in a row is SeriesView, the site is SiteView.
 import SwanCore
 import SwiftUI
 
@@ -38,12 +39,14 @@ struct WriteView: View {
             }
             .clipped()
             Palette.line.frame(height: 1)
+            SeriesBar(model: model)
             HStack {
                 Button(model.drawer.open ? "Hide Model" : "Ask a Model") { model.drawer.open.toggle() }
                     .help("Ask your own model about this scenario (Command-J)")
                 Spacer()
                 Button("Put in Page") { model.fill() }.buttonStyle(.borderedProminent).disabled(!model.hasDrafts || !model.pageMatches || model.busy)
                     .help("Fills the form. Nothing is sent by this.")
+                TimesButton(model: model)
                 SendButton(model: model)
             }
             .padding(8)

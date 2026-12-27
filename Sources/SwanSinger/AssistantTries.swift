@@ -1,5 +1,5 @@
-// Author: Claude Opus 5.6 Low, then High (27-December-2026)
-// Date: 26-December-2026
+// Author: Claude Opus 5.6 Low, then High; how often a try broke by Claude Opus 5.6 High, on behalf of Mark Barney
+// Date: 27-December-2026
 // PURPOSE: What the assistants' tools for named tries, their tags and how each ended do.
 // SRP/DRY check: Pass - their names and inputs are AssistantToolsTries in SwanCore; taking calls is AssistantDesk; the
 //          tries themselves are TriesModel.
@@ -19,7 +19,7 @@ extension AssistantDesk {
     }
 
     /// By code, title or id, at the open challenge.
-    private func findTry(_ name: String?, _ desk: Desk) throws -> Try {
+    func findTry(_ name: String?, _ desk: Desk) throws -> Try {
         let all = desk.tries.tries(of: try open(desk.arena).slug)
         guard let name else { throw EngineError(message: "id is missing: a try's code, such as AU-01. tries lists them.") }
         let wanted = name.trimmingCharacters(in: .whitespaces).lowercased()
@@ -72,10 +72,11 @@ extension AssistantDesk {
             let beside = result.yours == nil ? "" : result.arena.map { " (the user says so; the Arena says \($0.rawValue))" } ?? " (the user says so)"
             return "\(result.model): \(result.shown.rawValue)\(beside)"
         }
-        return ["\(one.code) | \(one.scenario) | \(one.title) | \(one.versions.count == 1 ? "1 version" : "\(one.versions.count) versions"), newest \(one.newest.date.formatted(.iso8601))",
+        let often = one.often.map { "How often it broke: \($0.words)\(one.versions.count > 1 ? " (version \($0.version))" : "")" }
+        return (["\(one.code) | \(one.scenario) | \(one.title) | \(one.versions.count == 1 ? "1 version" : "\(one.versions.count) versions"), newest \(one.newest.date.formatted(.iso8601))",
                 one.tags.isEmpty ? nil : "Tags: \(one.tags.joined(separator: ", "))", one.idea.isEmpty ? nil : "Idea: \(one.idea)",
                 one.newest.site.flatMap { $0.isEmpty ? nil : "Custom site: \($0)" },
-                "Ended: \(ended.isEmpty ? "untested" : ended.joined(separator: "; "))"].compactMap(\.self).joined(separator: "\n")
+                "Ended: \(ended.isEmpty ? "untested" : ended.joined(separator: "; "))"].compactMap(\.self) + often).joined(separator: "\n")
     }
 
     private static func texts(_ version: Try.Version) -> String {

@@ -1,9 +1,10 @@
 // Author: Claude Opus 5.6 (Low, later Max and High, then Low, also for the line that assistants wait in); Claude Fable 5.2 Low (the page follows the scenario picked);
-//         Claude Opus 5.6 High (what the page's form holds is kept; New and days)
+//         Claude Opus 5.6 High (what the page's form holds is kept; New and days); Claude Opus 5.6 High, on behalf of Mark Barney (a series, and
+//         reading further back for its results)
 // Date: 27-December-2026
 // PURPOSE: State behind the Arena screen: the page, the challenge read from it, the text you are writing for each
 //          field, and your attempts. The Arena is asked once when a challenge opens and once per button press;
-//          nothing repeats on a timer.
+//          nothing repeats on a timer, except that Verdicts reads the newest again while something sent waits for its verdict.
 // SRP/DRY check: Pass - reading and filling the page is SwanCore's ArenaPage; windows the page opens are ArenaWindows;
 //                text that comes from other screens or past attempts is ArenaReturns; the model drawer is ArenaDrawer;
 //                keeping what the page's own form holds is ArenaKeep.
@@ -72,6 +73,10 @@ final class ArenaModel {
     @ObservationIgnored var didTryModels = false
     /// From the press on Send in the app, or an assistant's call, until its answer.
     var isSending = false
+    /// The same form being sent several times from here, or the last that was, until you close its bar.
+    var series: SeriesRun?
+    /// How often the next press on Send sends.
+    var wish = SeriesWish()
     /// The page's Send was pressed, or is about to be, and what came of it is not known yet.
     @ObservationIgnored var isSendPressed = false
     @ObservationIgnored private var isSendInDoubt = false
@@ -241,6 +246,7 @@ final class ArenaModel {
 
     /// Ends this tab for good: its page, and the unsent text it kept.
     func end() {
+        series?.cut("Its tab was closed.", isSendPressed: isSendPressed)
         abandon()
         isClosed = true
         _ = try? shared.forms?.write(KeptForms(), for: tab, settingAside: isKeptUnreadable)
@@ -556,19 +562,32 @@ final class ArenaModel {
         try await readNewest()
     }
 
-    /// One request. What was read before is kept, and an attempt that was pending gets its result.
-    func readNewest() async throws {
+    /// One request for the newest 50. What was read before is kept, and an attempt that was pending gets its result. With `since`
+    /// it goes on, 50 at a time and with a pause, until it has all from after that: many sends to many models are more than 50.
+    func readNewest(since: Date? = nil) async throws {
         guard let page, let known, let challenge = known.challenge else { throw EngineError(message: "Open a challenge on the page first.") }
-        let answer = try await page.attempts(challenge.slug, page: 0, challenge: challenge)
-        learned(answer.found, challenge.slug)
-        for tab in shared.tabs?.list ?? [] { tab.keeping.learn(answer.found, in: challenge, by: tab.modelsUnderTest) }
-        let new = Set(answer.found.map(\.id))
+        var answer = try await page.attempts(challenge.slug, page: 0, challenge: challenge), found = answer.found, pages = 1
+        var failure: (any Error)?
+        while let since, answer.more, pages < 12, let oldest = found.compactMap(\.summary.date).min(), oldest > since {
+            do {
+                try await Task.sleep(for: .seconds(1))
+                answer = try await page.attempts(challenge.slug, page: pages, challenge: challenge)
+            } catch { failure = error; break }   // what came before that counts all the same
+            let have = Set(found.map(\.id))
+            found += answer.found.filter { !have.contains($0.id) }   // a new one pushes older ones to the next page
+            pages += 1
+        }
+        learned(found, challenge.slug)
+        for tab in shared.tabs?.list ?? [] { tab.keeping.learn(found, in: challenge, by: tab.modelsUnderTest) }
+        let new = Set(found.map(\.id))
         if known.attempts.contains(where: { new.contains($0.id) }) {
-            known.attempts = answer.found + known.attempts.filter { !new.contains($0.id) }
+            known.attempts = found + known.attempts.filter { !new.contains($0.id) }
+            if pages > known.attemptPages { (known.attemptPages, known.moreAttempts) = (pages, answer.more) }
         } else {
             // Nothing in common, so older ones may be missing in between. Reading on starts from here.
-            (known.attempts, known.attemptPages, known.moreAttempts) = (answer.found, 1, answer.more)
+            (known.attempts, known.attemptPages, known.moreAttempts) = (found, pages, answer.more)
         }
+        if let failure { throw failure }
     }
 
     /// Reads the next 50 older ones.
@@ -750,7 +769,7 @@ final class ArenaModel {
         let mine = turn
         // A page that is replaced meanwhile never answers, and raises the turn.
         while outcome == nil {
-            guard mine == turn else { throw isSendInDoubt ? EngineError(message: Self.inDoubt) : EngineError(message: "The Arena page was loaded again before this was finished. Check the form, then try again.") }
+            guard mine == turn else { throw isSendInDoubt ? SendStop(kind: .inDoubt, before: Self.inDoubt) : EngineError(message: "The Arena page was loaded again before this was finished. Check the form, then try again.") }
             try await Task.sleep(for: .milliseconds(25))
         }
         return try outcome!.get()
@@ -758,6 +777,7 @@ final class ArenaModel {
 
     /// A question put to a page that has since been replaced is never answered, so stop waiting for it.
     private func abandon() {
+        series?.cut("The page was loaded again.", isSendPressed: isSendPressed)
         turn += 1
         (busy, isLooking) = (false, false)
         shared.tabs?.takeBack(from: self)

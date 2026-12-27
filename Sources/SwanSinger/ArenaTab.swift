@@ -1,4 +1,5 @@
-// Author: Claude Opus 5.6 Low; days and text that goes back in the form, and the newest attempt under test, by High
+// Author: Claude Opus 5.6 Low; days and text that goes back in the form, and the newest attempt under test, by High; a series by Claude Opus 5.6 High,
+//         on behalf of Mark Barney
 // Date: 27-December-2026
 // PURPOSE: What makes an ArenaModel a tab among others: what is kept of it between launches, its title and mark, whether
 //          closing it would lose anything, and bringing a page that has just been opened to its scenario, model and text.
@@ -145,6 +146,7 @@ extension ArenaModel {
     /// Why closing this tab would lose something. Nil when it would not.
     func unsent() async -> String? {
         await lookNow()
+        if series?.isGoing == true { return "A series is still being sent from this tab." }
         if glance?.running == true { return "A run is still going in this tab." }
         if drafts.values.contains(where: { !$0.isEmpty }) || hasReplaced { return "This tab has text that is not on the page yet." }
         if arrival?.texts.isEmpty == false { return "This tab holds text that is not back on its page yet." }

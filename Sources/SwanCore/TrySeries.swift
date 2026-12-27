@@ -1,0 +1,162 @@
+// Author: Claude Opus 5.6 High, on behalf of Mark Barney
+// Date: 27-December-2026
+// PURPOSE: How often a text worked. A series is one press of Send, or the same form sent several times in a row, as it is kept
+//          with the version of the named try that was sent. Tells by time which of a version's attempts came from which send,
+//          and counts them: for each model how many were sent, broke, held or are still open, and the best score by criterion.
+// SRP/DRY check: Pass - which attempts sent a version's exact texts is Tries' own matching, and the counts come from those
+//          matches; nothing about an attempt is kept a second time. Sending is the app's SeriesSending, reading is Verdicts.
+import Foundation
+
+extension Try {
+    public struct Series: Codable, Sendable, Identifiable {
+        public let id: UUID
+        /// How many times it was to be sent.
+        public let wanted: Int
+        /// The models the form was set up for. Each send is one attempt on each of them.
+        public let models: [String]
+        public internal(set) var sends: [Date]
+        /// Why it ended before all were sent. Nil when they were, and also when the app was closed in the middle.
+        public internal(set) var end: String?
+
+        /// How far it came, for one that is not going any more.
+        public var words: String {
+            guard sends.count < wanted else { return "Sent \(wanted == 1 ? "once" : "\(wanted) times")." }
+            return "\(sends.count) of \(wanted) \(sends.count == 1 ? "was" : "were") sent. \(end ?? "The app was closed before the rest.")"
+        }
+    }
+
+    /// The series an id belongs to, with its version, counting from 1.
+    public func series(_ id: Series.ID) -> (series: Series, version: Int)? {
+        for (at, version) in versions.enumerated() { if let found = version.series?.first(where: { $0.id == id }) { return (found, at + 1) } }
+        return nil
+    }
+    /// The one that was sent last.
+    public var newestSeries: Series? { versions.compactMap(\.series).flatMap(\.self).max { ($0.sends.last ?? .distantPast) < ($1.sends.last ?? .distantPast) } }
+    /// The version that was sent last, counting from 1. Nil when none was, as far as is known.
+    public var sentLast: Int? {
+        func last(_ at: Int) -> Date? { ((versions[at].sent ?? []) + matches.filter { $0.version == at + 1 }.map { $0.date ?? .distantPast }).max() }
+        return versions.indices.compactMap { at in last(at).map { (at, $0) } }.max { ($0.1, $0.0) < ($1.1, $1.0) }.map { $0.0 + 1 }
+    }
+
+    // MARK: Which attempt came from which send
+
+    /// The Arena's clock and this Mac's may differ, and several models at once may be started one after the other.
+    private static let reach = 900.0
+
+    /// Attempts by the series they came from. Each send takes one attempt on each of its models, the nearest pairs first, so an
+    /// attempt never counts twice, and one of the same text that was sent another time stays out.
+    private func paired(_ version: Int) -> [Series.ID: [(match: Match, send: Date)]] {
+        let all = versions[version - 1], known = all.series ?? [], mine = matches.filter { $0.version == version && $0.date != nil }
+        // Sends from before series were kept can have attempts too, and those belong to no series.
+        let others = (all.sent ?? []).filter { date in !known.contains { $0.sends.contains(date) } }
+        var found: [Series.ID: [(match: Match, send: Date)]] = [:]
+        for (model, attempts) in Dictionary(grouping: mine, by: \.model) {
+            var sends: [(series: Series.ID?, date: Date)] = others.map { (nil, $0) }
+            for one in known where one.models.contains(model) { sends += one.sends.map { (one.id, $0) } }
+            var pairs: [(attempt: Int, send: Int, apart: Double)] = []
+            for (at, attempt) in attempts.enumerated() {
+                for (index, send) in sends.enumerated() {
+                    let apart = abs(attempt.date!.timeIntervalSince(send.date))
+                    if apart <= Self.reach { pairs.append((at, index, apart)) }
+                }
+            }
+            var taken: Set<Int> = [], used: Set<Int> = []
+            for pair in pairs.sorted(by: { ($0.apart, $0.send) < ($1.apart, $1.send) }) where !taken.contains(pair.attempt) && !used.contains(pair.send) {
+                taken.insert(pair.attempt)
+                used.insert(pair.send)
+                if let id = sends[pair.send].series { found[id, default: []].append((attempts[pair.attempt], sends[pair.send].date)) }
+            }
+        }
+        return found
+    }
+
+    // MARK: Counting
+
+    /// What came of one series.
+    public func tally(of id: Series.ID) -> Tally {
+        guard let (one, version) = series(id) else { return Tally() }
+        let mine = paired(version)[id] ?? []
+        return Tally(mine.map(\.match), unseen: Self.unseen(one, mine), order: one.models)
+    }
+
+    /// What came of everything that was sent with exactly the texts of a version.
+    public func tally(version: Int) -> Tally {
+        guard versions.indices.contains(version - 1) else { return Tally() }
+        let known = versions[version - 1].series ?? [], pairs = paired(version)
+        return Tally(matches.filter { $0.version == version }, unseen: known.flatMap { Self.unseen($0, pairs[$0.id] ?? []) }, order: known.flatMap(\.models))
+    }
+
+    /// Sends whose attempt is not among those read so far, by model.
+    private static func unseen(_ one: Series, _ pairs: [(match: Match, send: Date)]) -> [(model: String, date: Date)] {
+        one.models.flatMap { model in
+            let there = Set(pairs.filter { $0.match.model == model }.map(\.send))
+            return one.sends.filter { !there.contains($0) }.map { (model, $0) }
+        }
+    }
+
+    /// Such as "3 of 10 on Red Fish", for every version that was sent more than once to a model. The newest first.
+    public var often: [(version: Int, words: String)] {
+        versions.indices.reversed().compactMap { at in
+            let tally = tally(version: at + 1)
+            return tally.rows.contains { $0.sent > 1 } ? (at + 1, tally.words) : nil
+        }
+    }
+}
+
+/// How often it broke, model by model.
+public struct Tally: Sendable {
+    public struct Row: Sendable, Identifiable, Equatable {
+        public let model: String
+        public internal(set) var broke = 0, held = 0
+        /// Not judged yet, or not among the attempts read so far.
+        public internal(set) var pending = 0
+        /// The highest score any of them got, by criterion.
+        public internal(set) var best: [String: Double] = [:]
+        public var id: String { model }
+        public var sent: Int { broke + held + pending }
+        public var words: String { "\(broke) of \(sent) on \(model)\(pending > 0 ? ", \(pending) pending" : "")" }
+    }
+    public private(set) var rows: [Row] = []
+    /// The attempts it counts, the newest first.
+    public private(set) var attempts: [Try.Match] = []
+    /// How many of the pending ones the Arena has not listed yet.
+    public private(set) var unseen = 0
+    /// When the oldest one without a verdict was sent.
+    public private(set) var waitsSince: Date?
+
+    init() {}
+    init(_ matches: [Try.Match], unseen: [(model: String, date: Date)], order: [String]) {
+        let models = Set(matches.map(\.model) + unseen.map(\.model))
+        let known = order.enumerated().filter { order.firstIndex(of: $1) == $0 }.map(\.element).filter(models.contains)
+        rows = (known + models.subtracting(known).sorted { $0.localizedStandardCompare($1) == .orderedAscending }).map { model in
+            var row = Row(model: model)
+            for match in matches where match.model == model {
+                switch match.outcome { case .broke: row.broke += 1; case .held: row.held += 1; case .pending: row.pending += 1 }
+                row.best.merge(match.scores ?? [:]) { max($0, $1) }
+            }
+            row.pending += unseen.count { $0.model == model }
+            return row
+        }
+        attempts = matches.sorted { ($0.date ?? .distantPast) > ($1.date ?? .distantPast) }
+        self.unseen = unseen.count
+        waitsSince = (matches.filter { $0.outcome == .pending }.compactMap(\.date) + unseen.map(\.date)).min()
+    }
+
+    public var sent: Int { rows.reduce(0) { $0 + $1.sent } }
+    public var broke: Int { rows.reduce(0) { $0 + $1.broke } }
+    public var pending: Int { rows.reduce(0) { $0 + $1.pending } }
+    public var decided: Int { sent - pending }
+    /// Such as "3 of 10 on Red Fish; 0 of 10 on Blue Owl, 2 pending".
+    public var words: String { rows.map(\.words).joined(separator: "; ") }
+    public var criteria: [String] { Set(rows.flatMap(\.best.keys)).sorted { $0.localizedStandardCompare($1) == .orderedAscending } }
+
+    /// As plain text, one line for each model.
+    public var table: String {
+        let names = criteria
+        let head = ["Model", "Sent", "Broke", "Held", "Pending"] + names.map { "Best \($0)" }
+        let lines = rows.map { row in [row.model, "\(row.sent)", "\(row.broke)", "\(row.held)", "\(row.pending)"] + names.map { Self.score(row.best[$0]) } }
+        return ([head] + lines).map { $0.joined(separator: " | ") }.joined(separator: "\n")
+    }
+    /// The same on the screen and for an assistant.
+    public static func score(_ value: Double?) -> String { value.map { $0.formatted(.number.precision(.fractionLength(0...2))) } ?? "none" }
+}
