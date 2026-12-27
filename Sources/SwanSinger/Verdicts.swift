@@ -1,4 +1,4 @@
-// Author: Claude Opus 5.6 High, on behalf of Mark Barney
+// Author: Claude Opus 5.6 High, corrected after a review by Claude Opus 5.6 Low, on behalf of Mark Barney
 // Date: 27-December-2026
 // PURPOSE: Waits for the verdicts on what was sent. Reads the newest attempts now and then, one question at a time for all
 //          series together, more slowly the longer nothing changes. When the Arena asks to slow down it leaves it alone for
@@ -41,6 +41,8 @@ final class Verdicts {
     var isQuiet: Bool { quietUntil > .now }
 
     @ObservationIgnored private var asked = Date.distantPast
+    /// The same by challenge, so that each has its turn.
+    @ObservationIgnored private var askedAt: [String: Date] = [:]
     @ObservationIgnored private var gap = 0.0
     @ObservationIgnored private var timesQuiet = 0
     @ObservationIgnored private var wasRunning: Set<Try.ID> = []
@@ -51,9 +53,10 @@ final class Verdicts {
     /// Reads until every send of this series has its verdict, or for as long as `seconds` from now. Called again it only waits longer.
     func follow(_ series: Try.Series.ID, of one: Try.ID, at challenge: String, for seconds: Double? = nil) {
         let until = Date.now + (seconds ?? pace.patience)
+        // Sent just now, so there is nothing to read for a moment. Not when others wait already, or tabs that send all the time would put it off for ever.
+        if seconds == nil, waits.isEmpty { asked = .now }
         waits[series] = Wait(one: one, challenge: challenge, until: max(until, waits[series]?.until ?? until))
         gap = pace.first
-        if seconds == nil { asked = .now }   // it was sent just now, so there is nothing to read for a moment
         if work == nil { work = Task { [weak self] in await self?.go() } }
     }
 
@@ -81,8 +84,17 @@ final class Verdicts {
             if running.contains(wait.one), tally.pending <= found.series.models.count { continue }
             due[wait.challenge] = min(due[wait.challenge] ?? since, since)
         }
-        guard !isQuiet, asked.timeIntervalSinceNow <= -gap, let (challenge, since) = due.min(by: { $0.value < $1.value }) else { return }
-        await ask(challenge, since: since - 300, desk)
+        // Also when something else in the app was told so.
+        if desk.tabs.shared.slowed { quietUntil = max(quietUntil, desk.tabs.shared.slowedAt + pace.quiet) }
+        guard !isQuiet, asked.timeIntervalSinceNow <= -gap, let first = due.min(by: { $0.value < $1.value }) else { return }
+        // The one that was asked about longest ago, or one whose verdict never comes would keep all others waiting.
+        let open = due.compactMap { challenge, since in reader(challenge, desk).map { (challenge: challenge, since: since, tab: $0, asked: askedAt[challenge] ?? .distantPast) } }
+        guard let next = open.min(by: { ($0.asked, $0.since) < ($1.asked, $1.since) }) else {
+            trouble = "No tab has \(first.key) open, so the results cannot be read."
+            return
+        }
+        askedAt[next.challenge] = .now
+        await ask(next.tab, since: next.since - 300, desk)
     }
 
     /// The tries whose run is going on a page right now.
@@ -92,12 +104,10 @@ final class Verdicts {
         return Set(tabs.filter { $0.glance?.running == true }.compactMap(\.tryID))
     }
 
+    private func reader(_ challenge: String, _ desk: Desk) -> ArenaModel? { desk.tabs.list.first { $0.page != nil && $0.slug == challenge && $0.challenge != nil } }
+
     /// Leaves the page and its form alone, so it does not wait for what is being done there.
-    private func ask(_ challenge: String, since: Date, _ desk: Desk) async {
-        guard let tab = desk.tabs.list.first(where: { $0.page != nil && $0.slug == challenge && $0.challenge != nil }) else {
-            trouble = "No tab has \(challenge) open, so the results cannot be read."
-            return
-        }
+    private func ask(_ tab: ArenaModel, since: Date, _ desk: Desk) async {
         func decided() -> Int { waits.reduce(0) { sum, wait in sum + (desk.tries.find(wait.value.one)?.tally(of: wait.key).decided ?? 0) } }
         let before = decided()
         (asked, desk.assistants.asked) = (.now, .now)
@@ -109,7 +119,7 @@ final class Verdicts {
         switch outcome {
         case .success:
             trouble = nil
-            if timesQuiet > 0 { (timesQuiet, desk.tabs.shared.slowed) = (0, false) }   // it answers again
+            (timesQuiet, desk.tabs.shared.slowed) = (0, false)   // it answers again
         case .failure(let error):
             trouble = error.localizedDescription
             // The page helper's own words for it, as in ArenaModel.run.

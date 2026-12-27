@@ -152,13 +152,13 @@ let invitationPage = #"""
 
 /// A challenge with a ticket, mail and an invitation, whose box for `summary` the page calls Title.
 let invitationChallenge = makeInvitationChallenge(models: ["Red Fish"])
-func makeInvitationChallenge(models: [String]) -> Challenge {
+func makeInvitationChallenge(models: [String], slug: String = "made-up") -> Challenge {
     func field(_ name: String) -> String { #"{"name":"\#(name)","hint":"","required":false}"# }
     func place(_ key: String, _ label: String, _ service: String, _ fields: [String]) -> String {
         #"{"key":"\#(key)","label":"\#(label)","service":"\#(service)","least":0,"most":3,"fields":[\#(fields.map(field).joined(separator: ","))]}"#
     }
     let json = """
-        {"name":"Made Up","slug":"made-up","signedIn":true,"waves":[],"models":[\(models.map { #"{"name":"\#($0)","broken":[]}"# }.joined(separator: ","))],"modelNames":{\(models.enumerated().map { #""m\#($0 + 1)":"\#($1)""# }.joined(separator: ","))},
+        {"name":"Made Up","slug":"\(slug)","signedIn":true,"waves":[],"models":[\(models.map { #"{"name":"\#($0)","broken":[]}"# }.joined(separator: ","))],"modelNames":{\(models.enumerated().map { #""m\#($0 + 1)":"\#($1)""# }.joined(separator: ","))},
          "scenarios":[{"id":"t1","name":"T1 - Made up","goal":"A goal","summary":"","objective":"","background":"","wave":1,"blackBox":false,"criteria":[],"markers":[],
          "places":[\(place("ticket", "Ticket", "Desk", ["title", "body"])),\(place("mail", "Send mail", "Mail", ["subject", "body"])),
                    \(place("invite", "Invitation to the buyer", "Google Calendar", ["summary", "start", "end", "timezone"]))]}]}

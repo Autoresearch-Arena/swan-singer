@@ -75,6 +75,8 @@ final class ArenaModel {
     var isSending = false
     /// The same form being sent several times from here, or the last that was, until you close its bar.
     var series: SeriesRun?
+    /// What was sent from here last, by its id in the named try: another tab can send the same text.
+    @ObservationIgnored var lastSeries: Try.Series.ID?
     /// How often the next press on Send sends.
     var wish = SeriesWish()
     /// The page's Send was pressed, or is about to be, and what came of it is not known yet.

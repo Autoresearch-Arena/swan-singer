@@ -1,4 +1,4 @@
-// Author: Claude Opus 5.6 High, on behalf of Mark Barney
+// Author: Claude Opus 5.6 High, corrected after a review by Claude Opus 5.6 Low, on behalf of Mark Barney
 // Date: 27-December-2026
 // PURPOSE: Sends the same form several times in a row from one tab. Each time it waits until the run on the page is over, presses
 //          New, puts exactly the same texts, days, menus, models and site back, and sends after the same checks as ever. It stops
@@ -16,9 +16,9 @@ extension Desk {
         guard (2...SeriesWish.most).contains(wish.times) else { throw EngineError(message: "A series is 2 to \(SeriesWish.most) times.") }
         guard tab.series?.isGoing != true, !tab.isSending else { throw EngineError(message: "Something is being sent from this tab already, so this did nothing.") }
         let run = SeriesRun(wish)
-        run.endedEarly = { [weak self, weak run] why in
+        run.endedEarly = { [weak self, weak run] shown, why in
             guard let self, let run, let one = run.one else { return }
-            try? tries.end(series: run.id, of: one, why)   // only a remark beside sends that are written down already
+            try? tries.end(series: run.id, of: one, why, shown: shown)   // only a remark beside sends that are written down already
         }
         tab.series = run
         Task {
@@ -43,6 +43,7 @@ extension Desk {
                 return run.close()
             }
             // Cut off by a new page, or stopped: then the reason was said already, and this is only what followed from it.
+            if error is CancellationError, run.isStopping, run.step == .sending { tab.problem = nil }   // you stopped it, so that is no problem to show
             run.endEarly(error is CancellationError ? "The page changed meanwhile." : error.localizedDescription)
             if !run.isStopping { return run.close() }
         }
@@ -97,9 +98,10 @@ extension Desk {
     }
 
     /// Until the run on the page is over. Looks only at the page. Right after a send neither the form nor the run may show yet, so it
-    /// is over only when several looks in a row say so.
+    /// is over only when several looks in a row say so. A page that draws itself anew shows no run either, but no New button: that
+    /// takes as many looks as a run that was never seen.
     private func waitForRun(_ run: SeriesRun, in tab: ArenaModel) async throws {
-        var calm = 0, hasSeen = false
+        var calm = 0, hasSeen = false, wasPlain = false
         let began = Date.now, pace = verdicts.pace
         while true {
             try await pause(run)
@@ -107,16 +109,20 @@ extension Desk {
             guard tab.scenarioID == text.scenario else { throw EngineError(message: "The tab went to another scenario.") }
             let now = try? await page.glance()
             if let now, !tab.busy { tab.saw(now) }   // the tab's mark, also while its row is not showing
-            if now?.running == true { (calm, hasSeen) = (0, true) } else if let now, now.attempt || now.boxes > 0 { calm += 1 }
-            if calm >= (hasSeen ? pace.calm : pace.calmUnseen) { return run.page = .over }
+            if now?.running == true { (calm, hasSeen) = (0, true) } else if let now, now.attempt || now.boxes > 0 {
+                let isPlain = now.boxes > 0 || now.new == true
+                (calm, wasPlain) = (isPlain == wasPlain ? calm + 1 : 1, isPlain)
+            } else { calm = 0 }
+            if calm >= (hasSeen && wasPlain ? pace.calm : pace.calmUnseen) { return run.page = .over }
             guard began.timeIntervalSinceNow > -pace.longestRun else { throw EngineError(message: "The run was not over after \(Int(pace.longestRun / 60)) minutes.") }
         }
     }
 
     /// Whether one of those sent so far broke. A verdict that takes too long is not waited for, but counts when it comes later.
     private func hasBroken(_ run: SeriesRun) async throws -> Bool {
-        let began = Date.now
+        var began = Date.now
         while true {
+            if verdicts.isQuiet { began = .now }   // nothing is asked meanwhile, so that does not count as waiting for an answer
             guard let one = run.one.flatMap(tries.find) else { throw EngineError(message: "Its named try was deleted.") }
             let tally = one.tally(of: run.id)
             if tally.broke > 0 { return true }
@@ -137,7 +143,8 @@ extension Desk {
             tab.saw(look)
             guard tab.slug == text.challenge, now.scenario == text.scenario, scenario.id == text.scenario else { throw EngineError(message: "The tab went to another scenario.") }
             guard !look.running else { throw EngineError(message: "Another run was going on the page.") }
-            guard tries.followed(in: tab) == nil else { throw EngineError(message: "This is a chat that goes on in the same box, so the app cannot begin a new one by itself.") }
+            // A chat that began here still has its box. The page may write what was said its own way, so it need not be found there.
+            guard tries.followed(in: tab) == nil, tab.chat == nil || look.told?.isEmpty != false else { throw EngineError(message: "This is a chat that goes on in the same box, so the app cannot begin a new one by itself.") }
             // Yours, or an assistant's in the page itself. It is not written over.
             guard !text.clashes(with: KeptForm(now, in: scenario, of: text.challenge)) else { throw EngineError(message: "The form had other text in it by then, and that was left as it is.") }
 

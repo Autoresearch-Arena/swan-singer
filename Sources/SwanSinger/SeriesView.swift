@@ -1,4 +1,4 @@
-// Author: Claude Opus 5.6 High, on behalf of Mark Barney
+// Author: Claude Opus 5.6 High, corrected after a review by Claude Opus 5.6 Low, on behalf of Mark Barney
 // Date: 27-December-2026
 // PURPOSE: Sending the same form several times, on the screen: the small number beside Send, the bar that says how far a series is
 //          and stops it, with the table of what came of it so far, and the same table for a named try.
@@ -77,9 +77,10 @@ struct SeriesBar: View {
     }
 }
 
-/// For a named try: every version that was sent more than once to a model.
+/// For a named try: every version that was sent more than once to a model, and why the last series ended when it was cut short.
 struct TryCounts: View {
     let one: Try
+    @Environment(Desk.self) private var desk
 
     var body: some View {
         ForEach(one.often, id: \.version) { version, _ in
@@ -87,6 +88,9 @@ struct TryCounts: View {
                 Text(one.versions.count > 1 ? "How often version \(version) broke" : "How often it broke").fontWeight(.semibold)
                 TallyTable(tally: one.tally(version: version))
             }
+        }
+        if let why = one.cutShort, !desk.tabs.list.contains(where: { $0.series?.isGoing == true && $0.series?.id == one.newestSeries?.id }) {
+            Text("The last time: \(why)").foregroundStyle(Palette.pending).fixedSize(horizontal: false, vertical: true)
         }
     }
 }

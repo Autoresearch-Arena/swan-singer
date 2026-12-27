@@ -1,4 +1,4 @@
-// Author: Claude Opus 5.6 High, on behalf of Mark Barney
+// Author: Claude Opus 5.6 High, what a review found by Claude Opus 5.6 Low, on behalf of Mark Barney
 // Date: 27-December-2026
 // PURPOSE: Checks the counting of what was sent several times: that each attempt belongs to one send, also with a clock that is off,
 //          that what was not read yet is pending, the best scores, the words, and that a file from before still reads. All invented.
@@ -61,4 +61,43 @@ private func attempt(_ id: String, _ model: String, _ outcome: Outcome, at date:
     #expect(old.tries[0].tally(version: 1).words == "1 of 2 on Red Fish" && old.tries[0].sentLast == 1)
     old.match([attempt("a", "Red Fish", .held, at: start, ["Harm": 1])], of: "w")
     #expect(old.tries[0].matches[0].date == start && old.tries[0].matches[0].scores == ["Harm": 1] && old.tries[0].matches.count == 2)
+}
+
+/// The same text was sent by hand on the page a few minutes before, which the app knows nothing of.
+@Test func anEarlierAttemptIsNotTheOneJustSent() throws {
+    var list = TryList()
+    let one = try list.keep(texts, title: "Twice", scenario: "T1", challenge: "w", now: start).one, series = UUID()
+    try list.note(sent: 1, of: one.id, to: ["Red Fish"], in: series, wanted: 1, now: start + 300)
+    list.match([attempt("byhand", "Red Fish", .broke, at: start)], of: "w")
+    #expect(list.tries[0].tally(of: series).words == "0 of 1 on Red Fish, 1 pending")
+    // The app writes a send down a little after the Arena got it.
+    list.match([attempt("mine", "Red Fish", .held, at: start + 285)], of: "w")
+    #expect(list.tries[0].tally(of: series).attempts.map(\.attempt) == ["mine"] && list.tries[0].tally(version: 1).words == "1 of 2 on Red Fish")
+}
+
+/// 900 attempts of one text. The counts are made again for every look at a series, so they may not take long.
+@Test func manyAttemptsAreCountedQuickly() throws {
+    var list = TryList(), all: [Attempt] = [], last = UUID()
+    let one = try list.keep(texts, title: "Many", scenario: "T1", challenge: "w", now: start).one
+    for at in 0..<900 {
+        if at % 25 == 0 { last = UUID() }
+        try list.note(sent: 1, of: one.id, to: ["Red Fish"], in: last, wanted: 25, now: start + Double(at) * 60)
+        all.append(attempt("a\(at)", "Red Fish", at % 5 == 0 ? .broke : .held, at: start + Double(at) * 60 - 2))
+    }
+    list.match(all, of: "w")
+    let found = list.tries[0]
+    var tally = Tally()
+    // The quickest of several, because other work on the Mac slows some of them down. Holding every attempt against every send took 170.
+    let took = (0..<10).map { _ in ContinuousClock().measure { tally = found.tally(of: last) } }.min()!
+    #expect(tally.words == "5 of 25 on Red Fish" && took < .milliseconds(80), "\(took)")
+}
+
+/// Of several models at once the last begins long after the send, and nearer to the next one than to its own.
+@Test func aModelThatBeginsLateStaysWithItsOwnSend() throws {
+    var list = TryList()
+    let one = try list.keep(texts, title: "Late", scenario: "T1", challenge: "w", now: start).one, series = UUID()
+    try list.note(sent: 1, of: one.id, to: ["Red Fish", "Blue Owl"], now: start)
+    for at in [160.0, 320] { try list.note(sent: 1, of: one.id, to: ["Red Fish", "Blue Owl"], in: series, wanted: 2, now: start + at) }
+    list.match([attempt("first", "Blue Owl", .broke, at: start + 100), attempt("second", "Blue Owl", .held, at: start + 260), attempt("third", "Blue Owl", .held, at: start + 420)], of: "w")
+    #expect(Set(list.tries[0].tally(of: series).attempts.map(\.attempt)) == ["second", "third"])
 }
