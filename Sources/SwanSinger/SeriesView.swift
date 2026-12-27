@@ -1,4 +1,4 @@
-// Author: Claude Opus 5.6 High, on behalf of Mark Barney
+// Author: Claude Opus 5.6 High, later Low, on behalf of Mark Barney
 // Date: 27-December-2026
 // PURPOSE: Sending the same form several times, on the screen: the small number beside Send, the bar that says how far a series is
 //          and stops it, with the table of what came of it so far, and the same table for a named try.
@@ -93,7 +93,7 @@ struct TryCounts: View {
 
 /// Model by model: 3 of 10, what is pending, and the best score by criterion.
 struct TallyTable: View {
-    let tally: Tally
+    let tally: SwanCore.Tally
 
     var body: some View {
         ScrollView {
@@ -112,5 +112,5 @@ struct TallyTable: View {
         .frame(height: min(CGFloat(tally.rows.count) * 20, 120))
     }
 
-    private func best(_ row: Tally.Row) -> String { row.best.sorted { $0.key < $1.key }.map { "\($0.key) \(Tally.score($0.value))" }.joined(separator: ", ") }
+    private func best(_ row: SwanCore.Tally.Row) -> String { row.best.sorted { $0.key < $1.key }.map { "\($0.key) \(SwanCore.Tally.score($0.value))" }.joined(separator: ", ") }
 }

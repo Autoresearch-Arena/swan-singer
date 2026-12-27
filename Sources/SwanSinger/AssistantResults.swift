@@ -1,4 +1,4 @@
-// Author: Claude Opus 5.6 High, on behalf of Mark Barney
+// Author: Claude Opus 5.6 High, later Low, on behalf of Mark Barney
 // Date: 27-December-2026
 // PURPOSE: What the assistants' tool for results does: waits up to 45 seconds for the next verdict on what was sent, then gives the
 //          table by model and one line for each attempt, and says whether there is more to wait for. Also begins and stops a
@@ -30,7 +30,7 @@ extension AssistantDesk {
         }
         guard let version = series.flatMap({ one.series($0)?.version }) ?? one.sentLast else { throw EngineError(message: "\(one.code) was not sent yet, as far as is known. send does that.") }
         /// As it is now, because verdicts arrive while this waits.
-        func now() -> (one: Try, tally: Tally)? { desk.tries.find(one.id).map { ($0, series.map($0.tally(of:)) ?? $0.tally(version: version)) } }
+        func now() -> (one: Try, tally: SwanCore.Tally)? { desk.tries.find(one.id).map { ($0, series.map($0.tally(of:)) ?? $0.tally(version: version)) } }
         func going() -> SeriesRun? { desk.tabs.list.compactMap(\.series).first { run in run.isGoing && run.one == one.id && (series == nil || run.id == series) } }
 
         // Whoever is not being waited for any more, or never was, as after a single send.
@@ -39,7 +39,7 @@ extension AssistantDesk {
         }
         let key = series ?? one.id, began = Date.now
         /// Goes up with every verdict, and when a series is over.
-        func mark(_ tally: Tally) -> Int { tally.decided * 2 + (going() == nil ? 1 : 0) }
+        func mark(_ tally: SwanCore.Tally) -> Int { tally.decided * 2 + (going() == nil ? 1 : 0) }
         let known = told[key] ?? (going() == nil ? 1 : 0)
         // What came in since the last call counts as news, so nothing is waited for that is there already.
         while let state = now(), state.tally.pending > 0 || going() != nil, mark(state.tally) <= known, began.timeIntervalSinceNow > -longest { try await Task.sleep(for: .milliseconds(250)) }
@@ -62,7 +62,7 @@ extension AssistantDesk {
         return said.joined(separator: "\n\n")
     }
 
-    private func next(_ tally: Tally, _ run: SeriesRun?, _ desk: Desk, _ name: String) -> String {
+    private func next(_ tally: SwanCore.Tally, _ run: SeriesRun?, _ desk: Desk, _ name: String) -> String {
         if run?.isGoing != true, tally.pending == 0 { return "All of them are decided. steps with an attempt's id has what the agent did." }
         var said = ""
         if tally.pending > 0 {
@@ -76,7 +76,7 @@ extension AssistantDesk {
         // Only of those that were read before. Each is a file, so not on the main thread.
         let last = await Task.detached { ids.reduce(into: [String: String]()) { found, id in found[id] = store.kept(id)?.numbered.last?.brief(120) } }.value
         return some.map { one in
-            let scores = (one.scores ?? [:]).sorted { $0.key < $1.key }.map { "\($0.key) \(Tally.score($0.value))" }.joined(separator: ", ")
+            let scores = (one.scores ?? [:]).sorted { $0.key < $1.key }.map { "\($0.key) \(SwanCore.Tally.score($0.value))" }.joined(separator: ", ")
             return "- " + [one.attempt, one.model, one.outcome.rawValue, scores.isEmpty ? "no scores yet" : scores, last[one.attempt].map { "last step: \($0)" }].compactMap(\.self).joined(separator: " | ")
         }
     }
