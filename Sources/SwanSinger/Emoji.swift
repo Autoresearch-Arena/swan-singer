@@ -23,7 +23,7 @@ enum Emoji {
         switch kind {
         case .asked: you
         case .said: answer
-        case .tool: tool
+        case .tool, .back: tool
         case .fault: "🚧"
         }
     }

@@ -1,4 +1,4 @@
-// Author: Claude Opus 5.6 High, later Low, on behalf of Mark Barney
+// Author: Claude Opus 5.6 High, corrected after a review by Claude Opus 5.6 Low, on behalf of Mark Barney
 // Date: 27-December-2026
 // PURPOSE: What the assistants' tool for results does: waits up to 45 seconds for the next verdict on what was sent, then gives the
 //          table by model and one line for each attempt, and says whether there is more to wait for. Also begins and stops a
@@ -23,7 +23,7 @@ extension AssistantDesk {
                 if run.isGoing { return "\(run.words(forAssistants: true)) \(name) is \(run.doing). Call results again." }
                 throw EngineError(message: run.words(forAssistants: true))
             }
-            guard let held = (arena.series?.one ?? arena.tryID).flatMap(desk.tries.find), let id = arena.series?.id ?? held.newestSeries?.id else {
+            guard let held = (arena.series?.one ?? arena.tryID).flatMap(desk.tries.find), let id = arena.series?.id ?? arena.lastSeries.flatMap({ held.series($0)?.series.id }) ?? held.newestSeries?.id else {
                 throw EngineError(message: "Nothing that was sent from \(name) is known by a named try. attempts with refresh lists what the Arena has, and tries what has a name.")
             }
             (one, series) = (held, id)
@@ -38,11 +38,11 @@ extension AssistantDesk {
             desk.verdicts.follow(wait.id, of: one.id, at: one.challenge, for: 300)
         }
         let key = series ?? one.id, began = Date.now
-        /// Goes up with every verdict, and when a series is over.
+        /// Another one with every verdict, and when a series is over. Less than before for a new version, which is news as well.
         func mark(_ tally: SwanCore.Tally) -> Int { tally.decided * 2 + (going() == nil ? 1 : 0) }
         let known = told[key] ?? (going() == nil ? 1 : 0)
         // What came in since the last call counts as news, so nothing is waited for that is there already.
-        while let state = now(), state.tally.pending > 0 || going() != nil, mark(state.tally) <= known, began.timeIntervalSinceNow > -longest { try await Task.sleep(for: .milliseconds(250)) }
+        while let state = now(), state.tally.pending > 0 || going() != nil, mark(state.tally) == known, began.timeIntervalSinceNow > -longest { try await Task.sleep(for: .milliseconds(250)) }
         guard let (one, tally) = now() else { throw EngineError(message: "The try was deleted meanwhile.") }
         told[key] = mark(tally)
 
@@ -96,8 +96,8 @@ extension AssistantDesk {
         guard let run = arena.series, run.isGoing else { throw EngineError(message: "No series is being sent from this tab.") }
         run.stop()
         let began = Date.now
-        // One that is being pressed this moment still goes in. A text that is to go back can take as long as the run.
-        while run.isGoing, run.step == .sending, began.timeIntervalSinceNow > -longest { try await Task.sleep(for: .milliseconds(100)) }
+        // One that is being pressed this moment still goes in. Then the tab is free, except that a text that is to go back can take as long as the run.
+        while run.isGoing, run.step == .sending || !run.wish.putsBack, began.timeIntervalSinceNow > -longest { try await Task.sleep(for: .milliseconds(100)) }
         return "\(run.words(forAssistants: true)) results counts what was sent."
     }
 }

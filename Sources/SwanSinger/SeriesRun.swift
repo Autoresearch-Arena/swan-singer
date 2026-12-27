@@ -1,4 +1,4 @@
-// Author: Claude Opus 5.6 High, on behalf of Mark Barney
+// Author: Claude Opus 5.6 High, corrected after a review by Claude Opus 5.6 Low, on behalf of Mark Barney
 // Date: 27-December-2026
 // PURPOSE: One form being sent several times in a row from a tab: how far it is, what it does right now, exactly what is sent
 //          each time, and why it ended. The bar under Write shows it, and assistants are told from it.
@@ -38,8 +38,9 @@ final class SeriesRun {
     /// For your own window.
     private(set) var spent = 0
     var energyLeft: Int?
-    /// Told once, when it ended early, with the words for assistants.
-    @ObservationIgnored var endedEarly: (String) -> Void = { _ in }
+    /// Told when it ended early, with the words for you and those for assistants.
+    @ObservationIgnored var endedEarly: (String, String) -> Void = { _, _ in }
+    private static let stopped = "It was stopped."
 
     // What is sent every time, as the page had it the first time.
     @ObservationIgnored private(set) var text: KeptForm?
@@ -74,14 +75,14 @@ final class SeriesRun {
         // A second press, while only the text is still to go back, leaves that as well.
         if isStopping, step != .sending { close() }
         isStopping = true
-        endEarly("It was stopped.")
+        endEarly(Self.stopped)
     }
     /// No more is sent. The first reason counts, except that a send in doubt has to be said whatever was said before.
     func endEarly(_ why: String, forAssistants: String? = nil, isInDoubt: Bool = false) {
         guard isGoing, isInDoubt || end == nil && sent < wanted else { return }
         let quiet = plain(forAssistants ?? why)
         (end, endForAssistants) = (plain(why), quiet)
-        endedEarly(quiet)
+        endedEarly(plain(why), quiet)
     }
     /// What a single send says of itself, "nothing was sent", would be wrong after the first.
     private func plain(_ why: String) -> String { sent == 0 ? why : why.replacing("Nothing was sent. ", with: "").replacing("so nothing was sent", with: "so the rest was not sent") }
@@ -96,7 +97,7 @@ final class SeriesRun {
 
     /// How far it is or how far it came.
     func words(forAssistants: Bool = false) -> String {
-        if sent == 0, let end = forAssistants ? endForAssistants : end { return end }
+        if sent == 0, let end = forAssistants ? endForAssistants : end { return end == Self.stopped && !isGoing ? "Nothing was sent. \(end)" : end }
         let count = "\(sent) of \(wanted) \(sent == 1 ? "was" : "were") sent."
         if let end = forAssistants ? endForAssistants : end { return "\(count) \(end)" }
         return isGoing ? count : "All \(wanted) were sent."
@@ -104,7 +105,7 @@ final class SeriesRun {
 
     /// What it does right now, in a few words.
     var doing: String {
-        if isStopping { return step == .sending ? "stopping after this one" : step == .over ? "stopped" : "putting the text back when the run is over" }
+        if isStopping { return step == .sending ? "stopping after this one" : step == .over ? "stopped" : !wish.putsBack ? "stopping" : "putting the text back when the run is over" }
         return switch step {
         case .sending: "sending number \(sent + 1)"
         case .running: "waiting for run \(sent) to end"

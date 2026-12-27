@@ -95,6 +95,9 @@ extension ArenaModel {
         // One of the boxes outside the injections may be meant for a text that found none.
         if homeless.contains(where: { $0.spot.map { $0.place == Spot.markers } ?? true }) { used.remove(0) }
         for box in form.fields where used.contains(box.injection) && !filled.contains(where: { $0.id == box.id }) && (whole || !before.contains(box.id)) {
+            // Days without a time were sent with All day on, though the attempt does not list it, and the page takes them only so.
+            let days = box.kind == "check" && box.key.hasSuffix("-all-day") ? filled.filter { $0.kind == "date" && $0.injection == box.injection }.map { DayTime(self.text($0)) } : []
+            if !days.isEmpty, days.allSatisfy({ $0 != nil && $0?.time == nil }) { replace("true", in: box); continue }
             if let nothing = box.nothing { replace(nothing, in: box) }   // a menu or a day cannot be emptied, and is named below
         }
         jump = past.field.flatMap { form.box(for: $0, of: sent, in: scenario)?.id }

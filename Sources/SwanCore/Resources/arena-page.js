@@ -724,6 +724,10 @@
     return { cost: cost === null ? null : Number(cost.replaceAll(',', '')), off: button.disabled || button.getAttribute('aria-disabled') === 'true' };
   };
 
+  /** The page's own New button. It writes both of its labels, "New Chat" and "New", and hides one. Nothing else may stand on it, or it is another button. */
+  const newButton = () => [...document.querySelectorAll('button')].find((item) => /^(new ?(chat)? ?){1,2}$/i.test(squash(item.textContent))
+    && !item.disabled && !item.form && !item.closest('form, [role=dialog], [role=menu]') && isSeen(item));
+
   // ---- The live copy of a scenario's world ----
 
   /** The page's window with the copy. It begins with the words of the button that opens it. */
@@ -909,7 +913,8 @@
       // After All day, which sets the times back, and Start before End, as picking a Start moves End.
       const days = pairs.filter(([found]) => found.kind === 'date').map(([found, value]) => ({ key: found.key, text: value.text, was: found.value }));
       for (const { key } of [...days]) {
-        // An End that nobody asked to change is put back to what it was, unless All day changed how it is written.
+        // An End that nobody asked to change is put back to what it was, unless All day changed how it is written, or it
+        // would come before the new Start.
         const end = now.find((box) => box.kind === 'date' && /-start$/.test(key) && box.key === key.replace(/start$/, 'end'));
         if (end?.value && !days.some((day) => day.key === end.key)) days.push({ key: end.key, text: end.value, was: end.value, kept: true });
       }
@@ -917,6 +922,12 @@
       for (const { key, text, kept } of days.sort((one, other) => /-end$/.test(one.key) - /-end$/.test(other.key))) {
         const box = boxes().find((item) => item.key === key);
         if (kept && box && text.includes('T') === isAllDay(box.box)) continue;
+        // Nor one that would now come before Start: the page moved it along for a reason. Both are written alike, so text compares.
+        const start = kept && boxes().find((item) => item.key === key.replace(/end$/, 'start'))?.value;
+        if (start && box && text <= start) {
+          if (box.value !== text) said.push(`End was ${text}, which is not after the new Start, so it was left as the page has it now, ${box.value}. Check that this is what you want.`);
+          continue;
+        }
         const problem = await setWhen(key, text);
         if (problem) said.push(kept ? `End was ${text} and moved when Start was set. ${problem}` : problem);
       }
@@ -1060,19 +1071,17 @@
         attempt: !!currentScenario() && !now.length && !injections().length, model: modelText(), site: siteNow(), send: sendNow(),
         // A chat has one box and nothing else, and shows what was said so far.
         told: now.length === 1 && !injections().length ? clean(document.querySelector('main')?.innerText).split('\n').map(squash).filter(Boolean).join('\n').slice(-20000) : '',
+        new: !!newButton(),
       };
     },
     /** An empty form in place of an attempt, with the page's own New button, which costs nothing. Only ever a button that says
         just that, outside any form, and never while a run is going. Without one the form stays as it is. */
     async fresh() {
-      // The page writes both of its labels, "New Chat" and "New", and hides one. Nothing else may stand on it, or it is another button.
-      const find = () => [...document.querySelectorAll('button')].find((item) => /^(new ?(chat)? ?){1,2}$/i.test(squash(item.textContent))
-        && !item.disabled && !item.form && !item.closest('form, [role=dialog], [role=menu]') && isSeen(item));
       const isEmpty = () => !boxes().length && !injections().length;
       await unguarded();
       // A second time only when nothing came of the first: a page that was just loaded lets a click pass.
       for (let round = 0; round < 2 && isEmpty() && !asking(); round += 1) {
-        const button = await until(find, 1500);
+        const button = await until(newButton, 1500);
         if (!button || (await actions.glance()).running) break;
         button.click();
         await until(() => !isEmpty(), 6000);

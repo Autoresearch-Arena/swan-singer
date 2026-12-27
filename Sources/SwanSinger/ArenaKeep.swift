@@ -1,4 +1,4 @@
-// Author: Claude Opus 5.6 High
+// Author: Claude Opus 5.6 High; the whole way of a kept text gone through once more by Claude Opus 5.6 Low, on behalf of Mark Barney
 // Date: 27-December-2026
 // PURPOSE: Keeps the text that is in the page's own form, tab by tab, for when the page or the app goes away before it was
 //          sent. Takes in every reading of the form, says when a text was sent, emptied or lost, and has it go back by itself
@@ -25,22 +25,34 @@ extension ArenaModel {
             // A run in the form's place: you pressed Send on the page itself.
             else if look.running || judged != nil { keeping.wasSent() }
             // The run can show a moment after the form has gone, so the next look decides.
-            else if !isFormGone { isFormGone = true } else { keeping.park("The page showed an attempt in place of the form before it was sent.") }
+            else if !isFormGone { isFormGone = true } else { leftForm() }
             return
         }
+        let wasGone = isFormGone, text = KeptForm(now, in: here, of: challenge.slug)
         isFormGone = false
-        let text = KeptForm(now, in: here, of: challenge.slug)
         // The page can go on showing for a moment what it has just sent. The same text in a new form is one to keep again.
         if (look ?? glance)?.running == true, !text.filled.isEmpty, lastSent?.covers(text) == true { return }
         lastSent = nil
+        // An attempt was in between, so this is a new form, and not one that you emptied.
+        if wasGone, let page = keeping.page, !text.covers(page) { leftForm(isSent: look?.running == true) }
         keeping.see(text)
     }
 
+    /// An attempt took the place of the form. What the form held is not in a new one, so this comes before that is taken in.
+    func leftForm(isSent: Bool = false) {
+        if isSent || judged != nil { keeping.wasSent() } else { keeping.park("The page showed an attempt in place of the form before it was sent.") }
+    }
+
     /// Right before Send is pressed. From here on nobody knows whether it goes in, so if the page or the app is gone before that is
-    /// known, the text is still there but never goes back by itself.
-    func willSend(_ form: ArenaForm) {
+    /// known, the text is still there but never goes back by itself. Gives the text for `wasNotSent`.
+    @discardableResult func willSend(_ form: ArenaForm) -> KeptForm.ID? {
         notice(form)
-        keeping.park("Send was pressed, and it is not known whether it went in. Look at Attempts before you send it again.")
+        return keeping.isBeingSent("Send was pressed, and it is not known whether it went in. Look at Attempts before you send it again.")
+    }
+    /// It is certain that this press sent nothing, so the text is what the form holds and nothing more.
+    func wasNotSent(_ form: ArenaForm, _ doubt: KeptForm.ID?) {
+        notice(form)
+        if let doubt { keeping.forget(doubt) }
     }
     func wasSent(_ form: ArenaForm, in scenario: Challenge.Scenario, of challenge: String) {
         let text = KeptForm(form, in: scenario, of: challenge)
@@ -56,7 +68,7 @@ extension ArenaModel {
         guard text.challenge == challengeSlug else { return keeping.stay() }
         guard arrival?.kept != text.id else { return }
         scenarioID = text.scenario
-        arrival = Arrival(model: arrival?.model ?? modelName ?? "", models: arrival?.models ?? batch, scenario: text.scenario, texts: text.texts, kept: text.id)
+        arrival = Arrival(model: arrival?.model ?? modelName ?? "", models: arrival?.models ?? batch, scenario: text.scenario, texts: text.texts, kept: text.id, isQuiet: !isInFront)
     }
 
     /// The last words typed on the page, before the app closes.
@@ -66,7 +78,7 @@ extension ArenaModel {
         guard !busy else { return }
         let mine = turn
         guard let text = try? await page.peek(knowing: seenForm), let now = try? await page.glance(), mine == turn else { return }
-        isFormGone = true   // there is no next look to wait for
+        if text.fields.isEmpty { isFormGone = true }   // there is no next look to wait for
         notice(text, now)
     }
 
@@ -89,25 +101,53 @@ extension ArenaModel {
     /// Texts for the form, into the page's boxes and nowhere else, so that unsent text of yours in the app stays as it is.
     /// What does not get there stays kept.
     func bring(_ wanted: Arrival, to page: ArenaPage, _ trouble: inout [String]) async throws -> Brought {
+        let mine = turn
+        @MainActor func stillOn() throws { if mine != turn { throw CancellationError() } }
         // The page opens your last attempt at a scenario, and that has no boxes.
-        if form?.fields.isEmpty == true { form = try await page.fresh() }
+        if form?.fields.isEmpty == true {
+            // It may be the attempt that this very text became, sent on the page while nobody looked.
+            if let kept = wanted.kept.flatMap(keeping.find), kept.comesBack, kept.wasOnPage {
+                await attemptsSince(wanted.since)
+                try stillOn()
+                guard keeping.find(kept.id)?.comesBack == true else { return .done }
+            }
+            let new = try await page.fresh()
+            try stillOn()
+            if !new.fields.isEmpty { leftForm() }
+            form = new
+        } else {
+            // It can be there already and still be drawn anew, and then what was put in is gone.
+            form = try await page.settled()
+            try stillOn()
+        }
         guard let form, !form.fields.isEmpty, let scenario, let slug = challengeSlug else { return .needsForm }
         let kept = wanted.kept.flatMap(keeping.find), now = KeptForm(form, in: scenario, of: slug)
-        if let kept, !wanted.isCopy, !wanted.isAsked, kept.clashes(with: now) {
+        // A copy, or a text you asked for, may take the place of what is there. Not once it has waited for a form: you or an
+        // assistant may have written in that one since.
+        if let kept, wanted.needsForm || !(wanted.isCopy || wanted.isAsked), kept.clashes(with: now) {
+            notice(form)   // some of it can be there, and is only let go of below
             keeping.settle(kept.id, left: kept.missing(from: now), "The page has other text in this form, and that was left as it is.")
             if keeping.find(kept.id) != nil { note = "The page has other text in its form. Yours from before is kept under Write." }
             return .done
         }
-        var fillings: [Filling] = [], lost: [String] = []
-        let names = form.ownNames(in: scenario)
-        for (name, text) in wanted.texts {
-            // By exactly its name first. Reading a name the way an assistant writes it passes over some, such as a lone "text".
-            let same = names.filter { $0.name == name }
-            if let target = same.count == 1 ? .box(same[0].box.id) : scenario.target(named: name, on: form) { fillings.append(Filling(target: target, text: text)) } else if !text.isEmpty { lost.append(name) }
-        }
+        let (fillings, lost) = fillings(for: wanted.texts, in: form, at: scenario)
         // Read now, because you may have come to this tab since.
         if arrival?.isQuiet == true, needsScreen(fillings, in: form, at: scenario) { return .needsScreen }
         _ = try await putNow(fillings, onlyOnPage: true)
+        if let kept {
+            // Only what is there when the page is done drawing counts. What it lost again goes in once more, but never over
+            // something you wrote meanwhile.
+            self.form = try await page.settled()
+            try stillOn()
+            if let form = self.form, form.scenario == scenario.id, !form.fields.isEmpty {
+                let there = KeptForm(form, in: scenario, of: slug), again = self.fillings(for: wanted.texts, in: form, at: scenario).found
+                // A surface that the page refused a moment ago is not asked for a second time.
+                if !kept.missing(from: there).isEmpty, !kept.clashes(with: there), problem == nil || !lacksSurfaces(again, in: form, at: scenario) {
+                    problem = nil
+                    _ = try await putNow(again, onlyOnPage: true)
+                }
+            }
+        }
         if let problem { trouble.append(problem) }
         if !lost.isEmpty { trouble.append("There is no box here for \(lost.formatted(.list(type: .and))).") }
         if kept != nil {
@@ -117,19 +157,37 @@ extension ArenaModel {
         return .done
     }
 
+    /// Where each text goes, and the names that have no place here.
+    private func fillings(for texts: [(name: String, text: String)], in form: ArenaForm, at scenario: Challenge.Scenario) -> (found: [Filling], lost: [String]) {
+        var found: [Filling] = [], lost: [String] = []
+        let names = form.ownNames(in: scenario)
+        for (name, text) in texts {
+            // By exactly its name first. Reading a name the way an assistant writes it passes over some, such as a lone "text".
+            let same = names.filter { $0.name == name }
+            if let target = same.count == 1 ? .box(same[0].box.id) : scenario.target(named: name, on: form) { found.append(Filling(target: target, text: text)) } else if !text.isEmpty { lost.append(name) }
+        }
+        return (found, lost)
+    }
+
     /// Some of it needs real clicks, and those need the page on the screen.
     private func needsScreen(_ fillings: [Filling], in form: ArenaForm, at scenario: Challenge.Scenario) -> Bool {
-        let spots = fillings.compactMap { if case .spot(let spot, _) = $0.target { spot } else { nil } }
-        return !wantsSite.isEmpty || !form.missing(for: spots, in: scenario).isEmpty || fillings.contains { filling in
+        !wantsSite.isEmpty || lacksSurfaces(fillings, in: form, at: scenario) || fillings.contains { filling in
             box(filling.target).map { $0.kind == "choice" && $0.value != filling.text } ?? false
         }
+    }
+
+    private func lacksSurfaces(_ fillings: [Filling], in form: ArenaForm, at scenario: Challenge.Scenario) -> Bool {
+        !form.missing(for: fillings.compactMap { if case .spot(let spot, _) = $0.target { spot } else { nil } }, in: scenario).isEmpty
     }
 
     /// Whatever of a text did not get to the page stays under Write, with the reason.
     func leave(_ wanted: Arrival, _ why: String) {
         guard let kept = wanted.kept.flatMap(keeping.find) else { return }
+        // First what the page holds: from here on the kept text is gone, and the work on this page can take long after that.
+        if let form { notice(form) }
         let now = form.flatMap { form in challenge?.scenarios.first { $0.id == form.scenario }.map { KeptForm(form, in: $0, of: kept.challenge) } }
-        keeping.settle(kept.id, left: now.map { $0.scenario == kept.scenario ? kept.missing(from: $0) : kept.filled } ?? kept.filled, why)
+        let left = now.map { $0.scenario == kept.scenario ? kept.missing(from: $0) : kept.filled } ?? kept.filled
+        keeping.settle(kept.id, left: left, why, isPart: left.count < kept.filled.count)
     }
 
     /// The tab is shown or used now, so its page may have the screen for what is still to be done on it.
@@ -148,6 +206,7 @@ extension ArenaModel {
     func bringBack(_ kept: KeptForm) {
         run { [self] in
             scenarioID = kept.scenario
+            keeping.stay("Another text was put back in the form instead.")   // one that was still waiting for its form
             arrival = Arrival(scenario: kept.scenario, texts: kept.texts, kept: kept.id, isAsked: true)
             form = try await page?.form()
             try await settleIn()

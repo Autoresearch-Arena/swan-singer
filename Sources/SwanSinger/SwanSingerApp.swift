@@ -65,7 +65,14 @@ struct SwanSingerApp: App {
         Window("Swan Singer", id: Self.mainWindow) {
             MainWindow(desk: desk)
                 .frame(minWidth: 960, minHeight: 560)
-                .task { quitting.before = { [desk] in await desk.tabs.lastLook() } }
+                .task {
+                    quitting.before = { [desk] in
+                        // Side by side, as there are two seconds for both.
+                        async let look: Void = desk.tabs.lastLook()
+                        async let worlds: Void = desk.explore.endAll()
+                        _ = await (look, worlds)
+                    }
+                }
                 // Catches words typed in the half second before Quit.
                 .onReceive(NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification)) { _ in desk.save() }
         }

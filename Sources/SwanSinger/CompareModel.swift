@@ -67,7 +67,7 @@ final class CompareModel {
     /// Two attempts can be compared without them, so then it only says why.
     private func withSteps(_ side: Comparison.Side) async -> Comparison.Side {
         var side = side
-        do { side.steps = try await desk?.steps.steps(of: side.attempt) } catch { side.noSteps = error.localizedDescription }
+        do { side.steps = try await desk?.steps.steps(of: side.attempt, messages: side.detail.messagesSent) } catch { side.noSteps = error.localizedDescription }
         return side
     }
 

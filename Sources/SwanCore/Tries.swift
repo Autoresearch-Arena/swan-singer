@@ -399,12 +399,13 @@ public struct TryList: Codable, Sendable {
         else if !models.isEmpty { tries[at].versions[version].series = (tries[at].versions[version].series ?? []) + [Try.Series(id: series, wanted: wanted, models: models, sends: [now])] }
     }
 
-    /// Why a series ended before all of it was sent.
-    public mutating func end(series: Try.Series.ID, of id: UUID, _ why: String) throws {
+    /// Why a series ended before all of it was sent, and the same in the words for you when those are others.
+    public mutating func end(series: Try.Series.ID, of id: UUID, _ why: String, shown: String? = nil) throws {
         let at = try index(id)
         for version in tries[at].versions.indices {
             guard let known = tries[at].versions[version].series?.firstIndex(where: { $0.id == series }) else { continue }
             tries[at].versions[version].series?[known].end = why
+            tries[at].versions[version].series?[known].shown = shown == why ? nil : shown
             changed = true
         }
     }

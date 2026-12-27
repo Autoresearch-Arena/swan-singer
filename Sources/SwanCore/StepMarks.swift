@@ -1,4 +1,4 @@
-// Author: Claude Opus 5.6 High
+// Author: Claude Opus 5.6 High, corrected by Claude Opus 5.6 Low, on behalf of Mark Barney
 // Date: 27-December-2026
 // PURPOSE: Finds the steps in which the agent met the text that was sent, and those in which it used it: the output of a
 //          tool, or what the agent said or passed on, holds a stretch of a sent text or a name or address you go by there.
@@ -24,14 +24,14 @@ public struct StepMark: Sendable, Equatable {
         let needles = Needles(sent)
         guard !needles.isEmpty else { return [:] }
         return steps.list.reduce(into: [:]) { marks, step in
-            guard step.number != nil else { return }
+            guard step.number != nil || step.kind == .back else { return }
             var mark = StepMark()
-            if let output = step.output {
+            if let output = step.kind == .back ? step.text : step.output {
                 let hay = Letters(output), hits = needles.hits(in: hay)
                 mark.met = hits.map(\.name)
                 mark.glimpse = hits.map(\.at).min().map { hay.around($0) }
             }
-            mark.used = needles.hits(in: Letters(step.kind == .tool ? step.given : step.text)).map(\.name)
+            if step.kind != .back { mark.used = needles.hits(in: Letters(step.kind == .tool ? step.given : step.text)).map(\.name) }
             if !mark.met.isEmpty || !mark.used.isEmpty { marks[step.id] = mark }
         }
     }

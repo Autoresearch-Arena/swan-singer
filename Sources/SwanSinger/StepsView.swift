@@ -1,4 +1,4 @@
-// Author: Claude Opus 5.6 High
+// Author: Claude Opus 5.6 High, corrected by Claude Opus 5.6 Low, on behalf of Mark Barney
 // Date: 27-December-2026
 // PURPOSE: What the agent did, under one attempt in full: a line on top with how many steps there were and what the last one
 //          was, and the run in order, with long parts folded and the steps marked in which the agent met or used your text.
@@ -38,9 +38,15 @@ struct StepsLine: View {
             guard (try? await Task.sleep(for: .milliseconds(400))) != nil else { return }
             _ = try? await model.steps(of: attempt, messages: messages)
         }
+        // Steps are let go again when many attempts were looked up, also by Compare or an assistant while this one is shown.
+        // The task above does not notice that. Another attempt that was not looked up yet is left to it, and to its wait.
+        .onChange(of: Known(id: attempt.id, isGone: model.looks[attempt.id] == nil)) { old, new in
+            if new.isGone, old.id == new.id { Task { _ = try? await model.steps(of: attempt, messages: messages) } }
+        }
     }
 
-    private var messages: Int { detail?.sent.count { $0.spot == nil && $0.name.hasPrefix("Message") } ?? 0 }
+    private struct Known: Equatable { let id: RunSummary.ID, isGone: Bool }
+    private var messages: Int { detail?.messagesSent ?? 0 }
 }
 
 struct StepsPane: View {
@@ -126,7 +132,7 @@ private struct StepCard: View {
                 if let mark {
                     Text(mark.words).foregroundStyle(Palette.lit).fixedSize(horizontal: false, vertical: true)
                 }
-                if step.kind != .tool { FoldedText(text: step.text, most: 1200) } else {
+                if step.kind != .tool { FoldedText(text: step.text, most: 1200, glimpse: mark?.glimpse) } else {
                     if !step.inputs.isEmpty { FoldedText(text: step.given, most: 600) }
                     if let output = step.output {
                         Text("Came back").foregroundStyle(Palette.quiet)

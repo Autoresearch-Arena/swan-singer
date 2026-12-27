@@ -255,6 +255,8 @@ public final class ArenaPage {
         public var send: Send?
         /// What the page shows beside its only box, for a challenge that is a chat. Empty for any other form.
         public var told: String?
+        /// The page's own New button is there, as on an attempt that is over.
+        public var new: Bool?
 
         /// The form was read since, and says more.
         public mutating func note(_ form: ArenaForm) {

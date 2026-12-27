@@ -1,7 +1,7 @@
 // Author: Claude Opus 5.6 High
 // Date: 27-December-2026
 // PURPOSE: Reads a whole site of a made-up world: from its first page along every link and every place in its side bars, up to a
-//          number of pages, each once. Gives the pages as text.
+//          number of pages, each once. Gives the pages as text, and says whether it came to its end.
 // SRP/DRY check: Pass - reading one page is WorldSite; keeping what was read is Explored.
 import Foundation
 
@@ -11,9 +11,10 @@ public enum WorldWalk {
     /// What leads on: an address, or something to press on a page that has no address of its own, such as a channel.
     private enum Step: Hashable { case go(String), press(String, on: String) }
 
-    /// `told` hears after each page how many there are. Stopping the task, or a copy that runs out, gives what was read so far.
-    public static func read(_ site: WorldSite, most: Int = most, told: (Int) -> Void = { _ in }) async throws -> [Explored.Page] {
-        var pages: [Explored.Page] = [], ways: [Step] = [], seen: Set<Step> = [], texts: Set<String> = [], kinds: [String: Int] = [:], misses = 0
+    /// `told` hears after each page how many there are. Stopping the task, or a copy that runs out, gives what was read so far, and
+    /// `isWhole` is false.
+    public static func read(_ site: WorldSite, most: Int = most, told: (Int) -> Void = { _ in }) async throws -> (pages: [Explored.Page], isWhole: Bool) {
+        var pages: [Explored.Page] = [], ways: [Step] = [], seen: Set<Step> = [], texts: Set<String> = [], kinds: [String: Int] = [:], misses = 0, isCut = false
 
         func take(_ page: WorldPage, _ name: String) {
             seen.insert(.go(page.path))
@@ -48,10 +49,10 @@ public enum WorldWalk {
                 }
                 misses = 0
             } catch {
-                if site.isOver || error is CancellationError { break }
+                if site.isOver || error is CancellationError { isCut = true; break }
                 misses += 1   // one page that does not open is no reason to stop
             }
         }
-        return pages
+        return (pages, !isCut && misses < 6 && (ways.isEmpty || pages.count >= most))
     }
 }

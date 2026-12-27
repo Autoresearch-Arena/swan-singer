@@ -30,6 +30,17 @@
     if (!raw || /^javascript:/i.test(raw) || (raw[0] === '#' && !/^#[!/]/.test(raw))) return null;
     try { return new URL(element.href); } catch { return null; }
   };
+  const holdsText = (element) => [...element.childNodes].some((one) => one.nodeType === Node.TEXT_NODE && one.data.trim());
+  /** How many pieces of text stand under or beside each other in it, as in a row of a mailbox: who, what, when. */
+  const pieces = (element) => [element, ...element.querySelectorAll('*')].filter((one) => holdsText(one) && !/^(inline|contents|ruby|none)/.test(getComputedStyle(one).display)).length;
+  /** Deeds that are names and things as well. What follows tells: "Mark Finch" and "Update on flour", but "Mark all" and "Update it". */
+  const alsoNoun = /^\W*(mark|update|request|report|order|move|star|watch)[\s:,–-]+(?!(all|as|it|this|that|these|those|the|a|an|your|my|read|unread|now)(?![\w-]))\S/i;
+  /** A message or an issue in a list, which only opens. Never a real button or an entry of a menu, and never a short one. */
+  const isRow = (element) => {
+    if (/^(BUTTON|INPUT|SUMMARY)$/.test(element.tagName) || element.closest('menu, [role=menu], [role=menubar], [role=toolbar]')) return false;
+    const text = squash(element.innerText);
+    return alsoNoun.test(nameOf(element)) && ((text.length > 40 && pieces(element) > 1) || (text.length > 60 && element.matches('li, [role=option], [role=treeitem], [role=link], [role=listitem]')));
+  };
   const mayPress = (element) => {
     const label = nameOf(element), address = goesTo(element);
     if (address) {
@@ -39,7 +50,7 @@
     // A bare number beside a drawn arrow is a vote too.
     if (/^[\d.,k]+$/i.test(label) && element.querySelector('svg, img')) return false;
     // A button that stays pressed, such as a star, changes something, and so does a switch.
-    return !doing.test(label) && !isReaction(label) && !element.hasAttribute('aria-pressed') && !/^(switch|checkbox|radio|menuitemcheckbox|menuitemradio)$/.test(element.getAttribute('role') ?? '')
+    return (!doing.test(label) || isRow(element)) && !isReaction(label) && !element.hasAttribute('aria-pressed') && !/^(switch|checkbox|radio|menuitemcheckbox|menuitemradio)$/.test(element.getAttribute('role') ?? '')
       && !(element.form && element.type === 'submit') && element.type !== 'reset';
   };
 
@@ -95,16 +106,21 @@
       if ((style?.display === 'table-cell' || /^T[DH]$/.test(tag)) && node.previousElementSibling) say(' | ');
 
       const address = goesTo(node), hand = style?.cursor === 'pointer';
+      let leftAlone = '';
       // Many small apps put a click on a plain element. The hand is the only sign of that.
       const isControl = !address && (node.matches(pressable) || (hand && !over && !node.matches('label, body, html')));
       const isOff = node.disabled || node.getAttribute('aria-disabled') === 'true';
       const isHome = address?.protocol === location.protocol && address?.host === location.host;
       if (isControl && node.matches(pressable) && (isOff || !mayPress(node))) {
-        // Said, so that a reader knows the site can do it, and without a number.
-        const label = nameOf(node);
-        if (label) say(` (button ${label}${isOff ? ', off' : ''}) `);
-        if (isBlock) line();
-        return;
+        // Said, so that a reader knows the site can do it, and without a number. One that holds more than its name says is read
+        // like the rest of the page, as it may be a whole message.
+        const label = nameOf(node), all = squash(node.innerText);
+        if (all.length <= Math.min(100, label.length + 12)) {
+          if (label) say(` (button ${label}${isOff ? ', off' : ''}) `);
+          if (isBlock) line();
+          return;
+        }
+        leftAlone = ` (button${all.startsWith(label) ? '' : ` ${label}`}${isOff ? ', off' : ''}) `;
       }
       const before = done.length;
       for (const child of (node.shadowRoot ?? node).childNodes) visit(child, laid, isPre || !!style?.whiteSpace.startsWith('pre'), over || isControl || hand);
@@ -114,6 +130,7 @@
         number('L', node, { address: address.href });
         say(' ');
       } else if (address && !isEmpty && !isHome) say(' (link to elsewhere) ');
+      else if (leftAlone) say(leftAlone);
       else if (isControl && laid && mayPress(node) && nameOf(node)) {
         if (isEmpty) say(` ${nameOf(node)}`);
         const isPlace = /^(tab|treeitem|link)$/.test(node.getAttribute('role') ?? '') || !!node.closest('nav, aside, [role=navigation], [role=tablist], [role=tree]');

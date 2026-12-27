@@ -1,4 +1,4 @@
-// Author: Claude Opus 5.6 Low; text from before goes back by High
+// Author: Claude Opus 5.6 Low; text from before goes back by High; a page loaded again while someone waits for it by Low, on behalf of Mark Barney
 // Date: 27-December-2026
 // PURPOSE: The tabs on the Arena screen, one for each try: their order, which one is in front, making, copying, moving and
 //          closing them, and keeping them between launches. Also whose page is on the screen, because the page's menus take
@@ -169,6 +169,7 @@ final class ArenaTabs {
         let scenario = source.pageMatches ? source.scenarioID : source.form?.scenario ?? source.scenarioID
         var text = source.textNow
         if let waiting = source.arrival, waiting.needsForm, waiting.scenario == scenario, text?.boxes.isEmpty != false { text = waiting.kept.flatMap(source.keeping.find) }   // a copy of a copy
+        if let run = source.series, run.isGoing, let whole = run.text { text = whole }   // between two sends the page may show an attempt
         let arrival = Arrival(model: source.modelName ?? "", models: source.batch, scenario: scenario, texts: text?.texts ?? [], isCopy: true)
         let copies = (1...min(max(times, 1), room)).compactMap { number -> ArenaModel? in
             let name = source.tabName.isEmpty ? nil : unused(source.tabName)
@@ -200,7 +201,6 @@ final class ArenaTabs {
     /// Opens a tab's page if it is not open yet, and waits until it is where it should be.
     func ready(_ model: ArenaModel) async throws {
         if hasStarted { model.start() }
-        model.goOn()
         guard model.page != nil else {
             if model.arrival == nil || !hasStarted { return }   // nothing to open it for
             throw EngineError(message: model.problem ?? "The page of this tab did not open.")
@@ -208,6 +208,7 @@ final class ArenaTabs {
         var quiet = 0
         for _ in 0..<900 {
             guard !model.isClosed else { throw Self.gone }
+            model.goOn()   // each time, as its page can be loaded again while this waits
             guard let arrival = model.arrival, !arrival.needsForm else { return }
             if let problem = model.pageProblem { throw EngineError(message: "The Arena did not load: \(problem)") }
             if !model.busy, let problem = model.problem { throw EngineError(message: problem) }

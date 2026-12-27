@@ -161,7 +161,7 @@ final class TriesModel {
     func note(sent version: Int, of id: Try.ID, to models: [String], in series: Try.Series.ID, wanted: Int) throws {
         try change { try $0.note(sent: version, of: id, to: models, in: series, wanted: wanted) }
     }
-    func end(series: Try.Series.ID, of id: Try.ID, _ why: String) throws { try change { try $0.end(series: series, of: id, why) } }
+    func end(series: Try.Series.ID, of id: Try.ID, _ why: String, shown: String) throws { try change { try $0.end(series: series, of: id, why, shown: shown) } }
 
     // MARK: What is offered
 

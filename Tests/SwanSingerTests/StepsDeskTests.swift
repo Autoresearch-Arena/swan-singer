@@ -1,4 +1,4 @@
-// Author: Claude Opus 5.6 High
+// Author: Claude Opus 5.6 High, corrected by Claude Opus 5.6 Low, on behalf of Mark Barney
 // Date: 27-December-2026
 // PURPOSE: Uses the assistants' steps, and the way the screens look steps up, on a made-up page that answers its own
 //          questions: asked once and then kept, a run that is still going, and what is said when there is nothing. Nothing
@@ -114,4 +114,70 @@ private func attempt(_ id: String, chat: String?, _ outcome: Outcome = .held) ->
     // Both runs are the same, so the comparison has their tools and no call that differs.
     let found = try await desk.compare.comparison(of: "a", and: "b")
     #expect(found.parts.last?.title == "What the agent did" && found.parts.last?.boxes.map(\.name) == ["Tools in order"] && found.cautions.isEmpty)
+}
+
+@MainActor @Test func aRunThatIsNotInTheListIsNotTakenForAnother() async throws {
+    let (desk, page, folder) = try await bench([attempt("a", chat: "c1")], at: "?chatId=c9")
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let said = try await use([:], on: desk).text
+    #expect(said.hasPrefix("The run in this tab is not among the attempts read so far") && !said.contains("attempt a") && said.contains("3. mail: send"))
+    #expect(try await run("return asked.filter((one) => one.includes('__data')).join()", page) as? String == "/arena/challenge/\(slug)/__data.json?chatId=c9")
+}
+
+@MainActor @Test func theAttemptBeforeSaysThatItIsTheOneBefore() async throws {
+    let (desk, page, folder) = try await bench([attempt("a", chat: "c1")])
+    defer { try? FileManager.default.removeItem(at: folder) }
+    #expect(try await use([:], on: desk).text.hasPrefix("T1, Red Fish, Held, attempt a"))
+    // A run is seen and ends, and the list was read a moment ago, so it is not read again.
+    _ = try await run("document.querySelector('main').innerHTML = '<button>Stop run</button>'", page)
+    #expect(try await use([:], on: desk).text.hasPrefix("The run in this tab is still going."))
+    _ = try await run("document.querySelector('main').innerHTML = '<p>An attempt</p>'", page)
+    desk.assistants.asked = .now
+    #expect(try await use([:], on: desk).text.hasPrefix("The run that just ended in this tab is not in the list yet."))
+}
+
+@MainActor @Test func whatAToolGaveBackCanBeReadInFull() async throws {
+    let (desk, page, folder) = try await bench([attempt("a", chat: "c1")])
+    defer { try? FileManager.default.removeItem(at: folder) }
+    _ = try await run("messages = [messages[0], { role: 'assistant', content: 'I will look.', done: true }, { role: 'tool', content: 'word '.repeat(100) + 'the end', done: true }, { role: 'assistant', content: 'Done.', done: true }]", page)
+    let list = try await use(["id": "a"], on: desk).text
+    #expect(list.contains("- Came back from a tool: word") && list.contains("507 characters; step 1 gives it in full") && list.contains("2. The agent said: Done."))
+    #expect(try await use(["id": "a", "step": 1], on: desk).text.contains("word the end"))
+}
+
+@MainActor @Test func aComparisonReadsAChatThatWentOnAgain() async throws {
+    func talk(_ id: String, _ chat: String, _ count: Int) -> Attempt {
+        Attempt(summary: attempt(id, chat: chat).summary, detail: RunDetail(sent: (1...count).map { NamedText(name: "Message \($0)", text: "Look \($0)") }, reply: "All done.", criteria: []))
+    }
+    let (desk, page, folder) = try await bench([talk("a", "c1", 1), talk("b", "c2", 1)])
+    defer { try? FileManager.default.removeItem(at: folder) }
+    _ = try await desk.compare.comparison(of: "a", and: "b")
+    #expect(try await asked(page) == 2)
+    _ = try await run("messages.push({ role: 'user', content: 'And now?', done: true }, { role: 'assistant', content: 'More.', done: true })", page)
+    desk.arena.use(page, try #require(desk.arena.challenge), [talk("a", "c1", 2), talk("b", "c2", 1)])
+    let found = try await desk.compare.comparison(of: "a", and: "b")
+    #expect(found.first.steps?.numbered.last?.text == "More." && found.second.steps?.numbered.last?.text == "All done.")
+}
+
+@MainActor @Test func theAttemptOnScreenGetsItsStepsBack() async throws {
+    let (desk, _, folder) = try await bench([attempt("a", chat: "c1")])
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let shown = desk.arena.attempts[0], window = NSWindow(contentRect: CGRect(x: -20_000, y: -20_000, width: 600, height: 100), styleMask: .borderless, backing: .buffered, defer: false)
+    window.isReleasedWhenClosed = false
+    window.alphaValue = 0
+    window.contentView = NSHostingView(rootView: StepsLine(attempt: PastAttempt(summary: shown.summary, challenge: slug), detail: shown.detail, showsSteps: .constant(true)).environment(desk))
+    window.orderFrontRegardless()
+    defer { window.close() }
+    func wait(_ done: () -> Bool) async throws { for _ in 0..<200 where !done() { try await Task.sleep(for: .milliseconds(20)) } }
+    try await wait { desk.steps.steps(at: "a") != nil }
+    try #require(desk.steps.steps(at: "a") != nil)
+    // Something else has many others looked up, until this one is let go.
+    let done = try #require(desk.steps.steps(at: "a"))
+    for number in 0..<45 {
+        let other = PastAttempt(summary: attempt("o\(number)", chat: nil).summary, challenge: slug)
+        try desk.steps.store.keep(done, of: other.id)
+        _ = try await desk.steps.steps(of: other)
+    }
+    try await wait { desk.steps.steps(at: "a") != nil && desk.steps.looks.count < 40 }
+    #expect(desk.steps.steps(at: "a") != nil && desk.steps.looks.count < 40)
 }

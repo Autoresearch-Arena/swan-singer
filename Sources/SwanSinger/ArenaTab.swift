@@ -1,5 +1,5 @@
 // Author: Claude Opus 5.6 Low; days and text that goes back in the form, and the newest attempt under test, by High; a series by Claude Opus 5.6 High,
-//         on behalf of Mark Barney
+//         and since when a text waits by Low, on behalf of Mark Barney
 // Date: 27-December-2026
 // PURPOSE: What makes an ArenaModel a tab among others: what is kept of it between launches, its title and mark, whether
 //          closing it would lose anything, and bringing a page that has just been opened to its scenario, model and text.
@@ -48,6 +48,8 @@ struct Arrival {
     var needsScreen = false
     /// Everything is there but an empty form for the texts. The next one gets them.
     var needsForm = false
+    /// When the page went away or the app was opened. Attempts read after that tell whether the text was sent before.
+    var since = Date.now
 }
 
 /// How a tab is doing, for its mark.

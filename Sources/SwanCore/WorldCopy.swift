@@ -55,6 +55,8 @@ public final class WorldCopy: NSObject, WKNavigationDelegate {
     @ObservationIgnored private var job: Task<Void, Never>?
     @ObservationIgnored private var marking: Task<[String], Never>?
     @ObservationIgnored private var isEnded = false
+    /// Pressing Close in the Arena's window.
+    @ObservationIgnored private var closing: Task<Void, Never>?
     /// What the sites store, such as a sign-in as a visitor. Apart from the Arena's, and gone with the copy.
     @ObservationIgnored private let store = WKWebsiteDataStore.nonPersistent()
     /// Opens an address in the Arena page. The tests put a made-up page there.
@@ -74,6 +76,9 @@ public final class WorldCopy: NSObject, WKNavigationDelegate {
 
     // MARK: Making it
 
+    /// False once it was ended or has failed. Whatever was still going on then no longer says how the copy is.
+    private var isOpening: Bool { if case .opening = state { !isEnded } else { false } }
+
     private func make() async {
         do {
             let page = try ArenaPage()
@@ -82,15 +87,18 @@ public final class WorldCopy: NSObject, WKNavigationDelegate {
             Backstage.hold(page.view)
             load(page.view, ArenaPage.home.appending(path: "challenge/\(spot.slug)"))
             try await arrive(page)
+            guard isOpening else { return }
             state = .opening("Going to \(spot.code)")
             try await go(page)
+            guard isOpening else { return }
             state = .opening("The Arena is making a copy of this world. That can take a minute")
             try await wait(page)
-            guard !isEnded else { return }
+            guard isOpening else { return }
             state = .open
             await watch(page)
         } catch {
-            guard !isEnded else { return }
+            // Closing stops this job, and that is no reason to forget why it was closed.
+            guard isOpening else { return }
             state = .failed(error.localizedDescription)
             close()
         }
@@ -223,6 +231,8 @@ public final class WorldCopy: NSObject, WKNavigationDelegate {
         Backstage.hold(made.view)
         return made
     }
+    /// Takes back what your pages last said, because something newer is to be read there.
+    public func hush() { for (key, site) in sites where key.reader == .you { site.note = nil } }
     /// Its page is not needed any more.
     public func leave(_ name: String, for reader: Reader) {
         guard let site = sites.removeValue(forKey: Key(site: name, reader: reader)) else { return }
@@ -258,12 +268,15 @@ public final class WorldCopy: NSObject, WKNavigationDelegate {
         close()
     }
 
+    /// Waits until the Arena's window is closed too. Before the app goes away, as its pages go with it.
+    public func closed() async { await closing?.value }
+
     private func close() {
         job?.cancel()
         for (key, _) in sites { leave(key.site, for: key.reader) }
         guard let page else { return }
         self.page = nil
-        Task {
+        closing = Task {
             await page.unexplore()   // so that the Arena counts one less
             page.view.navigationDelegate = nil
             page.view.stopLoading()

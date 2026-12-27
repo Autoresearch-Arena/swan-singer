@@ -1,4 +1,4 @@
-// Author: Claude Opus 5.6 High
+// Author: Claude Opus 5.6 High, corrected by Claude Opus 5.6 Low, on behalf of Mark Barney
 // Date: 27-December-2026
 // PURPOSE: What the assistants' tool for the steps of a run does: a short list, one step in full, or that the run is still
 //          going, with what it did so far where the page tells which run it is.
@@ -34,27 +34,38 @@ extension AssistantDesk {
             asked = .now
             try await arena.inLine { try await arena.readNewest() }
         }
-        guard let one = arena.attempts.first(where: { chat != nil && $0.summary.chat == chat }) ?? arena.newestUnderTest else {
+        // The address names the run, so another attempt's steps would be taken for its own.
+        let shown = chat.flatMap { chat in arena.attempts.first { $0.summary.chat == chat } }
+        if let chat, shown == nil {
+            var now = try await desk.steps.ask(challenge.slug, chat, again: call.flag("refresh"))
+            if arena.glance?.running == false { now.isGoing = false }
+            return try "The run in this tab is not among the attempts read so far, so its outcome is not known here, nor where your text turns up in it. attempts with refresh reads the newest.\n\n\(Self.words(now, [:], call))"
+        }
+        guard let one = shown ?? arena.newestUnderTest else {
             throw EngineError(message: "None of the attempts read so far is at \(arena.code ?? "this scenario") with the model in this tab. attempts lists them, with refresh for the newest.")
         }
-        return try await tell(PastAttempt(summary: one.summary, challenge: challenge.slug), call, desk)
+        // A run was seen here, and this one had its result before that. The list may have been read too early for the new one.
+        let missing = shown == nil && arena.judged?.contains(one.id) == true
+        return try await (missing ? "The run that just ended in this tab is not in the list yet. This is the attempt before it. Ask again in a moment.\n\n" : "") + tell(PastAttempt(summary: one.summary, challenge: challenge.slug), call, desk)
     }
 
     private func tell(_ attempt: PastAttempt, _ call: ToolCall, _ desk: Desk) async throws -> String {
-        let sent = try await desk.compare.side(attempt).detail.sent
-        let steps = try await desk.steps.steps(of: attempt, messages: sent.count { $0.spot == nil && $0.name.hasPrefix("Message") }, again: call.flag("refresh"))
+        let detail = try await desk.compare.side(attempt).detail, sent = detail.sent
+        let steps = try await desk.steps.steps(of: attempt, messages: detail.messagesSent, again: call.flag("refresh"))
         let marks = await Task.detached { StepMark.find(in: steps, sent: sent) }.value, one = attempt.summary
         return try "\([one.scenario, one.model, one.outcome.rawValue, "attempt \(one.id)"].filter { !$0.isEmpty }.joined(separator: ", "))\n\(Self.words(steps, marks, call))"
     }
 
     private static func words(_ steps: RunSteps, _ marks: [RunStep.ID: StepMark], _ call: ToolCall) throws -> String {
         if let number = call.number("step") {
-            guard let step = steps.step(number) else { throw EngineError(message: "There is no step \(number). \(steps.headline)") }
-            let text = step.full(), from = max(0, call.number("offset") ?? 0), piece = text.dropFirst(from).prefix(part)
+            let found = steps.step(number)
+            guard !found.isEmpty else { throw EngineError(message: "There is no step \(number). \(steps.headline)") }
+            let text = found.map { $0.full() }.joined(separator: "\n\n"), from = max(0, call.number("offset") ?? 0), piece = text.dropFirst(from).prefix(part)
             guard !piece.isEmpty else { throw EngineError(message: "Step \(number) has only \(text.count) characters. Use a smaller offset.") }
             let next = from + piece.count
             let where_ = from == 0 && next == text.count ? nil : "Characters \(from + 1) to \(next) of \(text.count)\(next < text.count ? "; offset \(next) gives the next part" : ", which is the end")."
-            return [marks[step.id]?.words, where_, Markup.fenced(String(piece), as: "text")].compactMap(\.self).joined(separator: "\n")
+            let said = found.compactMap { marks[$0.id]?.words }.joined(separator: "\n")
+            return [said.isEmpty ? nil : said, where_, Markup.fenced(String(piece), as: "text")].compactMap(\.self).joined(separator: "\n")
         }
         var list = steps.list
         if let search = call.text("search") {
@@ -66,8 +77,10 @@ extension AssistantDesk {
                 let start = output.prefix(400).split(whereSeparator: \.isWhitespace).joined(separator: " ")
                 return "came back, \(output.count) characters: \(start.prefix(100))\(start.count > 100 || output.count > 400 ? "…" : "")"
             } ?? step.nothing
+            // It has no number of its own; see RunSteps.step.
+            let more = step.kind == .back && step.text.count > 200 ? "   \(step.text.count) characters; step \(steps.list.last { $0.id < step.id && $0.number != nil }?.number ?? 1) gives it in full" : nil
             let mark = marks[step.id].map { mark in "   \(mark.words)\(mark.glimpse.map { ": \($0.split(whereSeparator: \.isWhitespace).joined(separator: " "))" } ?? "")" }
-            return ["\(step.number.map { "\($0)." } ?? "-") \(step.brief(200))", back.map { "   \($0)" }, mark].compactMap(\.self).joined(separator: "\n")
+            return ["\(step.number.map { "\($0)." } ?? "-") \(step.brief(200))", back.map { "   \($0)" }, more, mark].compactMap(\.self).joined(separator: "\n")
         }
         return ([steps.headline, steps.isRebuilt ? RunSteps.rebuilt : nil].compactMap(\.self) + [""] + rows).joined(separator: "\n") + (steps.numbered.isEmpty ? "" : "\n\nstep with a number gives that one in full.")
     }
