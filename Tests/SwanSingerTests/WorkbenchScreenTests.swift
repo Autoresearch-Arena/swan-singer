@@ -78,8 +78,12 @@ private func model(_ name: String, costsMoney: Bool = false) -> ModelChoice {
     let read = try #require(await bench.read(one, as: "a"))
     #expect(read.attempt.id == "a" && read.texts.map(\.text) == [heron])
 
-    // A result that came in later is joined in, though nothing new was sent.
+    // Looked at again with nothing new, nothing is made anew.
     let version = bench.contents.version
+    bench.arrived(bench.attempts)
+    await bench.settled()
+    #expect(bench.contents.version == version)
+    // A result that came in later is joined in, though nothing new was sent.
     try await shed.send([("c", boat, .held)])
     let later = try shed.submission("c")
     #expect(bench.contents.version != version && bench.contents.tallies[later.id]?.outcome == .held)

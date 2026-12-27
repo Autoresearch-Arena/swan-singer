@@ -139,6 +139,15 @@ struct WorkbenchContents: Sendable {
         try readFilings(store)
     }
 
+    /// Whether this still is what the workbench holds, apart from filings, whose changes are told. Most looks at the past list
+    /// find nothing new, and then nothing on the screens has to be made again. A result that came in, or attempts that are out
+    /// of reach or back again, count as new.
+    func isCurrent(with attempts: [PastAttempt], in store: WorkbenchStore) throws -> Bool {
+        let known = Set(submissions.flatMap(\.attempts)), now = attempts.filter { known.contains($0.id) }
+        guard now.count == attempt.count, now.allSatisfy({ attempt[$0.id] == $0 }) else { return false }
+        return try store.scenarios() == scenarios && store.notes() == notes
+    }
+
     /// Only what filing changes, which is what happens at every Yes and No.
     func withFilings(from store: WorkbenchStore) throws -> WorkbenchContents {
         var new = self

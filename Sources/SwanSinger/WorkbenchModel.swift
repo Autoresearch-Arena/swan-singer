@@ -77,6 +77,8 @@ final class WorkbenchModel {
     @ObservationIgnored private var round: Task<Void, Never>?
     @ObservationIgnored private var inner: Task<Void, Never>?
     @ObservationIgnored private var isWanted = false
+    /// A round was interrupted and may have written things that the screens do not have. The next one does not find them new.
+    @ObservationIgnored private var isBehind = false
     @ObservationIgnored private var soon: Task<Void, Never>?
     @ObservationIgnored private var last: Task<Void, Never>?
 
@@ -183,10 +185,13 @@ final class WorkbenchModel {
             let store = try await store(), attempts = attempts, past = past, repository = results()
             work = .sorting(done: 0, of: 0)
             let report = progress { .sorting(done: $0, of: $1) }
-            sorted = try await Self.away(.utility) { try Librarian.sort(attempts, from: past, savedIn: repository, into: store, progress: report) }
+            let wasBehind = isBehind
+            isBehind = true
+            let sorted = try await Self.away(.utility) { try Librarian.sort(attempts, from: past, savedIn: repository, into: store, progress: report) }
+            self.sorted = sorted
             // The new submissions show before the notes are read, which can take longer.
-            try await readContents()
-            fileProblem = nil
+            try await readContents(isNew: wasBehind || sorted.attempts > 0 || !sorted.changes.isEmpty)
+            (isBehind, fileProblem) = (false, nil)
             try await readNotes(into: store)
         } catch is CancellationError { return } catch { fileProblem = error.localizedDescription; return }
         work = nil
@@ -197,10 +202,13 @@ final class WorkbenchModel {
         guard let folder else { (notesRead, notesProblem) = (nil, nil); return }
         work = .reading(done: 0, of: 0)
         let left = leavingOut, terms = library?.library.techniques ?? Glossary.shared.terms, report = progress { .reading(done: $0, of: $1) }
+        isBehind = true
         do {
             let read = try await Self.away(.utility) { try Librarian.readNotes(in: folder, leavingOut: left, terms: terms, into: store, progress: report) }
             (notesRead, notesProblem) = (read, nil)
-            if read.read + read.gone > 0 || !read.changes.isEmpty { try await readContents() }
+            // An old note can also name something new, such as a scenario that was not known before.
+            try await readContents(isNew: read.read + read.gone > 0 || !read.changes.isEmpty)
+            isBehind = false
         } catch let error where !(error is CancellationError) { notesProblem = error.localizedDescription }
     }
 
@@ -219,8 +227,13 @@ final class WorkbenchModel {
         }
     }
 
-    private func readContents() async throws {
-        let store = try await store(), attempts = attempts
+    /// `isNew` when it is known already that something changed. Otherwise that is looked at first.
+    private func readContents(isNew: Bool = true) async throws {
+        let store = try await store(), attempts = attempts, old = contents
+        if !isNew, hasRead {
+            let isCurrent = try await Self.away { try old.isCurrent(with: attempts, in: store) }
+            if isCurrent { return }
+        }
         var seen = contents.version, new = try await Self.away { try WorkbenchContents(store, attempts: attempts) }
         // Something may have been filed while it was read, and must not be shown as it was before.
         while contents.version != seen {
