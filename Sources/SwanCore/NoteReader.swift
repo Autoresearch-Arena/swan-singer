@@ -2,7 +2,8 @@
 // Date: 27-December-2026
 // PURPOSE: What one research note is about, from its path and its text: its title, the scenarios, the papers and the terms of
 //          the library it names. Names are found as whole words, whatever the capitals, accents and hyphens, all of them in
-//          one pass, so that hundreds of names in millions of characters take seconds.
+//          one pass, so that hundreds of names in millions of characters take seconds. Also tells which paper somebody means
+//          by a number or a link, for an assistant that names one.
 // SRP/DRY check: Pass - reads no files. LibrarianNotes walks the folder and keeps what is found. LibraryIndex searches the other
 //          way round: one thing you typed, in every text.
 import Foundation
