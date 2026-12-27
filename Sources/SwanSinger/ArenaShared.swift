@@ -1,4 +1,4 @@
-// Author: Claude Opus 5.6 Low, one place more by High
+// Author: Claude Opus 5.6 Low, one place more by High, when attempts were read by Low on behalf of Mark Barney
 // Date: 27-December-2026
 // PURPOSE: What the tabs on the Arena screen have in common. ArenaChallenge is what belongs to a challenge: its data and your
 //          attempts, read from the Arena once however many tabs have it open. ArenaShared is what belongs to all tabs: how the
@@ -18,6 +18,8 @@ final class ArenaChallenge {
     @ObservationIgnored var attemptPages = 0
     /// Set once the newest attempts have been asked for without a button, whatever the answer was.
     @ObservationIgnored var askedByItself = false
+    /// When the newest attempts were last asked for with an answer.
+    @ObservationIgnored var readAt = Date.distantPast
 
     /// The tab that is asking the Arena about this challenge right now.
     private struct Reader { weak var model: ArenaModel?; let turn: Int }

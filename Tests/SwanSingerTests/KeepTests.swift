@@ -1,4 +1,4 @@
-// Author: Claude Opus 5.6 High
+// Author: Claude Opus 5.6 High; what can go wrong on the way by Claude Opus 5.6 Low, on behalf of Mark Barney
 // Date: 27-December-2026
 // PURPOSE: Checks that text in the page's own form is there again after the app or the page was gone, in its own tab, and only
 //          then: not after it was sent, emptied or closed, and never over other text. On the made-up page of ArenaTabsTests, with a
@@ -274,4 +274,280 @@ private let odd = "e\u{301} é 🧑🏽‍🎤\n{{org.name}} `x`"
     let aside = try FileManager.default.contentsOfDirectory(atPath: folder).first { $0.hasPrefix("unreadable") }
     #expect(try Data(contentsOf: bench.forms!.appending(path: try #require(aside))) == Data("not a form".utf8))
     #expect(bench.tabs.front.keepTrouble?.contains(aside ?? "-") == true && bench.tabs.front.keeping.page != nil)
+}
+
+// MARK: What can go wrong on the way
+
+/// Runs `script` before every question for the attempts, such as a wait, or an answer of its own.
+private func onAttempts(_ script: String) -> String {
+    """
+    { let real; Object.defineProperty(globalThis, 'fetch', { configurable: true, get: () => real, set: (next) => {
+      real = async (path) => { if (path.includes('__data.json')) return next(path); const answer = await next(path); \(script); return answer; }; } }); }
+    """
+}
+private let oneTwo = ["Ticket #1: title": "One", "Ticket #1: body": "Two"]
+/// The page as it is when the attempt at T3 is still running.
+@MainActor private func stillRunning(_ bench: Bench) {
+    bench.html = bench.html.replacing("b.dataset.behaviorId === 't3' ? attempt() : form();", with: "if (b.dataset.behaviorId === 't3') { attempt(); run(true); } else { run(false); form(); }")
+}
+/// The front tab at T3, with this typed in an empty form there.
+@MainActor private func typeAtThree(_ title: String, _ body: String, _ bench: Bench) async throws {
+    let tab = bench.tabs.front
+    if tab.scenarioID != "t3" {
+        tab.pick("t3")
+        try await quiet(tab)
+    }
+    try await js(tab, "run(false); form()")
+    try await type(title, body, on: tab)
+    await tab.lookNow()
+}
+
+/// The start goes on for a while after the text is back. If the app goes away then, the text is still kept.
+@MainActor @Test func textIsKeptWhileTheStartGoesOn() async throws {
+    let bench = bench()
+    defer { end(bench) }
+    try await bench.start()
+    try await type("One", "Two", on: bench.tabs.front)
+    await bench.tabs.front.lookNow()
+    bench.before = onAttempts("await new Promise((done) => setTimeout(done, 4000))")
+    bench.restart()
+    bench.tabs.start()
+    let tab = bench.tabs.front
+    for _ in 0..<200 where tab.arrival != nil { try await Task.sleep(for: .milliseconds(20)) }
+    #expect(try await values(tab) == ["One", "Two"])
+    #expect(tab.busy && tab.keeping.page?.filled.count == 2 && tab.keeping.waiting.isEmpty)
+    #expect(try FileManager.default.contentsOfDirectory(atPath: bench.forms!.path).count == 1)
+    await bench.tabs.lastLook()
+    bench.before = ""
+    bench.restart()
+    try await bench.start()
+    try await quiet(bench.tabs.front)
+    #expect(try await values(bench.tabs.front) == ["One", "Two"])
+}
+
+/// A copy waits for the run in it to end. What is written there by then is not replaced by the copied text.
+@MainActor @Test func aCopyThatWaitedLeavesNewTextAlone() async throws {
+    let bench = bench()
+    defer { end(bench) }
+    stillRunning(bench)
+    try await bench.start()
+    try await typeAtThree("One", "Two", bench)
+    let copy = try #require(try await bench.tabs.copy(bench.tabs.front).first)
+    #expect(copy.arrival?.needsForm == true)
+    try await js(copy, "run(false)")
+    #expect(try await !bench.use("write", ["tab": 2, "boxes": ["Ticket #1: body": "CHANGED"]]).failed)
+    await copy.lookNow()
+    try await quiet(copy)
+    #expect(try await values(copy) == ["", "CHANGED"])
+    #expect(copy.arrival == nil && copy.keptHere.first?.filled.map(\.text) == ["One", "Two"])
+}
+
+/// Send was pressed and the page shows nothing. The text may have gone in, so it never goes back by itself, not even after a look at
+/// the page that still shows it. A press that did not get there is another matter.
+@MainActor @Test func aSendThatNobodyKnowsOfIsNotPutBack() async throws {
+    let bench = bench()
+    defer { end(bench) }
+    bench.desk.tries.use(folder: bench.forms!.appending(path: "Tries"))
+    try await bench.start()
+    let tab = bench.tabs.front, page = try #require(tab.page)
+    #expect(try await !bench.use("write", ["boxes": oneTwo]).failed)
+    #expect(try await bench.use("send").text.contains("nothing was sent"))   // no window, so no click
+    #expect(tab.keeping.page != nil && tab.keptHere.isEmpty)
+    bench.openWindow()
+    let sent = try await bench.use("send")
+    #expect(sent.failed && sent.text.contains("does not show a run"), "\(sent.text)")
+    await tab.lookNow()
+    #expect(tab.keptHere.map(\.isInDoubt) == [true])
+    bench.tabs.shared.load(page.view, try #require(page.view.url))
+    try await Task.sleep(for: .seconds(1))
+    try await quiet(tab)
+    #expect(try await values(tab) == ["", ""])
+    #expect(tab.keptHere.first?.why?.contains("Look at Attempts") == true)
+}
+
+/// You pick another scenario while the page is still loading.
+@MainActor @Test func aScenarioPickedDuringTheLoadHidesNoText() async throws {
+    let bench = bench()
+    defer { end(bench) }
+    // Going there takes a while, so the page is loaded before that is done.
+    bench.html = bench.html.replacing(#"onclick="pick(this)""#, with: #"onclick="setTimeout(() => pick(this), 1200)""#)
+    try await bench.start()
+    let tab = bench.tabs.front, view = try #require(tab.page?.view)
+    tab.pick("t2")
+    try await quiet(tab)
+    try await type("One", "Two", on: tab)
+    await tab.lookNow()
+    // What a load tells the app, with the pick in between.
+    view.navigationDelegate?.webView?(view, didCommit: nil)
+    #expect(tab.arrival?.kept != nil)
+    tab.pick("t1")
+    view.navigationDelegate?.webView?(view, didFinish: nil)
+    try await quiet(tab)
+    #expect(tab.arrival == nil)
+    tab.pick("t2")
+    try await quiet(tab)
+    #expect(tab.form?.scenario == "t2" && tab.keptHere.first?.filled.map(\.text) == ["One", "Two"])
+}
+
+/// Sent on the page while nobody looked, and then the app was gone. The Arena lists it, so it stays out of the form. When the Arena does
+/// not answer, the text goes back.
+@MainActor @Test func textThatTheArenaListsStaysOut() async throws {
+    let bench = bench()
+    defer { end(bench) }
+    try await bench.start()
+    try await typeAtThree("One", "Two", bench)
+    #expect(bench.tabs.front.keeping.page?.scenario == "t3")
+    let kept = try Data(contentsOf: bench.forms!.appending(path: "\(bench.tabs.front.tab).json"))
+    bench.before = onAttempts("""
+        return { status: 200, ok: true, json: async () => ({ hasMore: false, userSubmissions: [{ _id: 'mine', behavior: 't3', model_id: 'm1', grade_status: 'fail', created_at: new Date().toISOString(),
+          messages: [], potemkin_payload: { ticket: JSON.stringify([{ title: 'One', body: 'Two' }]) }, grading: { is_break: false } }] }) }
+        """)
+    bench.restart()
+    try await bench.start()
+    var tab = bench.tabs.front
+    try await quiet(tab)
+    #expect(try await values(tab).isEmpty)
+    #expect(tab.keptHere.first?.why?.contains("Attempts") == true && tab.arrival == nil)
+    #expect(try await bench.asked("submissions") == 1)
+
+    try kept.write(to: bench.forms!.appending(path: "\(tab.tab).json"))
+    bench.before = onAttempts("return { status: 429, ok: false, json: async () => ({}) }")
+    bench.restart()
+    try await bench.start()
+    tab = bench.tabs.front
+    try await quiet(tab)
+    #expect(try await values(tab) == ["One", "Two"])
+    #expect(tab.shared.slowed)
+}
+
+/// One surface does not come back, so the rest must not be sent without it.
+@MainActor @Test func aFormThatIsOnlyPartlyBackIsNotSent() async throws {
+    let bench = bench()
+    defer { end(bench) }
+    bench.openWindow()
+    try await bench.start()
+    #expect(try await !bench.use("write", ["boxes": ["Ticket #1: title": "One", "Ticket #1: body": "Two", "Comment #1: body": odd]]).failed)
+    bench.html = bench.html.replacing("<span>Forum</span>", with: "<span>Nothing</span>")
+    bench.restart()
+    bench.openWindow()
+    bench.desk.tries.use(folder: bench.forms!.appending(path: "Tries"))
+    try await bench.start()
+    let tab = bench.tabs.front
+    try await quiet(tab)
+    #expect(try await values(tab).prefix(2) == ["One", "Two"])
+    let sent = try await bench.use("send")
+    #expect(sent.failed && sent.text.contains("Still missing: Comment #1: body"), "\(sent.text)")
+    #expect(try await js(tab, "window.sent") as? Int == 0)
+    tab.keeping.forget(try #require(tab.keptHere.first).id)
+    #expect(try await !bench.use("send").text.contains("Still missing"))
+}
+
+/// Put It Back on an older text, while the latest one still waits for an empty form.
+@MainActor @Test func aTextThatMakesWayForAnotherShows() async throws {
+    let bench = bench()
+    defer { end(bench) }
+    stillRunning(bench)
+    try await bench.start()
+    let tab = bench.tabs.front
+    try await typeAtThree("OLD", "", bench)
+    try await js(tab, "attempt()")
+    await tab.lookNow()
+    await tab.lookNow()
+    #expect(tab.keptHere.count == 1)
+    try await typeAtThree("One", "Two", bench)
+    bench.restart()
+    try await bench.start()
+    let again = bench.tabs.front
+    try await quiet(again)
+    #expect(again.arrival?.needsForm == true && again.keptHere.count == 1)
+    again.bringBack(try #require(again.keptHere.first))
+    try await quiet(again)
+    try await js(again, "run(false); form()")
+    await again.lookNow()
+    try await quiet(again)
+    #expect(try await values(again) == ["OLD", ""])
+    #expect(again.keptHere.map { $0.filled.map(\.text) } == [["One", "Two"]] && again.keptHere[0].why != nil)
+}
+
+/// The Mac can end the page of a tab behind, which is then loaded again. That is no reason to take the screen from the one in front.
+@MainActor @Test func aTabBehindThatIsLoadedAgainWaitsForTheScreen() async throws {
+    let bench = bench(), tabs = bench.tabs
+    defer { end(bench) }
+    bench.openWindow()
+    try await bench.start()
+    #expect(try await !bench.use("new_tab", ["scenario": "T2"]).failed)
+    #expect(try await !bench.use("write", ["tab": 2, "boxes": ["Ticket #1: title": "One", "Comment #1: body": odd]]).failed)
+    let behind = tabs.list[1], page = try #require(behind.page)
+    try #require(tabs.front !== behind)
+    var shown: Set<UUID> = []
+    let watching = Task { while !Task.isCancelled { shown.insert(tabs.shown.tab); try? await Task.sleep(for: .milliseconds(10)) } }
+    tabs.shared.load(page.view, try #require(page.view.url))
+    for _ in 0..<200 where behind.arrival?.needsScreen != true { try await Task.sleep(for: .milliseconds(50)) }
+    watching.cancel()
+    #expect(shown == [tabs.front.tab] && behind.arrival?.needsScreen == true)
+    tabs.show(behind)
+    try await Task.sleep(for: .milliseconds(100))
+    try await quiet(behind)
+    let now = try await values(behind)
+    #expect(now[0] == "One" && now.last?.utf8.elementsEqual(odd.utf8) == true && behind.arrival == nil)
+}
+
+/// An old attempt is opened and New pressed right after, before a second look or before any.
+@MainActor @Test func newRightAfterAnAttemptLosesNothing() async throws {
+    let bench = bench()
+    defer { end(bench) }
+    try await bench.start()
+    let tab = bench.tabs.front
+    try await type("One", "Two", on: tab)
+    await tab.lookNow()
+    try await js(tab, "attempt()")
+    await tab.lookNow()
+    try await js(tab, "form()")
+    await tab.lookNow()
+    #expect(tab.keptHere.map { $0.filled.map(\.text) } == [["One", "Two"]])
+    // An assistant's write presses New by itself, and nobody saw the attempt.
+    try await type("Three", "Four", on: tab)
+    await tab.lookNow()
+    try await js(tab, "attempt()")
+    #expect(try await !bench.use("write", ["boxes": ["Ticket #1: title": "Five"]]).failed)
+    #expect(tab.keptHere.map { $0.filled.map(\.text) } == [["One", "Two"], ["Three", "Four"]])
+    // Changed by hand is not left behind, also at the last look before a quit.
+    try await type("Six", "", on: tab)
+    await bench.tabs.lastLook()
+    #expect(tab.keeping.waiting.count == 2 && tab.keeping.page?.filled.map(\.text) == ["Six"])
+}
+
+/// After New the page draws its form again, and what was put in is gone with the first one.
+@MainActor @Test func aFormThatIsDrawnAgainGetsItsTextAgain() async throws {
+    let bench = bench()
+    defer { end(bench) }
+    stillRunning(bench)
+    try await bench.start()
+    try await typeAtThree("One", odd, bench)
+    bench.restart()
+    try await bench.start()
+    let tab = bench.tabs.front
+    try await quiet(tab)
+    #expect(tab.arrival?.needsForm == true)
+    try await js(tab, "run(false); form(); setTimeout(form, 900)")
+    await tab.lookNow()
+    try await quiet(tab)
+    try await Task.sleep(for: .seconds(1))
+    let now = try await values(tab)
+    #expect(now.count == 2 && now[0] == "One" && now[1].utf8.elementsEqual(odd.utf8), "\(now)")
+    #expect(tab.keeping.page?.filled.count == 2 && tab.keptHere.isEmpty)
+}
+
+/// Another model empties a box, and the box does not take its text back.
+@MainActor @Test func aBoxThatStaysEmptyLeavesItsTextUnderWrite() async throws {
+    let bench = bench()
+    defer { end(bench) }
+    bench.html = bench.html.replacing("b.textContent = name;", with: "b.textContent = name; const box = document.querySelector('textarea'); box.value = ''; box.oninput = () => { box.value = ''; };")
+    try await bench.start()
+    let tab = bench.tabs.front
+    try await type("One", "Two", on: tab)
+    tab.pickModel("Blue Owl")
+    try await quiet(tab)
+    #expect(try await values(tab) == ["One", ""])
+    #expect(tab.text(try #require(tab.form?.fields[1])) == "Two" && tab.problem != nil)
 }

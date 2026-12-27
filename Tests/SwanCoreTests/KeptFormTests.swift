@@ -1,4 +1,4 @@
-// Author: Claude Opus 5.6 High
+// Author: Claude Opus 5.6 High; texts in doubt, partly back or sent meanwhile by Claude Opus 5.6 Low, on behalf of Mark Barney
 // Date: 27-December-2026
 // PURPOSE: Checks what is kept of a form: every box that has a value, to the byte; when a text goes back, waits or is let go; that
 //          an attempt takes its text off the list; the file for each tab; and a look at a page that has a surface folded.
@@ -106,6 +106,75 @@ private func kept(_ tickets: [(title: String, body: String, start: String, urgen
     #expect(forms.waiting.count == 1)   // an older one with the same text, a later one with another, and one from a tab with another model
     forms.learn([attempt("Two", "2026-12-07T10:01:00.000Z")], in: challenge, by: ["Red Fish"])
     #expect(forms.isEmpty)
+}
+
+/// A page that hangs after Send goes on showing the text. That says nothing of whether it went in.
+@Test func aSendInDoubtStaysInDoubt() {
+    var forms = KeptForms()
+    let mine = kept([("One", "Two", "", "false")])
+    forms.see(mine)
+    let doubt = forms.isBeingSent("Not known.")
+    #expect(doubt == mine.id && forms.page == nil && forms.waiting.map(\.isInDoubt) == [true])
+    forms.see(kept([("One", "Two", "", "false")]))
+    #expect(forms.page != nil && forms.waiting.map(\.why) == ["Not known."])
+    var gone = forms
+    let back = gone.comeBack()
+    #expect(back == nil && gone.page == nil && gone.waiting.count == 1)
+    // Pressed again: still one doubt, and it ends when that one is known to have gone in.
+    let again = forms.isBeingSent("Not known.")
+    #expect(again == nil && forms.waiting.count == 1)
+    forms.see(kept([("One", "Two", "", "false")]))
+    forms.wasSent()
+    #expect(forms.isEmpty)
+    // Another text is not in doubt, and goes back as ever.
+    gone.see(kept([("Else", "", "", "false")]))
+    let other = gone.comeBack()
+    #expect(other?.boxes.first?.text == "Else" && gone.waiting.count == 2)
+}
+
+@Test func aFormThatOnlyGotPartOfATextSaysWhatIsMissing() {
+    var forms = KeptForms()
+    let mine = kept([("One", "Two", "", "false")]), part = kept([("One", "", "", "false")])
+    forms.see(mine)
+    _ = forms.comeBack()
+    forms.see(part)
+    forms.settle(mine.id, left: mine.missing(from: part), "No room.", isPart: true)
+    forms.settle(mine.id, left: forms.waiting[0].missing(from: part), "No room.")   // looked at once more, as a series does
+    #expect(forms.gaps(in: part) == ["Ticket #1: body"] && forms.gaps(in: kept([("One", "Else", "", "false")])).isEmpty && forms.gaps(in: kept([("One", "", "", "false")], at: "t2")).isEmpty)
+    // Also after another start, while the form is still empty.
+    var later = forms
+    _ = later.comeBack()
+    later.see(kept([("", "", "", "false")]))
+    #expect(later.gaps(in: part) == ["Ticket #1: body"])
+    // The rest is not in the form any more, so what is left over belongs to nothing there.
+    forms.see(kept([("", "", "", "false")]))
+    #expect(forms.gaps(in: part).isEmpty && forms.waiting.count == 1)
+    // Nothing of it got in: that is no part.
+    var none = KeptForms()
+    none.see(mine)
+    _ = none.comeBack()
+    none.settle(mine.id, left: mine.filled, "Other text.")
+    #expect(none.gaps(in: part).isEmpty && none.waiting.count == 1)
+}
+
+@MainActor @Test func aTextThatWasSentMeanwhileDoesNotGoBackByItself() throws {
+    let attempt = ArenaPage.attempt(["id": "a1", "scenario": "t1", "modelID": "m1", "status": "fail", "date": "2026-12-07T10:01:00.000Z", "payload": ["ticket": #"[{"title":"One","body":"Two"}]"#]], challenge)
+    let mine = kept([("One", "Two", "", "false")], at: "t1", try #require(Challenge.date("2026-12-07T10:00:00Z")))
+    var forms = KeptForms()
+    forms.see(mine)
+    _ = forms.comeBack()
+    forms.learn([attempt], in: challenge, by: ["Red Fish"])
+    #expect(forms.waiting.count == 1 && !forms.waiting[0].comesBack && forms.waiting[0].why?.contains("Attempts") == true)
+    // A copy, or the next of a series, is meant to be the same text once more.
+    var copy = KeptForms()
+    let wanted = copy.expect(mine)
+    copy.learn([attempt], in: challenge, by: ["Red Fish"])
+    #expect(copy.waiting.count == 1 && copy.waiting[0].comesBack)
+    copy.settle(wanted.id, left: wanted.filled, "No room.")
+    copy.learn([attempt], in: challenge, by: ["Red Fish"])
+    #expect(copy.waiting.count == 1)
+    let read = try JSONDecoder().decode(KeptForms.self, from: JSONEncoder().encode(copy))
+    #expect(read == copy && !read.waiting[0].wasOnPage)
 }
 
 @Test func eachTabHasAFileAndOneThatCannotBeReadIsPutAside() throws {

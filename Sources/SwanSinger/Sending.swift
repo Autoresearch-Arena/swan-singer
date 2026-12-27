@@ -1,5 +1,5 @@
 // Author: Claude Opus 5.6 Low, what each side is told by High; for a series, and which models each send went to, by Claude Opus 5.6
-//         High, on behalf of Mark Barney
+//         High, and a send in doubt or of a form only partly back by Low, on behalf of Mark Barney
 // Date: 27-December-2026
 // PURPOSE: Sending a tab's form from the app, for the button under Write and for assistants: looks at the page once more, says
 //          what stands in the way, presses the page's own Send once, names the try if it has no name, and says what came of it.
@@ -92,6 +92,10 @@ extension Desk {
         guard waiting.isEmpty else {
             throw EngineError(message: "Nothing was sent. The app has text that is not on the page: \(waiting.formatted(.list(type: .and))). Press Put in Page, or let go of it, then send.")
         }
+        let gaps = tab.keeping.gaps(in: KeptForm(form, in: scenario, of: challenge.slug))
+        guard gaps.isEmpty else {
+            throw EngineError(message: "Nothing was sent. Only part of the text from before is back in the form. Still missing: \(gaps.formatted(.list(type: .and))). Put that in, or let go of it under Write, then send.")
+        }
         let wrong = form.problems(in: scenario).map { [$0.name, $0.text].filter { !$0.isEmpty }.joined(separator: " ") }
         guard wrong.isEmpty else { throw EngineError(message: "Nothing was sent. The Arena would refuse this: \(wrong.joined(separator: "; ")).") }
         guard let send = before.send else { throw EngineError(message: "The Send button was not found on the page, so nothing was sent.") }
@@ -105,9 +109,15 @@ extension Desk {
         }
         // Until it is known what came of it, a page that is loaded again must not read as if nothing was sent.
         tab.isSendPressed = true
-        tab.willSend(form)
+        let doubt = tab.willSend(form)
         defer { tab.isSendPressed = false }
-        let sent = try await page.send(form)
+        let sent: ArenaPage.Sent
+        do { sent = try await page.send(form) } catch {
+            if mine == tab.turn { tab.wasNotSent(form, doubt) }   // it throws only when the click did not get there
+            throw error
+        }
+        // The page says why it refused. Without a word from it the text stays in doubt, also while the form still shows it.
+        if !sent.isTaken, !sent.said.isEmpty, mine == tab.turn { tab.wasNotSent(form, doubt) }
         if sent.isTaken { tab.wasSent(form, in: scenario, of: challenge.slug) }
         if mine == tab.turn, let now = try? await page.glance() { tab.saw(now) }
         guard sent.isTaken else {

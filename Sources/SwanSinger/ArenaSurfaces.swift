@@ -1,4 +1,4 @@
-// Author: Claude Opus 5.6 High
+// Author: Claude Opus 5.6 High; what the form held before New by Claude Opus 5.6 Low, on behalf of Mark Barney
 // Date: 27-December-2026
 // PURPOSE: Gets the page's form ready for a text: presses the page's own New when an attempt is showing, waits until the
 //          form is drawn, and adds the surfaces that are missing, again where the page did not take one. Used by everything
@@ -20,6 +20,7 @@ extension ArenaModel {
             isNew = true
         }
         guard mine == turn else { throw CancellationError() }   // the page was replaced meanwhile
+        if isNew, !now.fields.isEmpty { leftForm() }   // perhaps no look saw the attempt, and the text of the form before it is still yours
         form = now
         guard now.fields.isEmpty else { return isNew }
         if try await page.glance().running { throw EngineError(message: "A run is still going on this page, so nothing was put in. Wait until it ends, or use another tab.") }

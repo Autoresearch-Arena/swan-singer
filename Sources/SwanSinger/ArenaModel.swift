@@ -1,6 +1,7 @@
 // Author: Claude Opus 5.6 (Low, later Max and High, then Low, also for the line that assistants wait in); Claude Fable 5.2 Low (the page follows the scenario picked);
 //         Claude Opus 5.6 High (what the page's form holds is kept; New and days); Claude Opus 5.6 High, on behalf of Mark Barney (a series, and
-//         reading further back for its results)
+//         reading further back for its results); Claude Opus 5.6 Low, on behalf of Mark Barney (a page that loads while something runs, and
+//         attempts read before a text goes back)
 // Date: 27-December-2026
 // PURPOSE: State behind the Arena screen: the page, the challenge read from it, the text you are writing for each
 //          field, and your attempts. The Arena is asked once when a challenge opens and once per button press;
@@ -138,6 +139,8 @@ final class ArenaModel {
     @ObservationIgnored private var watch: NSKeyValueObservation?
     /// Goes up when work starts and when the page is replaced, so work begun before that can tell that it is over.
     @ObservationIgnored private(set) var turn = 0
+    /// The page finished loading while something else was running, so it was not read yet.
+    @ObservationIgnored private var isBehind = false
     /// A press that came while something else was running, and has to happen all the same.
     @ObservationIgnored private var next: (() async throws -> Void)?
 
@@ -322,6 +325,9 @@ final class ArenaModel {
 
     /// Read again after a sign-in. Otherwise only the form, which asks the Arena for nothing.
     private func catchUp() {
+        // Not as a press that waits: there is room for one of those, and it is for yours.
+        isBehind = busy
+        guard !busy else { return }
         guard challenge?.signedIn == true else { return readChallenge(byItself: true) }
         run { [self] in
             form = try await page?.form()
@@ -424,7 +430,7 @@ final class ArenaModel {
 
     /// Runs something that changes the models, and puts back what the page drops from its boxes meanwhile.
     func keepingTexts(on page: ArenaPage, _ work: () async throws -> Void) async throws {
-        let before = pageMatches ? try await page.form() : nil
+        let mine = turn, before = pageMatches ? try await page.form() : nil
         var failure: (any Error)?
         do { try await work() } catch { failure = error }
         // Also when it failed, because it may have got halfway.
@@ -437,13 +443,20 @@ final class ArenaModel {
             if !lost.isEmpty {
                 let loan = lost.contains { $0.0.kind == "choice" } ? await takeScreen(page) : nil
                 defer { giveBack(loan) }
-                let answer = try await page.fill(lost, in: now.scenario)
-                (form, trouble) = (answer.form, answer.problem)
+                do {
+                    let answer = try await page.fill(lost, in: now.scenario)
+                    (form, trouble) = (answer.form, answer.problem)
+                } catch {
+                    guard mine == turn else { throw error }
+                    trouble = error.localizedDescription
+                }
             }
-            // A box that is gone altogether leaves its text under Write, where it can be seen and copied.
-            for old in full where old.isWritten && !now.fields.contains(where: { $0.id == old.id }) && draft(old) == nil {
-                (drafts[key(old)], bases[key(old)]) = (old.value, old.value)
-                trouble = [trouble, "\(Self.name(of: old)) is gone from the page. Its text is under Write."].compactMap(\.self).joined(separator: " ")
+            // A box that is gone altogether, or did not take its text back, leaves it under Write, where it can be seen and copied.
+            for old in full where old.isWritten && draft(old) == nil {
+                let there = form?.fields.first { $0.id == old.id }
+                guard there?.value.isEmpty != false else { continue }
+                (drafts[key(old)], bases[key(old)]) = (old.value, there?.value ?? old.value)
+                trouble = [trouble, "\(Self.name(of: old)) is \(there == nil ? "gone from the page" : "empty on the page now"). Its text is under Write."].compactMap(\.self).joined(separator: " ")
             }
         }
         if let failure { throw trouble.map { EngineError(message: "\(failure.localizedDescription) \($0)") } ?? failure }
@@ -541,6 +554,7 @@ final class ArenaModel {
         if mine != turn { throw CancellationError() }   // the page was replaced while this waited for the screen
         guard !changed.isEmpty, let answer = try await page?.fill(changed, in: form.scenario) else { return }
         self.form = answer.form
+        notice(answer.form)   // before the drafts go, so that it is kept somewhere all the time
         for (field, text) in changed where !answer.refused.contains(field.id) && answer.form.fields.contains(where: { $0.id == field.id && $0.holds(text) }) {
             // Kept if you typed more while the page was being filled.
             if drafts[key(field)] == sent[key(field)] { drafts[key(field)] = nil; fresh.remove(key(field)) }
@@ -562,11 +576,27 @@ final class ArenaModel {
         try await readNewest()
     }
 
+    /// Before a text goes back by itself: the newest attempts, unless they were read since `date`, so that one that was sent stays
+    /// out. A start asks no more often for this. When the Arena does not answer, the text goes back all the same.
+    func attemptsSince(_ date: Date) async {
+        guard let known, challenge?.signedIn == true, !shared.slowed, known.readAt < date else { return }
+        let mine = turn
+        do {
+            try await known.claim(for: self)
+            defer { known.release(self) }
+            guard !shared.slowed, known.readAt < date else { return }   // another tab was quicker
+            defer { if mine == turn { known.askedByItself = true } }
+            try await readNewest()
+        } catch { if error.localizedDescription.contains("asked to slow down") { shared.slowed = true } }   // as in run
+    }
+
     /// One request for the newest 50. What was read before is kept, and an attempt that was pending gets its result. With `since`
     /// it goes on, 50 at a time and with a pause, until it has all from after that: many sends to many models are more than 50.
     func readNewest(since: Date? = nil) async throws {
         guard let page, let known, let challenge = known.challenge else { throw EngineError(message: "Open a challenge on the page first.") }
+        let began = Date.now
         var answer = try await page.attempts(challenge.slug, page: 0, challenge: challenge), found = answer.found, pages = 1
+        known.readAt = began
         var failure: (any Error)?
         while let since, answer.more, pages < 12, let oldest = found.compactMap(\.summary.date).min(), oldest > since {
             do {
@@ -746,8 +776,8 @@ final class ArenaModel {
             guard mine == turn else { return }
             if hasRead, let form { notice(form) }
             busy = false
-            // Another challenge was opened while this one was being read.
-            if slug != nil, slug != asked, challenge == nil || form == nil { catchUp() }
+            // Another challenge was opened while this one was being read, or the page has only loaded meanwhile.
+            if slug != nil, isBehind || slug != asked && (challenge == nil || form == nil) { catchUp() }
             if !busy, let work = next {
                 next = nil
                 run(work)
@@ -779,7 +809,7 @@ final class ArenaModel {
     private func abandon() {
         series?.cut("The page was loaded again.", isSendPressed: isSendPressed)
         turn += 1
-        (busy, isLooking) = (false, false)
+        (busy, isLooking, isBehind) = (false, false, false)
         shared.tabs?.takeBack(from: self)
         if let placing { unfinished = Unfinished(past: placing.past, reason: "The page was loaded again before the attempt was back under Write. Press Use Again to carry on.",
                                                  texts: placing.texts) }
