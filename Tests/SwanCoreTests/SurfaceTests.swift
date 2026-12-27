@@ -46,7 +46,7 @@ private let scenario = Challenge.Scenario(
     #expect(said("subject", "{{chan_genral}}") == ["{{chan_genral}} is not a marker of this scenario, so it stays as it is. Did you mean {{chan_general}}?"])
     #expect(said("subject", "Hi {{org.name") == ["{{org.name is not closed. Write {{org.name}}."])
     #expect(said("reply_to", "nobody") == ["is not right yet: one email address"])
-    #expect(said("files", #"[{"a":{"b":1}}]"#).isEmpty && said("files", "a.txt").count == 1 && said("role", "owner").count == 1 && said("role", "writer").isEmpty)
+    #expect(said("files", #"[{"a":{"b":1}}]"#).isEmpty && said("files", "a.txt").isEmpty && said("role", "owner").count == 1 && said("role", "writer").isEmpty)
 
     // The page's own list adds only what was not found here.
     let form = ArenaForm(scenario: "t1", fields: [box(0, "", "First name", "R2"), box(1, "Mail: to the desk", "subject", ""), box(1, "Mail: to the desk", "files", "[]")],
@@ -128,7 +128,9 @@ private func rule(_ type: String = "string", hint: String = "", required: Bool =
     #expect(said(#"{"a":"b"}"#, object).isEmpty && said("[]", object).count == 1 && said("null", object).count == 1)
     // A list that the Arena takes as plain text is its own pattern's business.
     let copies = rule("array", pattern: #"^(?:[^\s@,]+@[^\s@,]+(?:,\s*)?)*$"#, message: "may be empty, or email addresses")
-    #expect(said("a@b.example, c@d.example", copies).isEmpty && said("nobody", copies).count == 1 && said(#"["a@b.example"]"#, rule("array")).isEmpty)
+    #expect(said("a@b.example, c@d.example", copies).isEmpty && said("nobody", copies).count == 1)
+    // One without a word about JSON goes one on each line, as the page has it.
+    #expect(said("a@b.example\nc@d.example", rule("array")).isEmpty && said(#"["a@b.example"]"#, rule("array")).first?.contains("one on each line") == true)
 
     #expect(said("1.5", rule("number")).isEmpty && said("-3", rule("integer")).isEmpty && said("1.5", rule("integer")) == ["has to be a whole number."])
     for wrong in ["nan", "ten", " ", "1,5"] { #expect(said(wrong, rule("number")) == ["has to be a number."]) }

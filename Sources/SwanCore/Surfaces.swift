@@ -249,6 +249,12 @@ extension ArenaForm {
             // Some boxes take a list as plain text. Only the Arena's own words or pattern can tell.
             let saysJSON = about.contains("JSON") || about.contains("[")
             if !right, !saysJSON, rule?.pattern != nil && fits() || about.range(of: "comma|per line", options: [.regularExpression, .caseInsensitive]) != nil { break }
+            // Seen on the page: a list of plain texts, such as who gets a copy, is a box with one on each line. It takes a list in
+            // brackets for one long entry and refuses it.
+            if wantsList, !saysJSON, kind != "objects" {
+                if kind == "array" { return found + ["has to have one on each line, without brackets or quotation marks."] }
+                break
+            }
             let example = wantsList ? #"a list in square brackets, such as ["one", "two"]"# : #"names with values in curly brackets, such as {"name": "text"}"#
             let more = hint.isEmpty ? "" : " The Arena says: \(hint)"
             if kind.isEmpty { return found + ["is not valid JSON. It has to be \(example).\(more)"] }

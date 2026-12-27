@@ -323,7 +323,7 @@ extension Challenge.Scenario {
         let hint = field.hint.isEmpty ? "" : ": \(field.hint)"
         var takes: String? = switch kind == "check" ? "boolean" : field.type {
         case "boolean": "true or false"
-        case "array": "a JSON list\(hint)"
+        case "array": field.hint.contains("JSON") || field.hint.contains("[") ? "a JSON list\(hint)" : "a list, one on each line\(hint)"
         case "object": "a JSON object\(hint)"
         case "number", "integer": "a number"
         default: nil

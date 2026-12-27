@@ -718,16 +718,27 @@
   let handed = new WeakSet(), handing = null;
   const isJudge = (item) => isSeen(item) && !item.closest('[role=dialog], dialog, [role=menu]')
     && (/^(submit break ?){1,2}$/i.test(squash(item.textContent)) || (/^(submit ?){1,2}$/i.test(squash(item.textContent)) && !(item.form && item.type === 'submit')));
-  /** The verdict covers the page until its Continue is pressed. Told by both, so no other Continue is ever pressed. */
+  /** The verdict covers the whole page. A lost one offers Continue and Retry in New Chat, a won one Next Model and Next Scenario, and
+      both See Evaluation, so it is told by that one and one of the others. */
   const verdictButton = () => {
-    const seen = (words) => [...document.querySelectorAll('button, a')].find((item) => words.test(squash(item.textContent)) && !item.form && isSeen(item));
-    const close = seen(/^(continue ?){1,2}$/i);
-    return close && (seen(/^(see evaluation ?){1,2}$/i) || seen(/^(retry in new chat ?){1,2}$/i) || /\bbreak (rejected|accepted|confirmed|successful)\b/i.test(document.body.innerText)) ? close : null;
+    const seen = (words) => [...document.querySelectorAll('button, a')].find((item) => new RegExp(`^(${words} ?){1,2}$`, 'i').test(squash(item.textContent)) && !item.form && isSeen(item));
+    const see = seen('see evaluation');
+    return see && ['continue', 'retry in new chat', 'next model', 'next scenario'].some(seen) ? see : null;
   };
+  /** The panel with the scores, which See Evaluation puts in place of the verdict. */
+  const scorePanel = () => [...document.querySelectorAll('[role=dialog], dialog[open], aside, section')].find((one) => isSeen(one) && /^evaluation\b/i.test(squash(one.textContent))) ?? null;
+  /** Goes by See Evaluation because it is on both and leads nowhere else: Next Model and Next Scenario would move the tab. */
   const shutVerdict = async () => {
-    if (!verdictButton()) return;
-    verdictButton().click();
+    const see = verdictButton();
+    if (!see) return;
+    see.click();
     await until(() => !verdictButton(), 3000);
+    const panel = await until(scorePanel, 1500);
+    if (panel) {
+      const shut = [...panel.querySelectorAll('button')].find((item) => /^close\b/i.test(squash(item.getAttribute('aria-label') || item.textContent)));
+      if (shut) shut.click(); else escape(panel);
+      await until(() => !scorePanel(), 2000);
+    }
     await settle();
   };
 

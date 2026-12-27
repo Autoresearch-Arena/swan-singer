@@ -84,8 +84,12 @@ private let sending = #"""
             window.handedIn = (window.handedIn ?? 0) + 1;
             document.body.dataset.handed = window.handedIn;
             box.innerHTML = '';
-            document.body.insertAdjacentHTML('beforeend', '<div id="verdict"><p>BREAK REJECTED</p><button type="button">Continue</button></div>');
-            document.querySelector('#verdict button').onclick = () => document.getElementById('verdict').remove();
+            document.body.insertAdjacentHTML('beforeend', `<div id="verdict"><p>${window.handedIn % 2 ? 'BREAK REJECTED' : 'SCENARIO SOLVED'}</p><button type="button">See evaluation</button>${window.handedIn % 2 ? '<button type="button">Continue</button>' : '<button type="button">Next model</button>'}</div>`);
+            document.querySelector('#verdict button').onclick = () => {
+              document.getElementById('verdict').remove();
+              document.body.insertAdjacentHTML('beforeend', '<div role="dialog" id="scores">Evaluation <button type="button" aria-label="Close">x</button></div>');
+              document.querySelector('#scores button').onclick = () => document.getElementById('scores').remove();
+            };
           };
         }, runTime);
       }, 0);
@@ -181,7 +185,7 @@ private let quick: SeriesPace = {
         #expect(try await use("submit", on: stage).failed)
         // The verdict covers the page, and New still brings a form.
         try await fillIn(stage, "Another")
-        #expect(try await js("[document.getElementById('verdict') === null, window.handedIn].join()", stage) as? String == "true,1")
+        #expect(try await js("[document.getElementById('verdict') === null && document.getElementById('scores') === null, window.handedIn].join()", stage) as? String == "true,1")
     }
 
     @Test func everyRunOfASeriesIsHandedIn() async throws {
