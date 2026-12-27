@@ -224,7 +224,7 @@ A small working example is in `Tests/SwanCoreTests/SwanCoreTests.swift`.
 6. Models: as the app opens, the servers in your list and your own Tailscale machines are asked for their list of models. No text of yours is in that.
 7. Nothing else. There is no tracking and no account.
 
-Notes, chats, the dossier and the attempts read from the Arena stay in `~/Library/Application Support/Swan Singer/` as plain text (`notes.txt`, `chats.json`, `dossier.json`, `attempts.json`, `tries.json`, `library.json`, and the folders `Sources`, `Sites` and `Evidence`). `attempts.json` holds the full text of everything you sent, about 5 KB an attempt. Unsent Arena text, the message on the Mix screen, your saved mixes, the server list, your model choices, your own Tape names and numbers, and which attempts you brought in are in your settings file, `~/Library/Preferences/net.markbarney.swansinger.plist`.
+Notes, chats, the dossier and the attempts read from the Arena stay in `~/Library/Application Support/Swan Singer/` as plain text (`notes.txt`, `chats.json`, `dossier.json`, `attempts.json`, `tries.json`, `library.json`, `explored.json`, and the folders `Sources`, `Sites`, `Evidence`, `Forms` and `Steps`). `Forms` holds the text of the page's form for each tab, until it is sent or let go. `Steps` has one file for each attempt you opened. `explored.json` is what was found in the scenarios' worlds. `attempts.json` holds the full text of everything you sent, about 5 KB an attempt. Unsent Arena text, the message on the Mix screen, your saved mixes, the server list, your model choices, your own Tape names and numbers, and which attempts you brought in are in your settings file, `~/Library/Preferences/net.markbarney.swansinger.plist`.
 
 ## Contributing
 
