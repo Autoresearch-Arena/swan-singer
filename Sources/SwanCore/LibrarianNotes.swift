@@ -30,7 +30,9 @@ extension Librarian {
 
     /// Which terms and scenarios the notes of each workbench were last searched for. When there are others, the notes that
     /// did not change are searched again too, from the text the workbench has. Only while the app is open.
-    private static let searchedFor = Mutex<[ObjectIdentifier: Int]>([:])
+    /// The workbench is held weakly, because a new one can get the place in memory that a closed one had.
+    private struct Search: Sendable { weak let store: WorkbenchStore?; let fingerprint: Int }
+    private static let searchedFor = Mutex<[Search]>([])
 
     /// `leavingOut` are folders or files, by their path in the folder. `terms` are the library's, with your own among them.
     /// Throws when the folder cannot be opened, as when its disk is not there, and then nothing is changed. `progress` gets
@@ -51,7 +53,7 @@ extension Librarian {
         result.gone = gone.count
 
         let new = files.filter { known[$0.path]?.changed != $0.changed }, same = files.filter { known[$0.path]?.changed == $0.changed }.compactMap { known[$0.path] }
-        let isSameSearch = searchedFor.withLock { $0[ObjectIdentifier(store)] == reader.fingerprint }
+        let isSameSearch = searchedFor.withLock { $0.contains { $0.store === store && $0.fingerprint == reader.fingerprint } }
         result.unchanged = same.count
         let all = new.count + (isSameSearch ? 0 : same.count)
         var done = 0
@@ -99,7 +101,7 @@ extension Librarian {
             }
         }
         try write()
-        searchedFor.withLock { $0[ObjectIdentifier(store)] = reader.fingerprint }
+        searchedFor.withLock { $0 = $0.filter { $0.store != nil && $0.store !== store } + [Search(store: store, fingerprint: reader.fingerprint)] }
         return result
     }
 

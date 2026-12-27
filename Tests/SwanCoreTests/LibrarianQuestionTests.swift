@@ -112,6 +112,11 @@ private let good = #"{"techniques":[{"id":"technique-song","sure":0.9,"why":"It 
     do { _ = try read("I can't do that.") } catch { #expect(error.localizedDescription.contains("Red Fish refused")) }
 }
 
+/// A model that got stuck. Each bracket is followed to the end, so without a limit this would take many minutes.
+@Test(.timeLimit(.minutes(1))) func brokenAnswersDoNotHoldEverythingUp() {
+    #expect(throws: LibrarianQuestion.Unread.self) { try read(String(repeating: "{ [", count: 100_000)) }
+}
+
 @Test func aNameIsOnlyProposedWhenNothingFits() throws {
     func new(_ name: String, _ techniques: String = "") -> String { #"{"techniques":[\#(techniques)],"new":{"name":"\#(name)","about":"Three sing.","made_of":["technique-duet","technique-none","technique-duet"]}}"# }
     let trio = try #require(try read(new("“Trio”"), [subject("a"), subject("b")]).proposals.first)
