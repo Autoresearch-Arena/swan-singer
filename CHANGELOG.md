@@ -9,7 +9,7 @@ SRP/DRY check: Pass - the only file of its kind here.
 ## Not yet in a download - 27-December-2026 (Claude Opus 5.6 Low, on behalf of Mark Barney)
 
 - What: a review of the Library's workbench found 47 faults, and they were mended before any of it went out. The tests for them are written and were not run, and nobody has looked at the changed screens yet.
-- 🔎 Nothing in your research notes is read before you say so. Until now the folder of your saved results was read by itself. You choose a folder in the Library or in Settings, see what is left out in it, and press Read These Notes. Stop Reading Notes takes them out of the app and out of reach of your assistants. If you tried the workbench before this change, choose your folder once more.
+- 🔎 Nothing in your research notes is read before you say so. Until now the folder of your saved results was read by itself. You choose a folder in the Library or in Settings, see what is left out in it, and press Read These Notes. Stop Reading Notes takes them out of the app and out of reach of your assistants. If you tried the workbench before this change and never chose a folder of your own, choose one now; a folder you had chosen goes on being read.
 - 🦉 The librarian:
   - Questions that fail, are refused or do not fit are written down now. Before, three of them in front ended every run, and none of the others was ever asked about. Ask Again goes on with what was asked longest ago, in place of beginning anew each time.
   - File New Submissions by Itself sends nothing to the same librarian twice. A run leaves out what you or an assistant filed since it began, and a name you accepted or dropped in the meantime is not counted as a new one.
