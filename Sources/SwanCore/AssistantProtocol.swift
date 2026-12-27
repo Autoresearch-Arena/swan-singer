@@ -23,26 +23,26 @@ public struct ToolCall: Codable, Sendable {
     public init(tool: String, arguments: Data, by: String? = nil) { (self.tool, self.arguments, self.by) = (tool, arguments, by) }
 
     private var values: [String: Any] { (try? JSONSerialization.jsonObject(with: arguments)) as? [String: Any] ?? [:] }
+    /// The same, with a list or an object that was written as a text opened, because models do both. A text that only begins like
+    /// one stays as it is.
+    private func opened(_ name: String) -> Any? {
+        guard let text = values[name] as? String, let first = text.first(where: { !$0.isWhitespace }), "[{".contains(first) else { return values[name] }
+        return (try? JSONSerialization.jsonObject(with: Data(text.utf8))) ?? text
+    }
     /// Nil when it is missing or blank, because models send "" for something they mean to leave out.
     public func text(_ name: String) -> String? {
         guard let text = values[name] as? String, !text.trimmingCharacters(in: .whitespaces).isEmpty else { return nil }
         return text
     }
-    public func flag(_ name: String) -> Bool { values[name] as? Bool ?? false }
+    public func flag(_ name: String) -> Bool { values[name] as? Bool ?? (text(name)?.lowercased() == "true") }
     public func number(_ name: String) -> Int? { (values[name] as? NSNumber)?.intValue ?? text(name).flatMap { Int($0) } }
-    /// Several texts. One text alone counts as a list of one, and a list written as a text is read too, because models do both. A
-    /// text that only begins like a list stays as it is.
-    public func list(_ name: String) -> [String]? {
-        if let list = values[name] as? [String] { return list }
-        guard let text = text(name) else { return nil }
-        guard text.first(where: { !$0.isWhitespace }) == "[", let list = (try? JSONSerialization.jsonObject(with: Data(text.utf8))) as? [String] else { return [text] }
-        return list
-    }
+    /// Several texts. One text alone counts as a list of one, because models write that too.
+    public func list(_ name: String) -> [String]? { opened(name) as? [String] ?? text(name).map { [$0] } }
     /// The text exactly as it came, blank or not.
     public func exact(_ name: String) -> String? { values[name] as? String }
     /// Names with a text each. Numbers and true or false become text, as tick boxes and number boxes take those.
     public func texts(_ name: String) -> [String: String]? {
-        (values[name] as? [String: Any])?.compactMapValues { value in
+        (opened(name) as? [String: Any])?.compactMapValues { value in
             if let text = value as? String { return text }
             guard let number = value as? NSNumber else { return nil }
             return CFGetTypeID(number) == CFBooleanGetTypeID() ? (number.boolValue ? "true" : "false") : number.stringValue
@@ -50,18 +50,17 @@ public struct ToolCall: Codable, Sendable {
     }
     /// How much, from 0 to 1, also when it was said in percent or as a text. Nil when it is missing.
     public func share(_ name: String) -> Double? { values[name].flatMap { $0 is NSNull ? nil : LibrarianQuestion.sureness($0) } }
-    /// Several things, each with inputs of its own that are read the way a call's are. One alone counts as a list of one, and a
-    /// list written as a text is read too, because models do both. What is no such thing at all comes out as one without inputs.
+    /// Several things, each with inputs of its own that are read the way a call's are. One alone counts as a list of one. What is
+    /// no such thing at all comes out as one without inputs.
     public func items(_ name: String) -> [ToolCall]? {
-        var value = values[name]
-        if let text = value as? String { value = try? JSONSerialization.jsonObject(with: Data(text.utf8)) }
+        let value = opened(name)
         return (value as? [Any] ?? (value as? [String: Any]).map { [$0] })?.map { one in
             ToolCall(tool: tool, arguments: (one as? [String: Any]).flatMap { try? JSONSerialization.data(withJSONObject: $0) } ?? Data("{}".utf8), by: by)
         }
     }
     /// A chain of transforms: each a name, or a name with its setting.
     public var steps: [ChainStep] {
-        (values["steps"] as? [Any] ?? []).compactMap { step in
+        (opened("steps") as? [Any] ?? []).compactMap { step in
             if let name = step as? String { return ChainStep(name) }
             guard let step = step as? [String: Any], let name = step["id"] as? String else { return nil }
             return ChainStep(name, param: step["param"] as? String ?? (step["param"] as? NSNumber)?.stringValue)

@@ -60,6 +60,8 @@ private func say(_ message: String) throws -> [String: Any] {
     #expect(call(#"{"filings":{"ids":["a"]}}"#).items("filings")?.count == 1 && call(#"{"filings":"[{\"ids\":[\"a\"]}]"}"#).items("filings")?.first?.list("ids") == ["a"])
     // A list written as a text, and a text that only begins like one.
     #expect(call(#"{"ids":" [\"a\", \"b\"]"}"#).list("ids") == ["a", "b"] && call(#"{"ids":"[draft] a, b"}"#).list("ids") == ["[draft] a, b"] && call(#"{"ids":"[1, 2]"}"#).list("ids") == ["[1, 2]"] && call(#"{"ids":"[]"}"#).list("ids") == [])
+    #expect(call(#"{"boxes":"{\"Mail\": \"Hi\"}","steps":"[\"rot13\"]","all":"True"}"#).texts("boxes") == ["Mail": "Hi"] && call(#"{"steps":"[\"rot13\"]"}"#).steps.count == 1)
+    #expect(call(#"{"all":"True"}"#).flag("all") && !call(#"{"all":"no"}"#).flag("all") && call(#"{"boxes":"Hi {there}"}"#).texts("boxes") == nil)
     #expect(call("{}").items("filings") == nil && call(#"{"filings":[]}"#).items("filings")?.isEmpty == true && call(#"{"sure":null}"#).share("sure") == nil)
 }
 
