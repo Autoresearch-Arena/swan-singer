@@ -103,6 +103,8 @@ final class ArenaModel {
     private var lastKey = ""
     /// A box to scroll to under Write, once.
     var jump: FormField.ID?
+    /// Names you left standing though a marker stands for them, by box, until that box is empty again.
+    private var namesLeft: [String: Set<String>] = [:]
     let drawer: ArenaDrawer
     /// The past attempt being put back under Write right now, or waiting for its turn, and the texts still to be placed.
     @ObservationIgnored var placing: (past: PastInHand, texts: [NamedText])?
@@ -739,6 +741,12 @@ final class ArenaModel {
         .sorted { $0.id < $1.id }
     }
     func discard(_ stray: KeptText) { (drafts[stray.id], bases[stray.id]) = (nil, nil) }
+
+    func namesLeft(in field: FormField) -> Set<String> { namesLeft[key(field)] ?? [] }
+    /// None at all forgets what was left there.
+    func leave(_ names: [String], in field: FormField) {
+        if names.isEmpty { if namesLeft[key(field)] != nil { namesLeft[key(field)] = nil } } else { namesLeft[key(field), default: []].formUnion(names) }
+    }
 
     func entered(_ field: FormField) { lastKey = key(field) }
     var lastBox: FormField? { pageMatches ? form?.fields.first { key($0) == lastKey } : nil }

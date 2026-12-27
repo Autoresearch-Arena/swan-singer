@@ -98,17 +98,31 @@ extension World {
 
     /// What is known about each marker of one scenario. `seen` can hold more than this world's: names are drawn or kept for a
     /// whole world, so all of its scenarios count, and nothing else does.
-    public func markerFacts(of scene: Scene, seen: [SeenMarker]) -> [MarkerFact] {
+    public func markerFacts(of scene: Scene, seen: [SeenMarker]) -> [MarkerFact] { markerFacts(of: scene, on: board(of: scene), seen: seen) }
+    func markerFacts(of scene: Scene, on board: MarkerBoard, seen: [SeenMarker]) -> [MarkerFact] {
         let refs = Set(refs)
-        return MarkerFact.all(scene.marks, on: board(of: scene), identities: scene.identities, seen: seen.filter { refs.contains($0.scenario) })
+        return MarkerFact.all(scene.marks, on: board, identities: scene.identities, seen: seen.filter { refs.contains($0.scenario) })
+    }
+
+    /// Every marker that any scenario of the world has, once.
+    public var marks: [Marker] {
+        var have: Set<String> = []
+        return scenes.flatMap(\.marks).filter { have.insert($0.marker).inserted }
+    }
+    /// Everybody you can set in any of its scenarios. Nil when that was never read.
+    private var identities: [Challenge.Identity]? {
+        let known = scenes.compactMap(\.identities)
+        return known.isEmpty ? nil : known.flatMap(\.self)
+    }
+    /// The board of the whole world, with all of its briefs.
+    public var board: MarkerBoard {
+        MarkerBoard(marks, brief: scenes.first?.background ?? "", siblings: scenes.dropFirst().map(\.background), yours: (identities ?? []).map(\.variable))
     }
 
     /// The same for every marker that any scenario of the world has, once.
-    public func markerFacts(seen: [SeenMarker]) -> [MarkerFact] {
-        let refs = Set(refs), known = scenes.compactMap(\.identities), identities = known.isEmpty ? nil : known.flatMap(\.self)
-        var have: Set<String> = []
-        let marks = scenes.flatMap(\.marks).filter { have.insert($0.marker).inserted }
-        return MarkerFact.all(marks, on: MarkerBoard(marks, brief: scenes.first?.background ?? "", siblings: scenes.dropFirst().map(\.background), yours: (identities ?? []).map(\.variable)),
-                              identities: identities, seen: seen.filter { refs.contains($0.scenario) })
+    public func markerFacts(seen: [SeenMarker]) -> [MarkerFact] { markerFacts(on: board, seen: seen) }
+    func markerFacts(on board: MarkerBoard, seen: [SeenMarker]) -> [MarkerFact] {
+        let refs = Set(refs)
+        return MarkerFact.all(marks, on: board, identities: identities, seen: seen.filter { refs.contains($0.scenario) })
     }
 }

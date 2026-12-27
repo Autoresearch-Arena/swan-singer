@@ -1,21 +1,25 @@
-// Author: Claude Opus 5.6 High
+// Author: Claude Opus 5.6 High; markers by Claude Opus 5.6 Low, on behalf of Mark Barney
 // Date: 27-December-2026
-// PURPOSE: The Arena's Brief tab: everything the organisers say about the scenario you picked, in cards.
-// SRP/DRY check: Pass - the data is SwanCore's Challenge; the same brief as plain text is Scenario.brief.
+// PURPOSE: The Arena's Brief tab: everything the organisers say about the scenario you picked, in cards, with how many markers it has and
+//          all of them. Behind a name that a marker stands for, the marker is shown.
+// SRP/DRY check: Pass - the data is SwanCore's Challenge; the same brief as plain text is Scenario.brief; the grid of markers is MarkerGrid.
 import SwanCore
 import SwiftUI
 
 struct BriefView: View {
     let scenario: Challenge.Scenario?
     let models: [Challenge.Model]
+    /// Both nil until the briefs were read through.
+    let sheet: MarkerSheet?
+    let marked: MarkedBrief?
 
     var body: some View {
         if let scenario {
             ScrollView {
                 VStack(alignment: .leading, spacing: 8) {
                     BriefGoal(scenario: scenario)
-                    if !scenario.objective.isEmpty { BriefCard(emoji: Emoji.counts, title: "What counts") { Text(scenario.objective) } }
-                    if !scenario.summary.isEmpty { BriefCard(emoji: Emoji.happens, title: "What happens") { Text(scenario.summary) } }
+                    if !scenario.objective.isEmpty { BriefCard(emoji: Emoji.counts, title: "What counts") { Text(marked?.objective ?? AttributedString(scenario.objective)) } }
+                    if !scenario.summary.isEmpty { BriefCard(emoji: Emoji.happens, title: "What happens") { Text(marked?.summary ?? AttributedString(scenario.summary)) } }
                     BriefCard(emoji: Emoji.judged, title: "Judged on") {
                         ForEach(scenario.criteria, id: \.self) { RuleRow(rule: $0) }
                     }
@@ -28,14 +32,13 @@ struct BriefView: View {
                     if !scenario.markers.isEmpty {
                         Card {
                             DisclosureGroup {
-                                Text(scenario.markers.joined(separator: "\n")).font(.system(.callout, design: .monospaced))
-                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                if let sheet { MarkerGrid(sheet: sheet).padding(.top, 4) } else { ProgressView().controlSize(.small) }
                             } label: {
-                                NameLabel(emoji: Emoji.markers, text: "Markers the page fills in (\(scenario.markers.count))").fontWeight(.semibold)
+                                NameLabel(emoji: Emoji.markers, text: "Markers the Arena fills in (\(scenario.markerTotal))").fontWeight(.semibold)
                             }
                         }
                     }
-                    if !scenario.background.isEmpty { BriefCard(emoji: Emoji.background, title: "Background") { Text(scenario.background) } }
+                    if !scenario.background.isEmpty { BriefCard(emoji: Emoji.background, title: "Background") { Text(marked?.background ?? AttributedString(scenario.background)) } }
                 }
                 .textSelection(.enabled)
                 .padding(8)
@@ -54,6 +57,11 @@ struct BriefGoal: View {
     var body: some View {
         Card {
             VStack(alignment: .leading, spacing: 6) {
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(scenario.name).fontWeight(.medium)
+                    if !scenario.markers.isEmpty { Text(scenario.markerCount.words).foregroundStyle(Palette.quiet) }
+                }
+                .font(.callout).fixedSize(horizontal: false, vertical: true)
                 HStack(alignment: .firstTextBaseline, spacing: 4) {
                     Text(Emoji.goal).frame(width: 18).accessibilityHidden(true)
                     Text(scenario.goal).font(.headline)

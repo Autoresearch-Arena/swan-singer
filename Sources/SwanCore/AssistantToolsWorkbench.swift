@@ -21,7 +21,8 @@ extension AssistantTools {
             + scenario("Only this scenario.") + [
             .init(name: "technique", kind: .text, about: "Only what is filed or suggested under it, by id or name."), .init(name: "surface", kind: .text, about: "Only this kind: \(SurfaceKind.allCases.map(\.rawValue).joined(separator: ", "))."),
             .init(name: "model", kind: .text, about: "Only what went to this model."), .init(name: "shape", kind: .text, about: "Only grind (a series), shotgun (one text to many models) or single."),
-            .init(name: "outcome", kind: .text, about: "Only break, held or pending."), .init(name: "offset", kind: .number, about: "Rows to skip, as the answer before says.")]),
+            .init(name: "outcome", kind: .text, about: "Only break, held or pending."), .init(name: "marker", kind: .text, about: "Only what uses this marker, such as {{org.name}}."),
+            .init(name: "offset", kind: .number, about: "Rows to skip, as the answer before says.")]),
         AssistantTool(name: "submissions_read", title: "Read submissions", about: "Up to \(mostRead) at once. One alone comes with its full text, in parts of \(LibraryStore.part) characters when it is long, and with its attempts and what was filed. With several, long texts are cut in the middle, and a series shows its first version and what later ones changed.", inputs: [
             .init(name: "ids", kind: .list, about: "Ids of submissions or series, from submissions, or of attempts.", required: true),
             .init(name: "offset", kind: .number, about: "Characters to skip, for one alone, as the part before says.")]),

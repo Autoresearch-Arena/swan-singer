@@ -90,6 +90,7 @@ final class Desk {
     let past = PastModel()
     let tries = TriesModel()
     let markers = MarkerBoardModel()
+    let sheets = MarkerSheets()
     let assistants = AssistantDesk()
     let compare = CompareModel()
     let steps = StepsModel()
@@ -118,6 +119,7 @@ final class Desk {
         past.desk = self
         tries.desk = self
         markers.desk = self
+        sheets.desk = self
         assistants.desk = self
         compare.desk = self
         steps.desk = self
@@ -128,6 +130,7 @@ final class Desk {
         workbench.results = { [weak results] in results?.repository }
         workbench.librarian.librarian = { [weak roles] in roles?.librarian }
         workbench.librarian.ask = { [roles] in try await roles.askLibrarian($0) }
+        workbench.saw = { [weak sheets] in sheets?.learn($0) }
         // Whichever way new attempts came in, the list is read again, and what is new in it gets sorted.
         past.arrived = { [weak workbench] in workbench?.arrived($0) }
         chat.answered = { [weak self] in self?.fill(from: $1, in: $0) }

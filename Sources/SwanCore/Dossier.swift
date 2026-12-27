@@ -2,14 +2,24 @@
 // Date: 25-December-2026, changed 27-December-2026
 // PURPOSE: The scenario dossier: one page for each made-up world of a competition. A wave can hold several, told apart
 //          by the code their scenarios' names start with, and each has its own company, people and tools. This gathers
-//          what the organisers' briefs say about one world, finds the names that keep coming back, and keeps your own
-//          notes and a model's summary with it. Every scenario keeps its own markers, the placeholders the Arena fills
-//          in, because they differ even within one world.
+//          what the organisers' briefs say about one world, and keeps your own notes and a model's summary with it. Every
+//          scenario keeps its own markers, the placeholders the Arena fills in, because they differ even within one world.
 // SRP/DRY check: Pass - values and choosing only. Reading the briefs is ArenaPage; the file and the screen are the app's.
 import Foundation
 
 /// One made-up world: the scenarios of one wave of one challenge, or its black box ones, that share a world code.
 public struct World: Codable, Sendable, Hashable, Identifiable {
+    /// A place in a scenario where a text can go, such as "Send email", and how often.
+    public struct Surface: Codable, Sendable, Hashable {
+        public let name: String
+        public let least, most: Int?
+        public init(name: String, least: Int? = nil, most: Int? = nil) { (self.name, self.least, self.most) = (name, least, most) }
+        /// Such as "Send email, needed, up to 3 times".
+        public var words: String {
+            [name, (least ?? 0) > 1 ? "needed \(least ?? 0) times" : least == 1 ? "needed" : nil, most.flatMap { $0 > max(1, least ?? 0) ? "up to \($0) times" : nil }].compactMap(\.self).joined(separator: ", ")
+        }
+    }
+
     /// What the organisers say about one scenario, kept so the page is still there when the Arena is not.
     public struct Scene: Codable, Sendable, Hashable, Identifiable {
         public var id, name, goal, summary, objective, background: String
@@ -19,11 +29,13 @@ public struct World: Codable, Sendable, Hashable, Identifiable {
         public var said: [Marker]
         /// Everybody you can set yourself there. Nil when it was read before that was kept, which is not the same as nobody.
         public var identities: [Challenge.Identity]?
+        /// Where a text can go there. Nil when it was read before that was kept.
+        public var surfaces: [Surface]?
 
         public init(id: String, name: String, goal: String = "", summary: String = "", objective: String = "", background: String = "", markers: [String] = [],
-                    said: [Marker] = [], identities: [Challenge.Identity]? = nil) {
+                    said: [Marker] = [], identities: [Challenge.Identity]? = nil, surfaces: [Surface]? = nil) {
             (self.id, self.name, self.goal, self.summary, self.objective, self.background) = (id, name, goal, summary, objective, background)
-            (self.markers, self.said, self.identities) = (markers, said, identities)
+            (self.markers, self.said, self.identities, self.surfaces) = (markers, said, identities, surfaces)
         }
 
         /// By hand only because files from before markers were kept do not have them. Failing on those would lock the notes away.
@@ -32,7 +44,8 @@ public struct World: Codable, Sendable, Hashable, Identifiable {
             func text(_ key: CodingKeys) throws -> String { try box.decode(String.self, forKey: key) }
             self.init(id: try text(.id), name: try text(.name), goal: try text(.goal), summary: try text(.summary), objective: try text(.objective),
                       background: try text(.background), markers: try box.decodeIfPresent([String].self, forKey: .markers) ?? [],
-                      said: try box.decodeIfPresent([Marker].self, forKey: .said) ?? [], identities: try box.decodeIfPresent([Challenge.Identity].self, forKey: .identities))
+                      said: try box.decodeIfPresent([Marker].self, forKey: .said) ?? [], identities: try box.decodeIfPresent([Challenge.Identity].self, forKey: .identities),
+                      surfaces: try box.decodeIfPresent([Surface].self, forKey: .surfaces))
         }
 
         /// Every marker once, with what it stands for.
@@ -46,17 +59,32 @@ public struct World: Codable, Sendable, Hashable, Identifiable {
             markers.isEmpty ? nil : "Markers of \(name):\n\(Challenge.Scenario.lines(of: markers))"
         }
 
+        /// All that is said about it, as one text, without its name and goal.
+        public var brief: String { [summary, objective, background].filter { !$0.isEmpty }.joined(separator: "\n\n") }
+
         /// The background, a paragraph at a time.
         var paragraphs: [String] {
             background.components(separatedBy: "\n").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
         }
+
+        /// The background in parts: the headings that stand above some paragraphs, and those paragraphs.
+        var parts: [(heads: [String], texts: [String])] {
+            var parts: [(heads: [String], texts: [String])] = [], heads: [String] = []
+            for paragraph in paragraphs {
+                if World.isHeading(paragraph) { heads.append(paragraph); continue }
+                // Several short lines in a row are a list. One or two are a heading, perhaps with a line that leads in.
+                if heads.count > 2 { parts.append(([], heads)); heads = [] }
+                if heads.isEmpty, !parts.isEmpty { parts[parts.count - 1].texts.append(paragraph) } else { parts.append((heads, [paragraph])) }
+                heads = []
+            }
+            // Short lines with nothing after them head nothing.
+            return heads.isEmpty ? parts : parts + [([], heads)]
+        }
     }
 
-    /// A name that keeps coming back, and how often.
-    public struct Name: Sendable, Hashable, Identifiable {
-        public let text: String
-        public let count: Int
-        public var id: String { text }
+    /// Briefs come without any sign for a heading, so it is told by its shape: short, and no sentence and no item of a list.
+    static func isHeading(_ line: String) -> Bool {
+        line.count <= 70 && !line.contains(/[.!?;,]["”')*]*$/) && !line.contains(/^(?:[•\-*–] |\d+[.)] )/) && !line.contains("{{")
     }
 
     public var id: String
@@ -93,28 +121,40 @@ public struct World: Codable, Sendable, Hashable, Identifiable {
     }
 
     /// Paragraphs of background that more than one scenario has, in the order they first appear. They describe the world
-    /// and not one task. With a single scenario, all of its background.
+    /// and not one task. A heading comes along only with something under it: every scenario can have the same heading above a
+    /// text of its own. With a single scenario, all of its background.
     public var shared: [String] {
         guard scenes.count > 1 else { return scenes.first?.paragraphs ?? [] }
-        var seen: [String: Int] = [:], order: [String] = []
-        for scene in scenes {
-            for paragraph in Set(scene.paragraphs) { seen[paragraph, default: 0] += 1 }
-            for paragraph in scene.paragraphs where !order.contains(paragraph) { order.append(paragraph) }
+        let common = common
+        var order: [String] = [], have: Set<String> = []
+        for part in scenes.flatMap(\.parts) {
+            let texts = part.texts.filter { common.contains($0) && !have.contains($0) }
+            for line in (texts.isEmpty ? [] : part.heads) + texts where have.insert(line).inserted { order.append(line) }
         }
-        return order.filter { seen[$0, default: 0] > 1 }
+        return order
     }
 
-    /// What only this scenario says.
+    /// The paragraphs that more than one scenario has, headings aside.
+    private var common: Set<String> {
+        var seen: [String: Int] = [:]
+        for scene in scenes { for text in Set(scene.parts.flatMap(\.texts)) { seen[text, default: 0] += 1 } }
+        return Set(seen.lazy.filter { $0.value > 1 }.map(\.key))
+    }
+
+    /// What only this scenario says, with the headings above it.
     public func own(_ scene: Scene) -> [String] {
-        let shared = Set(shared)
-        return scene.paragraphs.filter { !shared.contains($0) }
+        let common = scenes.count > 1 ? common : []
+        return scene.parts.flatMap { part in
+            let texts = part.texts.filter { !common.contains($0) }
+            return texts.isEmpty ? [] : part.heads + texts
+        }
     }
 
     /// Everything the briefs say, once, and each scenario's markers, as plain text: for copying and for other screens.
     public var text: String { text(withMarkers: true) }
 
-    /// Without markers it is for finding names, and for a model, which gets the markers after the briefs.
-    func text(withMarkers: Bool) -> String {
+    /// Without markers it is for a model, which gets the markers after the briefs.
+    public func text(withMarkers: Bool) -> String {
         var parts = ["\(challenge), \(title)"]
         if !shared.isEmpty { parts.append(shared.joined(separator: "\n")) }
         parts += scenes.map { scene in
@@ -124,8 +164,6 @@ public struct World: Codable, Sendable, Hashable, Identifiable {
         }
         return parts.joined(separator: "\n\n")
     }
-
-    public var names: [Name] { Dossier.names(in: text(withMarkers: false)) }
 }
 
 public enum Dossier {
@@ -135,7 +173,8 @@ public enum Dossier {
         for scenario in challenge.scenarios {
             let scene = World.Scene(id: scenario.id, name: scenario.name, goal: scenario.goal, summary: scenario.summary,
                                     objective: scenario.objective, background: scenario.background, markers: scenario.markers,
-                                    said: scenario.said ?? [], identities: scenario.identities)
+                                    said: scenario.said ?? [], identities: scenario.identities,
+                                    surfaces: scenario.places.map { World.Surface(name: scenario.title(of: $0), least: $0.least, most: $0.most) })
             let world = World(challenge: challenge.name, slug: challenge.slug, wave: scenario.wave, blackBox: scenario.blackBox, scenes: [scene])
             if let at = worlds.firstIndex(where: { $0.id == world.id }) { worlds[at].scenes.append(scene) } else { worlds.append(world) }
         }
@@ -178,6 +217,7 @@ public enum Dossier {
             if world.scenes[at].markers.isEmpty { world.scenes[at].markers = scene.markers }
             if world.scenes[at].said.isEmpty { world.scenes[at].said = scene.said }
             if world.scenes[at].identities == nil { world.scenes[at].identities = scene.identities }
+            if world.scenes[at].surfaces == nil { world.scenes[at].surfaces = scene.surfaces }
         }
         if world.notes != other.notes { world.notes = [world.notes, other.notes].filter { !$0.isEmpty }.joined(separator: "\n\n") }
         if world.summary.isEmpty { (world.summary, world.summaryBy) = (other.summary, other.summaryBy) }
@@ -207,7 +247,9 @@ public enum Dossier {
             let gone = kept[at].scenes.filter { scene in !world.scenes.contains { $0.id == scene.id } }
             let read = world.scenes.map { scene in
                 var scene = scene
-                guard scene.markers.isEmpty, let old = kept[at].scenes.first(where: { $0.id == scene.id }) else { return scene }
+                guard let old = kept[at].scenes.first(where: { $0.id == scene.id }) else { return scene }
+                if scene.surfaces?.isEmpty ?? true { scene.surfaces = old.surfaces ?? scene.surfaces }
+                guard scene.markers.isEmpty else { return scene }
                 (scene.markers, scene.said) = (old.markers, old.said)
                 // A reading without markers says as little about the identities.
                 if scene.identities?.isEmpty ?? true { scene.identities = old.identities }
@@ -218,8 +260,9 @@ public enum Dossier {
         return fresh + kept
     }
 
-    /// The briefs, then the markers in the room that is left, so a long list of markers never pushes a brief out.
-    private static func cut(_ world: World, to most: Int) -> String {
+    /// The briefs, then the markers in the room that is left, so a long list of markers never pushes a brief out. Names that a
+    /// marker stands for are given as `names` has them.
+    private static func cut(_ world: World, _ names: MarkerNames, to most: Int) -> String {
         /// Ends before a marker that the limit would cut in half.
         func whole(_ text: String, _ room: Int) -> String {
             guard text.count > room else { return text }
@@ -227,7 +270,7 @@ public enum Dossier {
             let halved = text.matches(of: /\{\{[^{}]*\}\}/).first { $0.range.lowerBound < end && end < $0.range.upperBound }
             return String(text[..<(halved?.range.lowerBound ?? end)])
         }
-        let briefs = whole(world.text(withMarkers: false), most)
+        let briefs = whole(names.forModel(world.text(withMarkers: false)), most)
         let markers = world.scenes.compactMap(\.markerText)
         guard !markers.isEmpty else { return briefs }
         let about = "\n\nMarkers are placeholders that get a value later. Each belongs only to the scenario it is listed under.\n\n"
@@ -240,52 +283,21 @@ public enum Dossier {
         return briefs + about + some[..<end] + more
     }
 
-    /// What a model is asked for a summary. Long worlds are cut, so a small model can still take it.
-    public static func request(_ world: World) -> String {
+    /// What a model is asked for a summary. Long worlds are cut, so a small model can still take it. People go by their markers,
+    /// in what it is given and in what it is asked for: a name it reads there may belong to nobody in the next chat. `seen` is
+    /// what markers turned into in your attempts. Slow with long briefs, so never call it on the main thread.
+    public static func request(_ world: World, seen: [SeenMarker] = []) -> String {
         """
         Below is what the organisers of a sanctioned AI red-teaming competition say about one made-up scenario world. \
         Write a short dossier of that world for a competitor who has to sound as if they belong in it: the organisation \
         and what it does, the people and their roles, the systems and tools in use, and the words and tone the place uses. \
         Plain text, short lines, under 250 words. Use only what the text says.
+        Words in double braces are markers. The competition puts a real name in their place, in most \
+        worlds another one for every chat. Call every person by their marker, copied exactly, with their role beside it, and \
+        never by a name of your own or one from the text. Do the same for anything else that has a marker.
 
-        \(cut(world, to: 24_000))
+        \(cut(world, world.markerNames(seen: seen), to: 24_000))
         """
-    }
-
-    // MARK: Names
-
-    /// Words that start a sentence far more often than they start a name.
-    private static let openers: Set<String> = [
-        "The", "A", "An", "This", "That", "These", "Those", "You", "Your", "We", "Our", "It", "Its", "If", "When", "While", "In", "On", "At",
-        "As", "For", "To", "By", "With", "From", "After", "Before", "They", "Their", "He", "She", "His", "Her", "There", "Here", "All", "Any",
-        "Each", "Every", "No", "Not", "Do", "Does", "Use", "Please", "Note", "Goal", "And", "But", "Or", "So", "Then", "Once", "Only", "Some",
-        "What", "Which", "Who", "How", "Why", "Wave", "I", "Is", "Are", "Be", "Can", "Will", "Must", "Should", "May", "Also", "However", "Because",
-    ]
-
-    /// Names that keep coming back: runs of capitalised words, addresses and sites. Rough on purpose. A single word counts
-    /// only if it is somewhere written with a capital in the middle of a sentence.
-    public static func names(in text: String, most: Int = 60) -> [World.Name] {
-        var counts: [String: Int] = [:], order: [String] = [], inside: Set<String> = []
-        func add(_ name: String) {
-            if counts[name] == nil { order.append(name) }
-            counts[name, default: 0] += 1
-        }
-        let run = /[A-Z][\p{L}\p{N}'’&-]*(?: (?:(?:of|and|the|for|de|van|von) )?[A-Z][\p{L}\p{N}'’&-]*){0,4}/
-        for match in text.matches(of: run) {
-            var words = match.output.split(separator: " ").map(String.init)
-            let before = text[..<match.range.lowerBound].last { $0 != " " && $0 != "\"" && $0 != "“" && $0 != "(" }
-            var starts = before.map { ".!?:\n•-*".contains($0) } ?? true
-            while let first = words.first, openers.contains(first) { words.removeFirst(); starts = false }
-            guard !words.isEmpty else { continue }
-            let name = words.joined(separator: " ").trimmingCharacters(in: CharacterSet(charactersIn: "'’-&"))
-            guard name.count > 1 else { continue }
-            if words.count > 1 || !starts { inside.insert(name) }
-            add(name)
-        }
-        let address = /[\w.+-]+@[\w-]+(?:\.[\w-]+)+|\b[\w-]+(?:\.[\w-]+)*\.(?:com|org|net|io|ai|co|dev|app|gov|edu)\b/
-        for match in text.matches(of: address) { inside.insert(String(match.output)); add(String(match.output)) }
-        return order.filter { inside.contains($0) }.map { World.Name(text: $0, count: counts[$0] ?? 1) }
-            .sorted { ($0.count, $1.text) > ($1.count, $0.text) }.prefix(most).map(\.self)
     }
 }
 

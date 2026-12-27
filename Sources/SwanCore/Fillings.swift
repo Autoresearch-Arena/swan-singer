@@ -257,12 +257,12 @@ extension Markup {
 }
 
 extension Challenge.Scenario {
-    /// The brief, with how many surfaces there can be and the markers.
-    public func briefText(_ brief: String) -> String {
+    /// The brief, with how many surfaces there can be and the markers: all of them in a list, or `about` them when more is known.
+    public func briefText(_ brief: String, about: String? = nil) -> String {
         let limits = places.map { "- \(title(of: $0)): \(Self.count($0))" }
         let parts: [String?] = [brief, limits.isEmpty ? nil : "How many of each surface can be used:\n\(limits.joined(separator: "\n"))",
-                markers.isEmpty ? nil : """
-                    All markers of this scenario. The Arena puts the real value in their place. Copy them exactly, with both pairs of braces, and never make up others:
+                markers.isEmpty ? nil : about ?? """
+                    All markers of this scenario. The Arena puts the real value in their place, and most names are drawn anew for each chat. So write the marker and never the name itself. Copy them exactly, with both pairs of braces, and never make up others:
                     \(markerList)
                     """]
         return parts.compactMap(\.self).joined(separator: "\n\n")

@@ -96,5 +96,5 @@ public struct Marker: Codable, Sendable, Hashable, Identifiable {
         }
     }
 
-    static func capital(_ text: String) -> String { text.prefix(1).uppercased() + text.dropFirst() }
+    public static func capital(_ text: String) -> String { text.prefix(1).uppercased() + text.dropFirst() }
 }

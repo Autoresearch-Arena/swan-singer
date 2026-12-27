@@ -1,8 +1,8 @@
 // Author: Claude Opus 5.6 Low, on behalf of Mark Barney
 // Date: 27-December-2026
 // PURPOSE: The workbench on disk: workbench.db in the folder it is given, with scenarios, submissions, research notes and
-//          their texts for searching, papers, filings and proposals, and what markers turned into. How an attempt ended is never in here. The rules on who
-//          may change a filing are here and nowhere else, so nobody gets round them. Every write is all or nothing, and one
+//          their texts for searching, papers, filings and proposals, which markers a submission has, and what markers turned
+//          into. How an attempt ended is never in here. The rules on who may change a filing are here and nowhere else, so nobody gets round them. Every write is all or nothing, and one
 //          that changes filings returns what was there before. Safe to use from several tasks, which take turns; with
 //          thousands of rows a call takes a moment, so never use it on the main thread.
 // SRP/DRY check: Pass - asking a database is SQLite.swift, the values are Workbench.swift. Sorting attempts, reading notes
@@ -31,6 +31,8 @@ public final class WorkbenchStore: Sendable {
         public var asked: [Asked] = []
         /// What the markers of an attempt turned into. It takes the place of what was read from the same attempt before.
         public var markers: [MarkerReading] = []
+        /// Which markers stand in the texts of a submission, each once.
+        public var used: [Submission.ID: [String]] = [:]
         public init() {}
     }
 
@@ -151,6 +153,14 @@ public final class WorkbenchStore: Sendable {
         }
     }
 
+    /// Which markers stand in the texts of each submission that was looked through.
+    public func usedMarkers() throws -> [Submission.ID: [String]] {
+        Dictionary(try database.withLock { try $0.rows("SELECT submission, markers FROM submission_markers") { ($0.text(0), $0.text(1).split(separator: "\n").map(String.init)) } }) { first, _ in first }
+    }
+    func submissionsWithoutMarkers() throws -> [Submission] {
+        try database.withLock { try Self.submissions($0, "WHERE s.id NOT IN (SELECT submission FROM submission_markers)") }
+    }
+
     // MARK: Writing
 
     /// Writes all of it or, when something is wrong, none of it. Filings that the rules do not allow are left out; the answer
@@ -169,6 +179,7 @@ public final class WorkbenchStore: Sendable {
                     try db.run("INSERT OR REPLACE INTO asked VALUES(?, ?, ?, ?)", [.text(one.submission), .text(one.name), .text(one.answer.rawValue), Self.value(one.date)])
                 }
                 try batch.markers.forEach { try Self.put($0, db) }
+                for (submission, markers) in batch.used { try db.run("INSERT OR REPLACE INTO submission_markers VALUES(?, ?)", [.text(submission), .text(markers.joined(separator: "\n"))]) }
                 return changes
             }
         }
@@ -314,6 +325,8 @@ private extension WorkbenchStore {
         CREATE TABLE marker_reads(attempt TEXT PRIMARY KEY, chat TEXT NOT NULL, challenge TEXT NOT NULL, code TEXT NOT NULL, world TEXT NOT NULL, stamp TEXT NOT NULL) WITHOUT ROWID;
         CREATE INDEX marker_reads_by_world ON marker_reads(challenge, world);
         CREATE TABLE marker_values(attempt TEXT NOT NULL, marker TEXT NOT NULL, value TEXT NOT NULL, PRIMARY KEY(attempt, marker)) WITHOUT ROWID;
+        """, """
+        CREATE TABLE submission_markers(submission TEXT PRIMARY KEY, markers TEXT NOT NULL) WITHOUT ROWID;
         """]
 
     static func open(_ file: URL) throws -> Database {

@@ -1,7 +1,8 @@
 // Author: Claude Opus 5.6 Low, on behalf of Mark Barney
 // Date: 27-December-2026
 // PURPOSE: The markers of a whole made-up world: whether all of its scenarios have the same ones and, if not, what each has more
-//          or less than most of them. Also several worlds, or the scenarios of one, side by side as a table.
+//          or less than most of them, and whom you can set there yourself. Also several worlds, or the scenarios of one, side by
+//          side as a table.
 // SRP/DRY check: Pass - counting one list of markers is MarkerCount, the worlds themselves are Dossier's.
 import Foundation
 
@@ -15,11 +16,20 @@ public struct WorldMarkers: Sendable, Hashable, Identifiable {
         /// Such as "WB1S2 has 1 more: {{till}}. It lacks 2: {{van}}, {{van.name}}." Nil when it is like the others.
         public var difference: String? {
             guard !more.isEmpty || !less.isEmpty else { return nil }
-            func list(_ some: [Marker]) -> String { some.map(\.marker).joined(separator: ", ") }
+            // One that is nothing like the others would fill a page.
+            func list(_ some: [Marker]) -> String { some.prefix(12).map(\.marker).joined(separator: ", ") + (some.count > 12 ? " and \(some.count - 12) more" : "") }
             let short = name.components(separatedBy: " - ")[0]
             return [more.isEmpty ? nil : "\(short) has \(more.count) more: \(list(more)).", less.isEmpty ? nil : "\(more.isEmpty ? short : "It") lacks \(less.count): \(list(less))."]
                 .compactMap(\.self).joined(separator: " ")
         }
+    }
+
+    /// Somebody you can set yourself, and in which scenarios if not in all of them.
+    public struct Settable: Sendable, Hashable, Identifiable {
+        public let identity: Challenge.Identity
+        /// The short names of the scenarios that have it in just this way. Empty when all have.
+        public let only: [String]
+        public var id: String { ([identity.variable] + only).joined(separator: " ") }
     }
 
     public let id: World.ID
@@ -30,6 +40,8 @@ public struct WorldMarkers: Sendable, Hashable, Identifiable {
     public let unread: [String]
     /// Every marker that any of the scenarios has, once.
     public let all: MarkerCount
+    /// Whom you can set, with the Arena's limits and rules. Nil while no scenario was read since that is kept.
+    public let settable: [Settable]?
     public var isSame: Bool { scenes.allSatisfy { $0.more.isEmpty && $0.less.isEmpty } }
 
     public init(_ world: World) {
@@ -42,6 +54,7 @@ public struct WorldMarkers: Sendable, Hashable, Identifiable {
             times[mark.marker, default: 0] += 1
         }
         all = MarkerCount(order, yours: world.scenes.flatMap { $0.identities ?? [] }.map(\.variable))
+        settable = Self.settable(world.scenes)
         // Held against what more than half of them have. Against all the others, one odd scenario would make every other differ.
         let usual = order.filter { (times[$0.marker] ?? 0) * 2 > known.count }, isUsual = Set(usual.map(\.marker))
         scenes = known.map { scene, marks in
@@ -50,16 +63,40 @@ public struct WorldMarkers: Sendable, Hashable, Identifiable {
         }
     }
 
+    private static func settable(_ scenes: [World.Scene]) -> [Settable]? {
+        let known = scenes.filter { $0.identities != nil }
+        guard !known.isEmpty else { return nil }
+        var order: [Challenge.Identity] = [], names: [Challenge.Identity: [String]] = [:]
+        for scene in known {
+            for one in scene.identities ?? [] {
+                if names[one] == nil { order.append(one) }
+                names[one, default: []].append(scene.name.components(separatedBy: " - ")[0])
+            }
+        }
+        return order.map { Settable(identity: $0, only: names[$0]?.count == known.count ? [] : names[$0] ?? []) }
+    }
+
+    /// Whom you can set, in a few words: "first, last, email", or with who it is when there are several.
+    public var settableWords: String {
+        guard let settable else { return "not read yet" }
+        var order: [String] = [], fields: [String: [String]] = [:]
+        for one in settable {
+            if fields[one.identity.variable] == nil { order.append(one.identity.variable) }
+            for field in one.identity.fields where fields[one.identity.variable]?.contains(field.name) != true { fields[one.identity.variable, default: []].append(field.name) }
+        }
+        let parts = order.map { who in (order.count > 1 ? "\(who): " : "") + (fields[who] ?? []).joined(separator: ", ") }
+        return parts.isEmpty ? "nobody" : parts.joined(separator: "; ")
+    }
+
     /// What there is to say about the world in a sentence or two.
-    public var words: String {
+    public var words: String { scenes.isEmpty ? sameness : ["\(all.words).", sameness].filter { !$0.isEmpty }.joined(separator: " ") }
+
+    /// Only whether all of its scenarios have the same markers. Empty for a world with one scenario.
+    public var sameness: String {
         guard !scenes.isEmpty else { return "The markers of this world are not known yet. They are read when its challenge is opened on the Arena." }
         let totals = scenes.map(\.count.total), least = totals.min() ?? 0, most = totals.max() ?? 0
-        var said = "\(all.words)."
-        if scenes.count > 1 {
-            said += isSame ? " All \(scenes.count) scenarios have the same ones." : " Not every scenario has all of them: \(least == most ? "each has \(least)" : "they have from \(least) to \(most)")."
-        }
-        if !unread.isEmpty { said += unread.count == 1 ? " One scenario was not read yet." : " \(unread.count) scenarios were not read yet." }
-        return said
+        let same = isSame ? "All \(scenes.count) scenarios have the same ones." : "Not every scenario has all of them: \(least == most ? "each has \(least)" : "they have from \(least) to \(most)")."
+        return [scenes.count > 1 ? same : nil, unread.isEmpty ? nil : unread.count == 1 ? "One scenario was not read yet." : "\(unread.count) scenarios were not read yet."].compactMap(\.self).joined(separator: " ")
     }
 
     /// One line for each scenario that is not like the others.
@@ -75,6 +112,8 @@ public struct MarkerComparison: Sendable, Hashable {
         /// How many scenarios it is about.
         public let scenarios: Int
         public let count: MarkerCount
+        /// Whom you can set yourself, in a few words.
+        public let settable: String
         /// All of those scenarios have the same markers.
         public let isSame: Bool
     }
@@ -86,12 +125,16 @@ public struct MarkerComparison: Sendable, Hashable {
     /// Worlds whose markers are not known are left out.
     public init(_ worlds: [World]) {
         let known = worlds.map(WorldMarkers.init).filter { !$0.scenes.isEmpty }, isMixed = Set(known.map(\.challenge)).count > 1
-        self.init(known.map { Row(id: $0.id, name: $0.title, challenge: isMixed ? $0.challenge : "", scenarios: $0.scenes.count, count: $0.all, isSame: $0.isSame) }, isOfWorlds: true)
+        self.init(known.map { Row(id: $0.id, name: $0.title, challenge: isMixed ? $0.challenge : "", scenarios: $0.scenes.count, count: $0.all, settable: $0.settableWords, isSame: $0.isSame) }, isOfWorlds: true)
     }
 
     /// The scenarios of one world.
     public init(scenariosOf world: World) {
-        self.init(WorldMarkers(world).scenes.map { Row(id: $0.id, name: $0.name, challenge: "", scenarios: 1, count: $0.count, isSame: $0.difference == nil) }, isOfWorlds: false)
+        self.init(WorldMarkers(world).scenes.map { one in
+            var alone = world
+            alone.scenes = world.scenes.filter { $0.id == one.id }
+            return Row(id: one.id, name: one.name, challenge: "", scenarios: 1, count: one.count, settable: WorldMarkers(alone).settableWords, isSame: one.difference == nil)
+        }, isOfWorlds: false)
     }
 
     private init(_ rows: [Row], isOfWorlds: Bool) {
@@ -102,10 +145,10 @@ public struct MarkerComparison: Sendable, Hashable {
     /// A square such as "5 × 7" is five people in seven forms each.
     public func table(_ table: WorkbenchMap.Table) -> String {
         let isMixed = rows.contains { !$0.challenge.isEmpty }
-        let head = (isMixed ? ["Challenge"] : []) + [isOfWorlds ? "World" : "Scenario"] + (isOfWorlds ? ["Scenarios"] : []) + ["Markers"] + kinds.map { Marker.capital($0.many) }
-            + [isOfWorlds ? "Same in all" : "Like the others"]
+        let head = (isMixed ? ["Challenge"] : []) + [isOfWorlds ? "World" : "Scenario"] + (isOfWorlds ? ["Scenarios"] : []) + kinds.map { Marker.capital($0.many) }
+            + ["You can set", "Markers", isOfWorlds ? "Same in all" : "Like the others"]
         return table.text([head] + rows.map { row in
-            (isMixed ? [row.challenge] : []) + [row.name] + (isOfWorlds ? ["\(row.scenarios)"] : []) + ["\(row.count.total)"] + kinds.map(row.count.sum(of:)) + [row.isSame ? "yes" : "no"]
+            (isMixed ? [row.challenge] : []) + [row.name] + (isOfWorlds ? ["\(row.scenarios)"] : []) + kinds.map(row.count.sum(of:)) + [row.settable, "\(row.count.total)", row.isSame ? "yes" : "no"]
         })
     }
 }

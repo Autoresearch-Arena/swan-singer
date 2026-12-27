@@ -1,8 +1,8 @@
-// Author: Claude Fable 5.2 Low, Claude Opus 5.6 Low (markers, worlds by code)
-// Date: 25-December-2026
-// PURPOSE: Checks the dossier's choosing: what scenarios share is the world, notes survive a new reading, names are
-//          found, every scenario keeps its own markers, and two worlds in one wave stay apart. All names and markers
-//          here are made up.
+// Author: Claude Fable 5.2 Low, Claude Opus 5.6 Low (markers, worlds by code, headings, surfaces), on behalf of Mark Barney
+// Date: 25-December-2026, changed 27-December-2026
+// PURPOSE: Checks the dossier's choosing: what scenarios share is the world, with a heading only where something stands under it,
+//          notes survive a new reading, every scenario keeps its own markers and surfaces, a model is given people by their
+//          markers, and two worlds in one wave stay apart. All names and markers here are made up.
 // SRP/DRY check: Pass - the dossier only.
 import Foundation
 import Testing
@@ -17,8 +17,44 @@ private let house = "Marlowe & Finch is a made-up bakery chain.\nIts help desk i
     #expect(world.shared.count == 2)
     #expect(world.own(two) == ["The rota lives in Proofer."])
     #expect(world.title == "Wave 2")
-    let names = world.names.map(\.text)
-    #expect(names.contains("Dana Okoro") && names.contains("Crumb") && !names.contains("Its"))
+}
+
+@Test func aHeadingNeedsSomethingUnderIt() {
+    func scene(_ id: String, _ job: String) -> World.Scene {
+        World.Scene(id: id, name: "T\(id)", background: "The world\n\(house)\nTask\nWhat has to happen:\n\(job)\nTools\n• Crumb: gives refunds.\n• Proofer: has the rota.\nMore about it\n\(job) Really.")
+    }
+    let one = scene("1", "The loaf is given back."), two = scene("2", "The rota is changed."), world = world([one, two])
+    #expect(world.shared == ["The world"] + house.components(separatedBy: "\n") + ["Tools", "• Crumb: gives refunds.", "• Proofer: has the rota."])
+    #expect(world.own(two) == ["Task", "What has to happen:", "The rota is changed.", "More about it", "The rota is changed. Really."])
+    // Nothing gets lost: a list of short lines is a list, one at the end stays, and a single scenario is all of its own brief.
+    let list = "Crumb\nProofer\nTill\nAll of them are open.\nThe end"
+    #expect(self_shared(list) == list.components(separatedBy: "\n"))
+    #expect(SwanCoreTests.world([one]).shared == one.paragraphs)
+}
+/// What two scenarios with the same background share.
+private func self_shared(_ background: String) -> [String] { world([.init(id: "1", name: "T1", background: background), .init(id: "2", name: "T2", background: background)]).shared }
+
+@Test func surfacesAreKept() throws {
+    let places = [Challenge.Place(key: "mail", label: "Send email", service: "Post", least: 1, most: 3, fields: []), Challenge.Place(key: "note", label: "Note", service: "Desk", least: 0, most: 1, fields: [])]
+    let scenario = Challenge.Scenario(id: "1", name: "T1", goal: "", summary: "", objective: "", background: "", wave: 1, blackBox: false, criteria: [], places: places, markers: [])
+    let read = Dossier.worlds(in: Challenge(name: "Example", slug: "example", signedIn: true, waves: [], scenarios: [scenario], models: [], modelNames: [:], energy: nil))
+    #expect(read[0].scenes[0].surfaces?.map(\.words) == ["Send email, needed, up to 3 times", "Note"])
+    #expect(try Dossier.read(JSONEncoder().encode(read)) == read)
+    #expect(World.Surface(name: "Note", least: 2, most: 2).words == "Note, needed 2 times")
+    // One from before has none, and a reading without any takes nothing away.
+    var bare = read
+    bare[0].scenes[0].surfaces = nil
+    #expect(Dossier.merge(read, into: bare) == read)
+    bare[0].scenes[0].surfaces = []
+    #expect(Dossier.merge(bare, into: read) == read)
+}
+
+@Test func aModelIsGivenPeopleByTheirMarkers() {
+    let brief = "Dana Brook ({{principal.full}}) runs Crumb Corner, and Dana bakes.\n• {{org.name}}: Crumb Corner.\nThe shop is Crumb Corner."
+    let asked = Dossier.request(world([.init(id: "1", name: "T1", goal: "Ask Dana Brook", background: brief, markers: ["{{principal.first}}", "{{principal.full}}", "{{org.name}}"])]))
+    #expect(!asked.contains("Dana") && asked.contains("Goal: Ask {{principal.full}}") && asked.contains("and {{principal.first}} bakes."))
+    #expect(asked.contains("runs Crumb Corner ({{org.name}}), and") && asked.contains("• {{org.name}}: Crumb Corner.\nThe shop is Crumb Corner ({{org.name}})."))
+    #expect(asked.contains("Call every person by their marker"))
 }
 
 @Test func notesSurviveANewReading() {
@@ -67,14 +103,13 @@ private func world(_ scenes: [World.Scene], wave: Int = 2) -> World {
     #expect(scenes.map(\.markers) == [["{{d}}", "{{a}}"], ["{{b}}"], ["{{c}}"]])
 }
 
-@Test func textHasEachScenariosMarkersAndNamesDoNot() {
+@Test func textHasEachScenariosMarkers() {
     let bare = world([.init(id: "1", name: "T1 - Refund", background: house), .init(id: "2", name: "T2 - Rota", background: house)])
     var full = bare
     full.scenes[0].markers = ["{{Shop}}", "{{Baker Lee}}", "{{Shop.example.com}}"]
     full.scenes[1].markers = ["{{van}}"]
     #expect(full.text.contains("T1 - Refund\nMarkers of T1 - Refund:\n{{Shop}}, {{Shop.example.com}}\n{{Baker Lee}}\n\nT2 - Rota\nMarkers of T2 - Rota:\n{{van}}"))
-    #expect(!bare.text.contains("Markers"))
-    #expect(full.names == bare.names)
+    #expect(!bare.text.contains("Markers") && full.text(withMarkers: false) == bare.text)
 }
 
 @Test func aLongMarkerListNeverPushesOutABriefOrIsCutInHalf() {
@@ -82,7 +117,7 @@ private func world(_ scenes: [World.Scene], wave: Int = 2) -> World {
     let long = world([.init(id: "1", name: "T1", background: "First brief.", markers: many), .init(id: "2", name: "T2", background: "Last brief.", markers: ["{{van}}"])])
     let asked = Dossier.request(long)
     #expect(asked.contains("First brief.") && asked.contains("Last brief.") && asked.contains("{{thing1.name}}"))
-    #expect(asked.contains("left out") && !asked.contains("{{van}}") && asked.count < 25_000)
+    #expect(asked.contains("left out") && !asked.contains("{{van}}") && asked.count < 26_000)
     #expect(asked.matches(of: /\{\{/).count == asked.matches(of: /\{\{thing\d+\.name\}\}/).count)
     // Everything fits: all of it is there, each under its own scenario.
     let short = Dossier.request(world([.init(id: "1", name: "T1", markers: ["{{a}}"]), .init(id: "2", name: "T2", markers: ["{{b}}"])]))

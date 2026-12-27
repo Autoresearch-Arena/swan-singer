@@ -76,15 +76,9 @@ public enum LibrarianQuestion {
 
     /// The texts of these submissions, in the same order. One whose texts are nowhere to be found is left out.
     public static func texts(of submissions: [Submission], from past: PastAttempts, savedIn repository: URL?, in store: WorkbenchStore) throws -> [SubmissionText] {
-        var found: [PastAttempt.ID: RunDetail] = [:]
-        for (challenge, some) in Dictionary(grouping: submissions, by: \.scenario.challenge) {
-            // Every attempt of a submission has the same texts, so one is enough. The others only if that one is gone.
-            found.merge(past.details(of: some.compactMap(\.attempts.first), in: challenge, savedIn: repository)) { first, _ in first }
-            let missing = some.filter { $0.attempts.first.map { found[$0] == nil } ?? false }.flatMap { $0.attempts.dropFirst() }
-            found.merge(past.details(of: missing, in: challenge, savedIn: repository)) { first, _ in first }
-        }
+        let found = Librarian.details(of: submissions, from: past, savedIn: repository)
         return try submissions.compactMap { one in
-            guard let detail = one.attempts.lazy.compactMap({ found[$0] }).first else { return nil }
+            guard let detail = found[one.id] else { return nil }
             return SubmissionText(one, detail, proven: Set(try store.filings(on: .submission(one.id)).filter { $0.by == .rule && $0.state == .filed }.map(\.term)))
         }
     }

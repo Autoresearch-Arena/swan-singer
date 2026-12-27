@@ -120,4 +120,6 @@ extension World.Scene {
 }
 extension Challenge.Scenario {
     public var markerCount: MarkerCount { MarkerCount(marks, yours: (identities ?? []).map(\.variable)) }
+    /// Only how many, for a long menu.
+    public var markerTotal: Int { Set(markers).count }
 }

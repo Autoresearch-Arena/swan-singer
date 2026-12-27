@@ -45,6 +45,8 @@ final class SubmissionListModel {
         var model: String?
         var shape: Submission.Shape?
         var outcome: Outcome?
+        /// Exactly as it is written, such as "{{org.name}}".
+        var marker: String?
 
         func fits(_ one: Submission, _ contents: WorkbenchContents, _ words: [Substring]) -> Bool {
             switch show {
@@ -56,6 +58,7 @@ final class SubmissionListModel {
                   shape == nil || one.shape == shape, surface.map(one.surfaces.contains) ?? true, outcome == nil || contents.tallies[one.id]?.outcome == outcome else { return false }
             if let technique, contents.filingsOn[.submission(one.id)]?.contains(where: { $0.term == technique && $0.state != .refused }) != true { return false }
             if let model, !one.attempts.contains(where: { contents.attempt[$0]?.summary.model == model }) { return false }
+            if let marker, contents.used[one.id]?.contains(marker) != true { return false }
             guard !words.isEmpty else { return true }
             let text = contents.searchTexts[one.id] ?? ""
             return words.allSatisfy { text.contains($0) }
@@ -268,9 +271,25 @@ private struct FilterMenu: View {
             choice("Model", $list.filter.model, contents.models) { $0 }
             choice("Shape", $list.filter.shape, Submission.Shape.allCases) { "\(Emoji.shape($0)) \($0.title)" }
             choice("Outcome", $list.filter.outcome, Outcome.allCases) { "\(Emoji.outcome($0)) \($0.rawValue)" }
+            markers
         }
-        .labelStyle(.iconOnly).fixedSize().help("By challenge, scenario, technique, surface, model, shape or outcome")
+        .labelStyle(.iconOnly).fixedSize().help("By challenge, scenario, technique, surface, model, shape, outcome or marker")
         .onChange(of: list.filter.challenge) { if let now = list.filter.challenge, list.filter.scenario?.challenge != now { list.filter.scenario = nil } }
+    }
+
+    /// Those that were used, by what sort of thing they stand for, or there would be hundreds in one menu. Only of the challenge and
+    /// scenario the list is narrowed down to.
+    private var markers: some View {
+        let used = bench.contents.markers { ref in
+            (list.filter.challenge == nil || ref.challenge == list.filter.challenge) && (list.filter.scenario == nil || ref == list.filter.scenario)
+        }
+        return Menu("Marker") {
+            if list.filter.marker != nil { Button("Any") { list.filter.marker = nil } }
+            ForEach(Marker.Kind.allCases.filter { !used.things($0).isEmpty }, id: \.self) { kind in
+                choice(Marker.capital(kind.many), $list.filter.marker, used.things(kind).flatMap { $0.forms.map(\.marker) }) { $0 }
+            }
+        }
+        .disabled(used.total == 0)
     }
 
     /// Only those something stands under, or the menu would be longer than the screen.
@@ -307,6 +326,7 @@ private struct FilterChips: View {
             filter.model.map { ($0, { list.filter.model = nil }) },
             filter.shape.map { ($0.title, { list.filter.shape = nil }) },
             filter.outcome.map { ($0.rawValue, { list.filter.outcome = nil }) },
+            filter.marker.map { ($0, { list.filter.marker = nil }) },
         ].compactMap(\.self)
         if !set.isEmpty {
             ScrollView(.horizontal) {

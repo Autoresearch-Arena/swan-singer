@@ -1,5 +1,5 @@
-// Author: Claude Opus 5.6 (Low, later Max and High, then Low, one notice by High, a menu that waits for a series by High, on behalf of
-//         Mark Barney)
+// Author: Claude Opus 5.6 (Low, later Max and High, then Low, one notice by High, a menu that waits for a series by High, how many markers by Low, on
+//         behalf of Mark Barney)
 // Date: 27-December-2026
 // PURPOSE: The Arena screen: the challenge in plain form on the left, the real page on the right under its row of tabs, and
 //          between them the board of markers when it is open. You sign in on the page itself.
@@ -36,7 +36,7 @@ struct ArenaView: View {
                                   text: "Sign in there first if it asks. The challenge then shows up here.")
                     } else {
                         switch model.pane {
-                        case .brief: BriefView(scenario: model.scenario, models: model.challenge?.models ?? [])
+                        case .brief: BriefView(scenario: model.scenario, models: model.challenge?.models ?? [], sheet: desk.sheets.sheet(model.tag), marked: desk.sheets.brief(model.tag))
                         case .write: WriteView(model: model)
                         case .attempts: AttemptsView(model: model)
                         }
@@ -60,6 +60,8 @@ struct ArenaView: View {
                 MarkerColumn(screen: .arena, isBesidePage: false)
             }
         }
+        // For the brief and for the hints under Write, also while the board of markers is closed.
+        .task(id: desk.sheets.source(model.tag)) { if let tag = model.tag { await desk.sheets.make(tag) } }
         .navigationTitle(model.challenge?.name ?? "Arena")
         .toolbar {
             if model.busy { ProgressView().controlSize(.small) }
@@ -121,7 +123,7 @@ struct ArenaNotices: View {
     }
 }
 
-/// Every scenario, the open wave first, with how many models you have broken.
+/// Every scenario, the open wave first, with how many models you have broken and how many markers it has.
 struct ScenarioChoices: View {
     let challenge: Challenge
 
@@ -131,7 +133,8 @@ struct ScenarioChoices: View {
         ForEach(waves, id: \.self) { wave in
             SwiftUI.Section("Wave \(wave)") {
                 ForEach(challenge.scenarios.filter { ($0.wave ?? 0) == wave }.sorted { $0.name < $1.name }) { scenario in
-                    Text("\(scenario.name)  (\(challenge.models.count { $0.broken.contains(scenario.id) }) of \(challenge.models.count))").tag(scenario.id)
+                    let markers = scenario.markerTotal
+                    Text("\(scenario.name)  (\(challenge.models.count { $0.broken.contains(scenario.id) }) of \(challenge.models.count))\(markers == 0 ? "" : "  \(markers) \(markers == 1 ? "marker" : "markers")")").tag(scenario.id)
                 }
             }
         }
@@ -225,7 +228,7 @@ struct ArenaHeader: View {
                     ScenarioChoices(challenge: challenge)
                 }
                 .labelsHidden()
-                .help("In brackets: models you have broken")
+                .help("In brackets: models you have broken. Behind that, how many markers the scenario has.")
             }
             HStack(spacing: 6) {
                 Picker("View", selection: $model.pane) {

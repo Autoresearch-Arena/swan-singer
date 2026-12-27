@@ -1,11 +1,12 @@
-// Author: Claude Opus 5.6 Low
-// Date: 26-December-2026
+// Author: Claude Opus 5.6 Low, on behalf of Mark Barney
+// Date: 26-December-2026, changed 27-December-2026
 // PURPOSE: State behind the board of markers beside the writing on Arena and Chat: whether it is open, the board of the
 //          scenario you are on, the search, and where a click puts a marker. Boxes of the app and of the Arena page are
 //          told apart by which of them has the keyboard: the side that had it last gets the marker, at its cursor. If
 //          the page had it but no box there was used since, the last box of the app does. With no box at all it is copied.
-//          Reads the open challenge, or the dossier for a chat about another one. It writes in one box and never sends.
-// SRP/DRY check: Pass - sorting is SwanCore's MarkerBoard, typing in the page is ArenaPage, looks are MarkerBoardView.
+//          It writes in one box and never sends.
+// SRP/DRY check: Pass - finding a scenario's markers and what is known about them is MarkerSheets, sorting them SwanCore's MarkerBoard,
+//          typing in the page is ArenaPage, looks are MarkerBoardView.
 import AppKit
 import SwanCore
 import SwiftUI
@@ -23,7 +24,11 @@ final class MarkerBoardModel {
     var search = "" { didSet { if search != oldValue { shown = board?.searching(for: search) } } }
     /// What the search leaves of the board. Nil when the scenario is not known, or not fetched yet.
     private(set) var shown: MarkerBoard?
+    /// What is known about each of them.
+    private(set) var sheet: MarkerSheet?
     private(set) var count = 0
+    /// Its briefs are being read, so it is too early to say that nothing is known.
+    private(set) var isReading = false
     private(set) var target = Target.nowhere
     /// What the last click did, when it did not simply put the marker in.
     private(set) var notice: Notice?
@@ -43,25 +48,27 @@ final class MarkerBoardModel {
 
     // MARK: The board
 
-    /// Sorts the markers of a scenario. Called when the scenario or the challenge changes, never while you type.
-    func show(_ tag: ScenarioTag?) {
-        if tag != self.tag { (search, notice) = ("", nil) }
-        self.tag = tag
-        board = tag.flatMap(find).map { world, scene in
-            // Some briefs explain the markers only once per world, so the others of the same world are read too.
-            MarkerBoard(markers: scene.markers, brief: scene.background, siblings: world.scenes.filter { $0.id != scene.id }.map(\.background))
+    /// Shows the markers of a scenario. Called when the scenario or the challenge changes, or when more was seen in your attempts,
+    /// never while you type.
+    func show(_ tag: ScenarioTag?) async {
+        if tag != self.tag {
+            (search, notice) = ("", nil)
+            take(desk?.sheets.sheet(tag))   // as it was last, until it was looked at again
         }
-        (shown, count) = (board?.searching(for: search), board?.cards.reduce(0) { $0 + $1.forms.count } ?? 0)
+        self.tag = tag
+        isReading = tag != nil && sheet == nil
         Task { await refresh() }
+        guard let tag else { return }
+        let new = await desk?.sheets.make(tag)
+        guard !Task.isCancelled, tag == self.tag else { return }
+        isReading = false
+        take(new)
     }
 
-    private func find(_ tag: ScenarioTag) -> (World, World.Scene)? {
-        let open = desk?.arena.challenge.flatMap { $0.slug == tag.challenge ? Dossier.worlds(in: $0) : nil } ?? []
-        // The dossier also has scenarios that the Arena no longer lists.
-        for world in open + (desk?.dossier.worlds.filter { $0.slug == tag.challenge } ?? []) {
-            if let scene = world.scenes.first(where: { $0.id == tag.id }) { return (world, scene) }
-        }
-        return nil
+    private func take(_ sheet: MarkerSheet?) {
+        self.sheet = sheet
+        board = sheet?.board
+        (shown, count) = (board?.searching(for: search), sheet?.count.total ?? 0)
     }
 
     // MARK: Where a click goes

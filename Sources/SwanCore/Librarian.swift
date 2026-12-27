@@ -153,6 +153,18 @@ public enum Librarian {
 
     // MARK: What was sent
 
+    /// An attempt of each of these submissions, for its texts. One whose texts are nowhere to be found is left out.
+    static func details(of submissions: [Submission], from past: PastAttempts, savedIn repository: URL?) -> [Submission.ID: RunDetail] {
+        var found: [PastAttempt.ID: RunDetail] = [:]
+        for (challenge, some) in Dictionary(grouping: submissions, by: \.scenario.challenge) {
+            // Every attempt of a submission has the same texts, so one is enough. The others only if that one is gone.
+            found.merge(past.details(of: some.compactMap(\.attempts.first), in: challenge, savedIn: repository)) { first, _ in first }
+            let missing = some.filter { $0.attempts.first.map { found[$0] == nil } ?? false }.flatMap { $0.attempts.dropFirst() }
+            found.merge(past.details(of: missing, in: challenge, savedIn: repository)) { first, _ in first }
+        }
+        return Dictionary(submissions.compactMap { one in one.attempts.lazy.compactMap { found[$0] }.first.map { (one.id, $0) } }) { first, _ in first }
+    }
+
     /// The texts of one attempt that are yours.
     struct Sent {
         /// What stands in the surfaces or, where none is filled in, what you typed to the agent. Beside surfaces an attempt also
@@ -171,6 +183,8 @@ public enum Librarian {
             markers = detail.sent.filter { $0.spot?.place == Spot.markers }
         }
 
+        /// Those of the other boxes as well.
+        var all: [NamedText] { texts + markers }
         /// Each text once: a mail's html body often only repeats its body.
         var fields: [NamedText] { PastLayout.fields(RunDetail(sent: texts, reply: "", criteria: [])) }
         /// All of it as one text, for comparing.

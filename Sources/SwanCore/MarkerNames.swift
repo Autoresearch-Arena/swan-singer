@@ -3,8 +3,9 @@
 // PURPOSE: The literal names in a text that a marker of the scenario stands for: where a brief says "Dana Brook", and that is what
 //          {{principal.full}} always turns into, this says so. Only for a hint and for showing briefs; it changes nothing.
 //          Only values that are always the same count, whole words only, the longest first, never inside a marker, an address
-//          or a link, and never a name that is also an ordinary word.
-// SRP/DRY check: Pass - which markers always have the same value is MarkerFact. Dossier.names finds names without knowing markers.
+//          or a link, and never a name that is also an ordinary word. Also gives a text with the markers in place of the names,
+//          and one in parts, to show each marker behind its name.
+// SRP/DRY check: Pass - which markers always have the same value is MarkerFact.
 import Foundation
 
 public struct MarkerNames: Sendable, Hashable {
@@ -50,6 +51,55 @@ public struct MarkerNames: Sendable, Hashable {
             }
         }
         return found.sorted { $0.range.lowerBound < $1.range.lowerBound }
+    }
+
+    /// Only the names of these markers, for a scenario that has not all of its world's.
+    public func only(_ markers: Set<String>) -> MarkerNames { MarkerNames(names: names.filter { markers.contains($0.marker.marker) }) }
+    private init(names: [Name]) { self.names = names }
+
+    // MARK: The same text with markers
+
+    /// A piece of a text that ends with a name, and the marker of that name. The last piece has none.
+    public struct Piece: Sendable, Hashable { public let text: String; public let marker: String? }
+
+    /// The text cut behind every name, to show the marker there. All pieces together are the text itself. A name needs no other
+    /// marker when the brief has one of the same person or thing right behind it, as in "Dana Brook ({{principal.full}})", or when it
+    /// is what a list says of that marker, as in "{{org.name}}: Crumb Corner".
+    public func pieces(of text: String) -> [Piece] {
+        var pieces: [Piece] = [], at = text.startIndex
+        for one in find(in: text) where !Self.isExplained(one, in: text) {
+            pieces.append(Piece(text: String(text[at..<one.range.upperBound]), marker: one.name.marker.marker))
+            at = one.range.upperBound
+        }
+        return pieces + (at < text.endIndex ? [Piece(text: String(text[at...]), marker: nil)] : [])
+    }
+    private static func isExplained(_ one: Found, in text: String) -> Bool {
+        let after = text[one.range.upperBound...].prefix(80).drop { " ([".contains($0) }, starts = ["}}", "."].map { "{{\(one.name.marker.variable)\($0)" }
+        if starts.contains(where: after.hasPrefix) { return true }
+        let line = text[..<one.range.lowerBound].split(separator: "\n", omittingEmptySubsequences: false).last?.drop { " •*-–".contains($0) } ?? ""
+        return line.hasPrefix("{{") && starts.contains { line.contains($0) }
+    }
+
+    /// The text with each marker in brackets behind its name, for whoever sees only plain text.
+    public func explained(_ text: String) -> String { pieces(of: text).map { $0.text + ($0.marker.map { " (\($0))" } ?? "") }.joined() }
+
+    /// The text with the marker in place of every name but those in `leaving`.
+    public func replaced(in text: String, leaving: Set<String> = []) -> String { rewritten(text) { name, _ in leaving.contains(name.text) ? name.text : name.marker.marker } }
+
+    /// For a model that is to write about a world: people only by their markers, and everything else with its marker behind it.
+    func forModel(_ text: String) -> String {
+        rewritten(text) { name, isExplained in
+            Marker.kind(of: name.marker.variable, [name.marker]) == .person ? name.marker.marker : isExplained ? name.text : "\(name.text) (\(name.marker.marker))"
+        }
+    }
+
+    private func rewritten(_ text: String, _ words: (_ name: Name, _ isExplained: Bool) -> String) -> String {
+        var new = "", at = text.startIndex
+        for one in find(in: text) {
+            new += text[at..<one.range.lowerBound] + words(one.name, Self.isExplained(one, in: text))
+            at = one.range.upperBound
+        }
+        return new + text[at...]
     }
 
     // MARK: Where a name does not count
@@ -106,8 +156,12 @@ private extension MarkerNames.Name {
 }
 
 extension World {
+    /// The names in this world's briefs that a marker of any of its scenarios always turns into.
+    public func markerNames(seen: [SeenMarker]) -> MarkerNames { MarkerNames(markerFacts(seen: seen), briefs: briefs) }
+    var briefs: [String] { scenes.flatMap { [$0.goal, $0.summary, $0.objective, $0.background] } }
+
     /// The names in this world's briefs that a marker of the scenario always turns into.
     public func markerNames(of scene: Scene, seen: [SeenMarker]) -> MarkerNames {
-        MarkerNames(markerFacts(of: scene, seen: seen), briefs: scenes.flatMap { [$0.goal, $0.summary, $0.objective, $0.background] })
+        MarkerNames(markerFacts(of: scene, seen: seen), briefs: briefs)
     }
 }

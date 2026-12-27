@@ -77,6 +77,9 @@ struct WorkbenchContents: Sendable {
     /// The scenarios, challenges, kinds of surface and models among the submissions, for the menus.
     private(set) var tried: [ScenarioRef] = []
     private(set) var challenges: [String] = [], surfaces: [SurfaceKind] = [], models: [String] = []
+    /// Which markers stand in the texts of each, and in those of each scenario together.
+    private(set) var used: [Submission.ID: Set<String>] = [:]
+    private var usedAt: [ScenarioRef: Set<String>] = [:]
     private var titles: [ScenarioRef: String] = [:]
     /// Those found in notes. The glossary has its own.
     private var papers: [Paper.ID: Paper] = [:]
@@ -99,6 +102,11 @@ struct WorkbenchContents: Sendable {
         one.attempts.compactMap { attempt[$0] }.sorted { ($0.summary.date ?? .distantPast, $0.id) > ($1.summary.date ?? .distantPast, $1.id) }
     }
     func tally(of some: some Sequence<Submission.ID>) -> Tally { some.reduce(into: Tally()) { $0 += tallies[$1] ?? Tally() } }
+
+    /// The markers in what was sent to some scenarios, each once and in a fixed order, for the menu of the filter.
+    func markers(where fits: (ScenarioRef) -> Bool) -> MarkerCount {
+        MarkerCount(usedAt.filter { fits($0.key) }.reduce(into: Set<String>()) { $0.formUnion($1.value) }.sorted { $0.localizedStandardCompare($1) == .orderedAscending }.map { Marker($0) })
+    }
 
     /// The submissions that go with this one: its whole series, oldest first, or itself.
     func together(with id: Submission.ID) -> [Submission.ID] {
@@ -139,6 +147,8 @@ struct WorkbenchContents: Sendable {
         challenges = Set(sentTo.map(\.challenge)).sorted()
         surfaces = SurfaceKind.allCases.filter(kinds.contains)
         models = seen.sorted { $0.localizedStandardCompare($1) == .orderedAscending }
+        used = try store.usedMarkers().mapValues(Set.init)
+        for one in submissions { if let some = used[one.id], !some.isEmpty { usedAt[one.scenario, default: []].formUnion(some) } }
         try readFilings(store)
     }
 

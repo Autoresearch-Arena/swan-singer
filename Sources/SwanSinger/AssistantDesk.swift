@@ -84,17 +84,19 @@ final class AssistantDesk {
         case "challenge": return try list(desk.arena)
         case "scenario":
             let scenario = try find(call.text("scenario"), desk.arena)
-            return scenario.briefText(scenario.brief)
+            guard let sheet = await sheet(of: scenario, desk.arena, desk) else { return scenario.briefText(scenario.brief) }
+            let brief = scenario.brief, values = call.flag("values")
+            return await Task.detached { scenario.briefText(sheet.names.explained(brief), about: sheet.text(values: values)) }.value
         case "form":
             let arena = try await tab(call, desk)
             return try await arena.inLine { [self] in
                 arena.form = try await arena.page?.form()
-                return try form(arena)
+                return try await form(arena) + (names(in: arena, desk) ?? "")
             }
         case "go_to": return try await go(call, tab(call, desk))
         case "write": return try await write(call, desk)
         case "attempts": return try await attempts(call, desk.arena)
-        case "worlds": return try worlds(call.text("world"), call.text("search"), desk)
+        case "worlds": return try await worlds(call, desk)
         case "transforms": return try await transforms(call.text("search"))
         case "transform": return try await transform(call)
         default:
@@ -221,12 +223,28 @@ final class AssistantDesk {
         return "- \(one.id) | \(one.date?.formatted(.iso8601) ?? "no date") | \(one.scenario) | \(one.model) | \(one.outcome.rawValue) | \(one.preview.prefix(80).replacing("\n", with: " "))"
     }
 
-    private func worlds(_ name: String?, _ search: String?, _ desk: Desk) throws -> String {
-        let dossier = desk.dossier
+    /// Everything about a scenario's markers. Nil when the Arena gave none.
+    private func sheet(of scenario: Challenge.Scenario, _ arena: ArenaModel, _ desk: Desk) async -> MarkerSheet? {
+        guard let slug = arena.challenge?.slug, !scenario.markers.isEmpty else { return nil }
+        return await desk.sheets.make(ScenarioTag(challenge: slug, id: scenario.id, name: scenario.shortName))
+    }
+
+    /// Names in the form's boxes that a marker stands for, as a hint. Nil when there are none.
+    private func names(in arena: ArenaModel, _ desk: Desk) async -> String? {
+        guard let form = arena.form, let scenario = arena.formScenario, let names = await sheet(of: scenario, arena, desk)?.names, !names.names.isEmpty else { return nil }
+        let boxes = form.names(in: scenario).filter { $0.box.kind == nil && !$0.box.value.isEmpty }.map { (name: $0.name, text: $0.box.value) }
+        let found = await Task.detached { boxes.flatMap { box in
+            names.find(in: box.text).reduce(into: [MarkerNames.Name]()) { if !$0.contains($1.name) { $0.append($1.name) } }.map { "- \(box.name): \($0.text) is \($0.marker.marker)" }
+        } }.value
+        return found.isEmpty ? nil : "\n\nLiteral names that a marker stands for. The Arena takes them, but the marker is right in every chat, so write that:\n\(found.joined(separator: "\n"))"
+    }
+
+    private func worlds(_ call: ToolCall, _ desk: Desk) async throws -> String {
+        let dossier = desk.dossier, name = call.text("world"), search = call.text("search")
         func title(_ world: World) -> String { "\(world.challenge), \(world.title)" }
         guard let name else {
             if search != nil { throw EngineError(message: "Say which world to search in.") }
-            return dossier.worlds.isEmpty ? "The Dossier is empty. It fills when a challenge is opened." : dossier.worlds.map { "- \(title($0))" }.joined(separator: "\n")
+            return dossier.worlds.isEmpty ? "The Dossier is empty. It fills when a challenge is opened." : await Self.list(dossier.worlds)
         }
         let wanted = name.lowercased()
         let found = dossier.worlds.filter { [title($0).lowercased(), $0.title.lowercased(), $0.code.lowercased()].contains(wanted) || $0.scenes.contains { $0.name.components(separatedBy: " - ")[0].lowercased() == wanted } }
@@ -234,8 +252,13 @@ final class AssistantDesk {
         guard found.count == 1 else { throw EngineError(message: "More than one world is called that: \(found.map(title).joined(separator: "; ")). Use the whole title.") }
         let looked = self.found(world.slug, Set(world.scenes.map(\.id)), search: search, desk)
         if search != nil, let looked { return looked }
-        return world.text + (looked.map { "\n\n\($0)" } ?? "") + (world.notes.isEmpty ? "" : "\n\nThe user's notes:\n\(world.notes)")
+        let page = await desk.sheets.makePage(of: world), differences = page.markers.differences
+        let markers = [page.markers.sameness, page.sheet.count.total == 0 ? nil : page.sheet.text(values: call.flag("values")), differences.isEmpty ? nil : differences.joined(separator: "\n"),
+                       page.markers.settable.map { _ in "The user can set: \(page.markers.settableWords)." }].compactMap(\.self).filter { !$0.isEmpty }.joined(separator: "\n\n")
+        return page.explained + "\n\n\(markers)" + (looked.map { "\n\n\($0)" } ?? "") + (world.notes.isEmpty ? "" : "\n\nThe user's notes:\n\(world.notes)")
     }
+
+    @concurrent private static func list(_ worlds: [World]) async -> String { worlds.map { "- \($0.challenge), \($0.title): \(WorldMarkers($0).words)" }.joined(separator: "\n") }
 
     // MARK: Changing the page
 
@@ -288,6 +311,7 @@ final class AssistantDesk {
             // What the page refused is still a text of its own here.
             let names = form.names(in: scenario).filter { filled.contains($0.box.id) && arena.draft($0.box) == nil }.map(\.name)
             return [names.isEmpty ? "Nothing was filled in." : "Filled in: \(names.joined(separator: "; ")).", isNew ? Self.pressedNew : nil, trouble, wrong(form, scenario)].compactMap(\.self).joined(separator: "\n\n")
+                + (await self.names(in: arena, desk) ?? "")
         }
     }
 

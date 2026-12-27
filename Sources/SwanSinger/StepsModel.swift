@@ -70,7 +70,10 @@ final class StepsModel {
         if attempt.summary.outcome != .pending { steps.isGoing = false }
         if !steps.isGoing {
             let done = steps
-            do { try await Task.detached { try store.keep(done, of: attempt.id) }.value } catch { problem = (attempt.id, "The steps could not be kept: \(error.localizedDescription)") }
+            do {
+                try await Task.detached { try store.keep(done, of: attempt.id) }.value
+                desk?.workbench.stepsArrived()
+            } catch { problem = (attempt.id, "The steps could not be kept: \(error.localizedDescription)") }
         }
         return steps
     }

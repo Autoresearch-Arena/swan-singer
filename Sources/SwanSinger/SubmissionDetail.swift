@@ -1,7 +1,7 @@
 // Author: Claude Opus 5.6 Low, on behalf of Mark Barney
 // Date: 27-December-2026
 // PURPOSE: One submission in full: its scenario and surfaces, what it stands under with your Yes and No, for it alone or for its
-//          whole series, the models it went to and how that went, and its texts. From here it opens in Past or Results and
+//          whole series, the models it went to and how that went, which markers it uses, and its texts. From here it opens in Past or Results and
 //          goes to any other screen, back into the Arena's form included.
 // SRP/DRY check: Pass - filing is FilingsCard, bringing a text elsewhere PastSendMenu and PastModel, the list of attempts
 //          PastList, one attempt with the judge's notes the Results screen's.
@@ -17,6 +17,9 @@ struct SubmissionDetail: View {
     /// The attempt you picked. The newest otherwise.
     @State private var picked: PastAttempt.ID?
     @State private var read: (id: Submission.ID, attempt: PastAttempt, detail: RunDetail, texts: [NamedText])?
+    /// Which markers its texts use, and of how many.
+    @State private var use: (id: Submission.ID, use: MarkerUse, of: Int)?
+    @Environment(Desk.self) private var desk
     /// The one whose text was not found.
     @State private var gone: Submission.ID?
 
@@ -40,6 +43,7 @@ struct SubmissionDetail: View {
                         }
                         AskedLines(asked: contents.asked[id] ?? [], isPlaced: !contents.unsorted.contains(id))
                         AttemptsCard(attempts: attempts, picked: now?.attempt.id) { picked = $0 }
+                        if let use, use.id == id { MarkersUsed(use: use.use, of: use.of, written: contents.used[id] ?? [], scenario: one.scenario) }
                         if let now {
                             ForEach(now.texts) { CopyableText(emoji: Emoji.sent, title: $0.name.prefix(1).uppercased() + $0.name.dropFirst(), text: $0.text) }
                         } else if gone == id {
@@ -57,6 +61,11 @@ struct SubmissionDetail: View {
                 let found = await bench.read(one, as: picked)
                 guard !Task.isCancelled else { return }
                 (read, gone) = (found.map { (id, $0.attempt, $0.detail, $0.texts) }, found == nil ? id : nil)
+                guard let found else { return }
+                // What was typed in the form's other boxes is not among the texts, but it is yours too.
+                let texts = found.texts + found.detail.sent.filter { $0.spot?.place == Spot.markers }, marks = desk.dossier.marks(at: one.scenario)
+                let new = await Task.detached { MarkerUse(of: texts, marks: marks) }.value
+                if !Task.isCancelled { use = (id, new, Set(marks.map(\.marker)).count) }
             }
         }
     }
@@ -160,6 +169,40 @@ private struct AskedLines: View {
         case .unclear: "answered in a way that could not be read."
         case .empty: "gave an empty answer."
         case .missing: "was not asked, because the text was not found."
+        }
+    }
+}
+
+/// The markers in its texts, how many of the scenario's those are, and what looks like one and is none.
+private struct MarkersUsed: View {
+    let use: MarkerUse
+    /// How many the scenario has. None while they are not known.
+    let of: Int
+    /// All that stands in double braces, for when they are not.
+    let written: Set<String>
+    let scenario: ScenarioRef
+
+    var body: some View {
+        Card {
+            VStack(alignment: .leading, spacing: 5) {
+                NameLabel(emoji: Emoji.markers, text: of > 0 ? "Uses \(use.used.count) of \(of) markers" : written.isEmpty ? "Uses no marker" : "Uses \(written.count) \(written.count == 1 ? "marker" : "markers")").fontWeight(.semibold)
+                if of == 0, !written.isEmpty {
+                    Text("How many \(scenario.code) has is not known yet. That is read when its challenge is opened on the Arena.").foregroundStyle(Palette.quiet).fixedSize(horizontal: false, vertical: true)
+                }
+                let shown = of > 0 ? use.used.map { ($0.marker.marker, $0.count) } : written.sorted().map { ($0, 1) }
+                if !shown.isEmpty {
+                    Flow(spacing: 3) {
+                        ForEach(shown, id: \.0) { marker, count in
+                            CopyMarker(marker: marker, text: Text(count > 1 ? "\(marker)  \(count)×" : marker), spoken: count > 1 ? "\(marker), \(count) times" : marker)
+                        }
+                    }
+                }
+                ForEach(use.wrong) { one in
+                    Text("\(one.wrote) is not one of \(scenario.code)\(one.meant.map { "; perhaps \($0) was meant" } ?? ""). It stayed in the text as it is.")
+                        .foregroundStyle(Palette.pending).fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
+                }
+            }
+            .font(.system(size: 11))
         }
     }
 }

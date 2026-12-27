@@ -140,6 +140,12 @@ extension AssistantDesk {
         filter.model = try pick(call.text("model"), "model", from: contents.models)
         filter.shape = try pick(call.text("shape"), "shape", from: Submission.Shape.allCases.map(\.rawValue)).flatMap(Submission.Shape.init(rawValue:))
         filter.outcome = try pick(call.text("outcome"), "outcome", from: Outcome.allCases.map(\.rawValue)).flatMap(Outcome.init(rawValue:))
+        if let said = call.text("marker") {
+            // With or without its braces.
+            let marker = said.hasPrefix("{{") ? said : "{{\(said)}}"
+            guard contents.used.values.contains(where: { $0.contains(marker) }) else { throw EngineError(message: "Nothing the user sent uses \(marker). scenario lists the markers there are.") }
+            filter.marker = marker
+        }
 
         let search = call.text("search") ?? "", wanted = filter
         let rows = await Task.detached(priority: .userInitiated) {
@@ -209,6 +215,8 @@ extension AssistantDesk {
         let standing = standing(of: ids.map(Filing.Subject.submission), in: bench, withWhy: true)
         var lines = [ids.count > 1 ? "\(one.series ?? "") at \(place(one.scenario, contents)): \(ids.count) versions, \(contents.tally(of: ids).words)" : "\(one.id) at \(place(one.scenario, contents)): \(contents.tally(of: ids).words)",
                      "Where it stood: \(places.joined(separator: ", "))", standing.isEmpty ? "Nothing filed yet." : "Techniques:\n" + standing.map { "- \($0)" }.joined(separator: "\n")]
+        let used = ids.reduce(into: Set<String>()) { $0.formUnion(contents.used[$1] ?? []) }
+        if !used.isEmpty { lines.append("Markers in it: \(used.sorted().joined(separator: ", "))") }
         if ids.count > 1 { lines.append("Versions, oldest first:\n" + some(ids.compactMap { contents.submission[$0] }.map { "- \($0.id) | \(day($0.first)) | \(contents.tally(of: [$0.id]).words)" })) }
         return lines.joined(separator: "\n")
     }

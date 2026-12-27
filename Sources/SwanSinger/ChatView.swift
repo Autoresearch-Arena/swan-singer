@@ -181,13 +181,14 @@ private struct ChatPage: View {
             PagePane(model: desk.tabs.shown).overlay {
                 switch side {
                 case .page: EmptyView()
-                case .brief: BriefView(scenario: arena.scenario, models: arena.challenge?.models ?? []).background(Palette.ground)
+                case .brief: BriefView(scenario: arena.scenario, models: arena.challenge?.models ?? [], sheet: desk.sheets.sheet(arena.tag), marked: desk.sheets.brief(arena.tag)).background(Palette.ground)
                 case .attempts: AttemptsView(model: arena).background(Palette.ground)
                 }
             }
         }
         .background(Palette.ground)
         .task(id: arena.tab) { await arena.follow() }
+        .task(id: desk.sheets.source(arena.tag)) { if let tag = arena.tag { await desk.sheets.make(tag) } }
     }
 }
 

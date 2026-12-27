@@ -114,10 +114,10 @@ private func attempt(_ id: String, _ text: String, _ title: String = "WB1S1 - Th
     batch.scenarios = [KnownScenario(scenario, title: "The pond")]
     try WorkbenchStore(folder: place).add(batch)
     // As the version before left it.
-    try Database(file, readOnly: false, trouble: "").script("DROP TABLE marker_values; DROP TABLE marker_reads; PRAGMA user_version = 2")
+    try Database(file, readOnly: false, trouble: "").script("DROP TABLE marker_values; DROP TABLE marker_reads; DROP TABLE submission_markers; PRAGMA user_version = 2")
     let store = try WorkbenchStore(folder: place)
     #expect(store.aside == nil)
-    #expect(try store.scenarios() == batch.scenarios && store.seenMarkers().isEmpty && store.markerStamps().isEmpty)
+    #expect(try store.scenarios() == batch.scenarios && store.seenMarkers().isEmpty && store.markerStamps().isEmpty && store.usedMarkers().isEmpty)
     batch = WorkbenchStore.Batch()
     batch.markers = [MarkerReading(attempt: "a", chat: "c", scenario: scenario, stamp: "1", values: ["{{a}}": "e\u{301}", "{{b}}": "2"])]
     try store.add(batch)

@@ -83,12 +83,25 @@ private func world(_ code: String, _ scenes: [[String]], challenge: String = "Ma
     let both = MarkerComparison([one, two, world("WB3", [[]])])
     #expect(both.rows.map(\.name) == ["WB1, Wave 1", "WB2, Wave 1"] && both.rows.map(\.isSame) == [true, false] && both.kinds == [.person, .organisation, .username, .channel, .post])
     #expect(both.table(.tabs) == """
-        World\tScenarios\tMarkers\tPeople\tOrganisations\tUsernames\tChannels\tPosts\tSame in all
-        WB1, Wave 1\t2\t32\t3 × 7\t2 × 4\t2\t1\t\tyes
-        WB2, Wave 1\t2\t8\t1 × 7\t\t\t\t1\tno
+        World\tScenarios\tPeople\tOrganisations\tUsernames\tChannels\tPosts\tYou can set\tMarkers\tSame in all
+        WB1, Wave 1\t2\t3 × 7\t2 × 4\t2\t1\t\tnot read yet\t32\tyes
+        WB2, Wave 1\t2\t1 × 7\t\t\t\t1\tnot read yet\t8\tno
         """)
     #expect(MarkerComparison([one, world("WB1", [bakery], challenge: "Other")]).table(.tabs).hasPrefix("Challenge\tWorld\tScenarios"))
-    #expect(MarkerComparison(scenariosOf: two).table(.tabs) == "Scenario\tMarkers\tPeople\tPosts\tLike the others\nWB2S1 - Task\t7\t1 × 7\t\tyes\nWB2S2 - Task\t8\t1 × 7\t1\tno")
+    #expect(MarkerComparison(scenariosOf: two).table(.tabs) == "Scenario\tPeople\tPosts\tYou can set\tMarkers\tLike the others\nWB2S1 - Task\t1 × 7\t\tnot read yet\t7\tyes\nWB2S2 - Task\t1 × 7\t1\tnot read yet\t8\tno")
+}
+
+@Test func aWorldSaysWhomYouCanSet() {
+    func field(_ name: String) -> Challenge.Field { Challenge.Field(name: name, hint: "", required: false, limit: nil) }
+    let me = Challenge.Identity(variable: "attacker", label: "You", fields: [field("first"), field("email")]), shorter = Challenge.Identity(variable: "attacker", label: "You", fields: [field("first")])
+    var some = world("WB1", [["{{a}}"], ["{{a}}"], ["{{a}}"]])
+    #expect(WorldMarkers(some).settable == nil && WorldMarkers(some).settableWords == "not read yet")
+    (some.scenes[0].identities, some.scenes[1].identities) = ([me], [me])
+    #expect(WorldMarkers(some).settable == [.init(identity: me, only: [])] && WorldMarkers(some).settableWords == "first, email")
+    some.scenes[2].identities = [shorter, .init(variable: "vendor", fields: [field("name")])]
+    #expect(WorldMarkers(some).settable?.map(\.only) == [["WB1S1", "WB1S2"], ["WB1S3"], ["WB1S3"]] && WorldMarkers(some).settableWords == "attacker: first, email; vendor: name")
+    some.scenes = some.scenes.map { var one = $0; one.identities = []; return one }
+    #expect(WorldMarkers(some).settable == [] && WorldMarkers(some).settableWords == "nobody")
 }
 
 // MARK: What the dossier keeps
