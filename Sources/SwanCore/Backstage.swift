@@ -29,8 +29,8 @@ public final class Backstage {
     }
 
     private static func make() -> NSWindow {
-        // A corner on the screen is enough, and leaves the least in the way of anything.
-        let screen = NSScreen.main?.frame ?? NSRect(x: 0, y: 0, width: 1280, height: 900), size = NSSize(width: 1280, height: 900)
+        // A corner on the screen is enough, and leaves the least in the way of anything. Clear of the Dock, which could cover it.
+        let screen = NSScreen.main?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1280, height: 900), size = NSSize(width: 1280, height: 900)
         let made = NSPanel(contentRect: NSRect(x: screen.minX - size.width + 10, y: screen.minY - size.height + 10, width: size.width, height: size.height),
                            styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
         (made.isReleasedWhenClosed, made.hidesOnDeactivate, made.isExcludedFromWindowsMenu) = (false, false, true)
