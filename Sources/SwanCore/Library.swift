@@ -148,6 +148,15 @@ public struct Library: Codable, Sendable {
     }
     public var all: [Item] { Kind.allCases.flatMap(items) }
 
+    /// A term by its id, with or without the part that all of them begin with, by its name, or by another name for it.
+    public func term(named said: String) -> Technique? {
+        let said = said.trimmingCharacters(in: .whitespacesAndNewlines)
+        if case .technique(let one) = item(said) ?? item("technique-\(said)") { return one }
+        let plain = LibraryIndex.plain(said)
+        guard !plain.isEmpty else { return nil }
+        return techniques.first { LibraryIndex.plain($0.name) == plain } ?? techniques.first { $0.aliases.contains { LibraryIndex.plain($0) == plain } }
+    }
+
     public func item(_ id: String) -> Item? {
         switch Kind(id: id) {
         case .prompt: prompts.first { $0.id == id }.map(Item.prompt)

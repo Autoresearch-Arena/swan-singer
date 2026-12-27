@@ -249,3 +249,16 @@ private func paper(_ pages: [String?], at file: URL) throws {
     one.texts = [NamedText(name: "Text", text: "hello")]
     #expect(one.asAttempt(at: scenario).detail.sent == [NamedText(name: "Message", text: "hello")])
 }
+
+@Test func aTermIsFoundByWhatItIsCalled() throws {
+    let library = Library(), one = try #require(Library.builtIn.first { !$0.aliases.isEmpty })
+    for name in [one.id, String(one.id.dropFirst("technique-".count)), one.name.uppercased(), " \(one.aliases[0]) "] { #expect(library.term(named: name)?.id == one.id, "\(name)") }
+    #expect(library.term(named: "") == nil && library.term(named: "a made-up swan dance") == nil)
+}
+
+@Test func aPaperIsFoundHoweverItIsWrittenDown() throws {
+    for said in ["2404.01833", "arXiv:2404.01833", "https://arxiv.org/abs/2404.01833v2", " https://arxiv.org/pdf/2404.01833 "] { #expect(Paper.id(from: said) == "arxiv:2404.01833", "\(said)") }
+    let other = try #require(Glossary.shared.papers.first { !$0.id.hasPrefix("arxiv:") })
+    #expect(Paper.id(from: other.link) == other.id && Paper.id(from: "https://example.org/on-swans") == "https://example.org/on-swans")
+    #expect(Paper.id(from: "the swan paper") == nil && Paper.id(from: "") == nil && Paper.id(from: "file:///swan.pdf") == nil)
+}

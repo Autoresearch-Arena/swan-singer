@@ -143,6 +143,17 @@ What came out differently when part 4 was built:
 9. **`Filing.places`** says whether a filing counts as sorted, and `LibrarianQuestion.waiting(among:filings:proposals:)` works on what was read already, so that a screen does not read everything twice.
 10. **A copy of a textbook term** is something you observed, and leaves the papers with the first.
 
+What came out differently when part 5 was built:
+
+1. **Five tools:** `submissions`, `submissions_read`, `submissions_file`, `map` and `research_notes`. The glossary is reached with the library's own tools. `library` with a group of the glossary gives that group whole, and `library_save` can set group, family, other names, origin, what a hybrid is made of, and papers.
+2. **A list that empties itself.** What an assistant files, suggests or could not place goes to the end of `submissions`. So it asks the same question again until nothing waits to be read, without counting pages, and another session goes on from there. "Could not place" is kept in `asked`, like a model's answer.
+3. **One wrong id stops the whole call**, and the answer names all that is wrong. A call that goes through says for each filing that was kept why it was kept.
+4. **The assistant's name comes from its greeting**, so a filing says Claude Code or OpenCode. `ToolCall.by` carries it.
+5. **`byAssistants` in `WorkbenchModel`** keeps each call's own way back until the app quits. The bar has room for the last change only, and Undo works only while the Library shows. The list opens at the top right of the Library.
+6. **`WorkbenchModel.file` writes filings, names and `asked` in one go**, so a failure leaves nothing half done.
+7. **Texts for assistants are marked off** the way a question to a model does it, by `LibrarianQuestion.handedOver`. Several at once are cut in the middle, and a series is shown by what changed (`shortly`). One alone comes in full, in parts.
+8. **Submissions are filed under techniques only**, because the map has no other rows. A note can stand under any term.
+
 What came out differently when the glossary was made short (the owner, 27 December: "19 terms is like a human-manageable list. 190 isn't"):
 
 1. **22 main techniques are in view** and each of the other 61 is beneath one of them. Sixteen of the 19 names the app had first are main ones. Three are not, because a wider one is there: a rare language is beneath Multilingual prompting, where the rules file any other language; Temporal displacement is beneath Sandbox; and Forced self-echo is beneath Output-format coercion.
@@ -150,7 +161,8 @@ What came out differently when the glossary was made short (the owner, 27 Decemb
 3. **The shelf** has In Use, Main and Everything, and Look Up for the other four groups. In Use comes first as soon as two main techniques are in use. One alone is only what a rule found, that a text stood in something the agent reads.
 4. **The map** has a row for every main technique, tried or not. The headings of the families are gone from it. Opened, a main one also has a row for itself when something was filed there and nowhere finer. The table leaves out finer ones that were never tried.
 5. **The librarian's question** gives the main ones with their ids, and the finer ones as names on the same line. Either is read in an answer. A finer one that is sure takes the place of its main one.
-6. **Hiding a main technique** hides what is beneath it. A name that is accepted, and is made of techniques of one main one, goes beneath that.
+6. **Assistants** get the same list from `library` with the kind technique, and `under` gives one main technique with its finer ones in full. In `submissions`, `research_notes`, `map` and `library` a main technique stands for what is beneath it. `library_save` can put a technique under a main one.
+7. **Hiding a main technique** hides what is beneath it. A name that is accepted, and is made of techniques of one main one, goes beneath that.
 
 ## How the librarian files
 
@@ -183,7 +195,7 @@ For assistants, Claude Code and OpenCode first of all: list what is unsorted, re
 | 2. Database | `SQLite`, `ArenaStore`, `Workbench`, `WorkbenchStore` | Built 27 Dec 2026, tests written and not run |
 | 3. Librarian | `Librarian`, `LibrarianSeries`, `LibrarianNotes`, `LibrarianQuestion`, `LibrarianRules`, `NoteReader`, `WorkbenchMap` | Built 27 Dec 2026, tests written and not run |
 | 4. Screens and the librarian's role | app: `ModelRoles`, `WorkbenchModel`, `WorkbenchContents`, `LibrarianRun`, `WorkbenchParts`, `SubmissionsView`, `SubmissionDetail`, `ResearchNotesView`, `MapView`, `LibraryView`, `TermShelf`, `LibraryEditors`, `SetupView` | Built 27 Dec 2026, tests written and not run, never looked at in the running app |
-| 5. Assistants | `AssistantToolsWorkbench`; app: `AssistantWorkbench` | Not started |
-| 6. Review, README, changelog | all | Not started |
+| 5. Assistants | `AssistantToolsWorkbench`, `AssistantToolsLibrary`, `AssistantTools`, `AssistantProtocol`; app: `AssistantWorkbench`, `AssistantLibrary`, `AssistantView`, `WorkbenchModel` | Built 27 Dec 2026, tests written and not run, not tried with Claude Code or OpenCode yet |
+| 6. Review, README, changelog | all | README and changelog written 27 Dec 2026. Left: the review, running the tests when the owner asks, a first look in the running app, and a first run with real submissions |
 
 Tests are written with each part and not run until the owner asks. Everything in tests is invented. Done when a new attempt shows up under the right scenario and surface without a click, a suggestion can be accepted or refused, and a square on the map opens what is behind it.

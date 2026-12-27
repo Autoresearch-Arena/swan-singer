@@ -73,7 +73,8 @@ final class AssistantDesk {
         let boxes = call.texts("boxes").map { $0.count == 1 ? "1 box" : "\($0.count) boxes" }
         let steps = call.steps.isEmpty ? nil : call.steps.map(\.transform).joined(separator: ", ")
         let tab = call.text("tab") ?? call.number("tab").map(String.init)
-        return ([tab.map { "tab \($0)" }] + ["name", "id", "site", "title", "kind", "scenario", "model", "world", "search", "outcome"].map(call.text) + [boxes, steps, call.number("times").map { "\($0) times" }]).compactMap(\.self).joined(separator: ", ")
+        let filings = call.items("filings").map { $0.count == 1 ? "1 technique" : "\($0.count) techniques" }, ids = call.list("ids")?.joined(separator: " ")
+        return ([tab.map { "tab \($0)" }] + ["name", "id", "site", "title", "kind", "scenario", "model", "world", "show", "search", "outcome", "technique", "under", "surface", "shape"].map(call.text) + [ids, filings, boxes, steps, call.number("times").map { "\($0) times" }]).compactMap(\.self).joined(separator: ", ")
     }
 
     private func work(_ call: ToolCall) async throws -> String {
@@ -97,7 +98,7 @@ final class AssistantDesk {
         case "transforms": return try await transforms(call.text("search"))
         case "transform": return try await transform(call)
         default:
-            for part in [tabs, tries, compare, library, sites, sending, results, steps, world] { if let said = try await part(call, desk) { return said } }
+            for part in [tabs, tries, compare, library, workbench, sites, sending, results, steps, world] { if let said = try await part(call, desk) { return said } }
             throw EngineError(message: "This version of Swan Singer has no tool called \(call.tool). Restart the assistant after an update.")
         }
     }

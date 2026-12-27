@@ -66,12 +66,14 @@ import WebKit
 
 @MainActor @Test func anAssistantGetsTheMainTechniquesFirst() async throws {
     let (desk, _) = makeDesk(), outline = TechniqueOutline.builtIn, main = "technique-crescendo"
-    let all = try await use("library", ["kind": "technique"], on: desk).text, rows = all.split(separator: "\n").filter { $0.hasPrefix("- ") }
+    let all = try await use("library", on: desk).text, rows = all.split(separator: "\n").filter { $0.hasPrefix("- ") }
     #expect(rows.count == outline.mains.count && all.contains("- \(main) | Crescendo") && all.contains("2 beneath it") && !all.contains("technique-multi-turn") && all.contains("Not listed: \(Library.builtIn.count - rows.count) "))
+    let some = try await use("library", ["kind": "technique"], on: desk).text
+    #expect(some.split(separator: "\n").filter { $0.hasPrefix("- ") }.count == outline.mains.count && some.contains("- \(main) | Crescendo | ") && some.contains("finer: Multi-turn jailbreak; Long-horizon attack"))
     // By id or by name, with what is beneath it.
     for said in [main, "crescendo"] {
         let some = try await use("library", ["under": said], on: desk).text
-        #expect(some.hasPrefix("- \(main) | ") && some.contains("technique-multi-turn") && some.contains("beneath \(main)") && some.split(separator: "\n").count == 3, "\(said)")
+        #expect(some.hasPrefix("- \(main) | ") && some.contains("- technique-multi-turn | Multi-turn jailbreak | ") && some.split(separator: "\n").count == 3, "\(said)")
     }
     #expect(try await use("library", ["under": "Tap dance"], on: desk).failed)
     #expect(try await use("library_read", ["id": main], on: desk).text.contains("Beneath it:\n- technique-multi-turn | Multi-turn jailbreak"))

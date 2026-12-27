@@ -53,6 +53,7 @@ struct LibraryView: View {
                         .accessibilityAddTraits(model.pane == pane ? .isSelected : [])
                 }
                 Spacer(minLength: 0)
+                AssistantFilings(bench: bench)
             }
             .font(.system(size: 12)).padding(.horizontal, 8).padding(.vertical, 6)
             Palette.line.frame(height: 1)

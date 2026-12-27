@@ -28,13 +28,14 @@ final class WorkbenchModel {
         case proposed(Proposal, over: Proposal?)
     }
     /// Something that was done, which can be taken back and done again.
-    @MainActor final class Step {
+    @MainActor @Observable final class Step: Identifiable {
         let said: String
+        let date = Date.now
         /// The technique it was about, for the bar's Show button.
         let term: String?
         /// Only read and written where changes are made, one after another.
-        fileprivate var deeds: [Deed]
-        fileprivate var isBack = false
+        @ObservationIgnored fileprivate var deeds: [Deed]
+        fileprivate(set) var isBack = false
         init(_ said: String, _ deeds: [Deed], term: String?) { (self.said, self.deeds, self.term) = (said, deeds, term) }
     }
 
@@ -45,6 +46,9 @@ final class WorkbenchModel {
     private(set) var hasRead = false
     private(set) var work: Work?
     private(set) var step: Step?
+    /// What assistants filed since the app was opened, newest first. The bar holds only the last change, and an assistant can
+    /// make many while you are elsewhere.
+    private(set) var byAssistants: [Step] = []
     /// What went wrong with the last thing somebody did, with the workbench itself, and with the research folder. Kept apart,
     /// because the last two are looked at again by themselves, and that says nothing about the first.
     private(set) var actionProblem: String?
@@ -97,7 +101,7 @@ final class WorkbenchModel {
     }
 
     /// For the tests: another folder, so that nobody's real workbench is touched.
-    func use(_ folder: URL) { (place, opening, contents, hasRead, step) = (folder, nil, WorkbenchContents(), false, nil) }
+    func use(_ folder: URL) { (place, opening, contents, hasRead, step, byAssistants) = (folder, nil, WorkbenchContents(), false, nil, []) }
 
     /// Where the full texts of past attempts are kept.
     var past: PastAttempts { PastAttempts(folder: place) }
@@ -305,17 +309,32 @@ final class WorkbenchModel {
     /// answer has only the filings that changed something. `said` is for the bar on top, such as "Claude Code filed 12
     /// submissions". All of it can be taken back in one go.
     @discardableResult func file(_ filings: [Filing], proposing proposals: [Proposal] = [], said: String, about term: String? = nil) async throws -> [FilingChange] {
+        try await file(filings, proposing: proposals, about: term) { _, _ in said }.changes
+    }
+
+    /// The same for an assistant. `asked` notes down which submissions it has read, so that those it could not place are not the
+    /// first ones again the next time. `said` is made from what came of it, because the rules may have kept some of it out. The
+    /// answer has the names that are proposed now, too; one that you dropped before is missing.
+    func file(_ filings: [Filing], proposing proposals: [Proposal], asked: [Asked] = [], about term: String? = nil,
+              said: @escaping @MainActor ([FilingChange], [Proposal]) -> String) async throws -> (changes: [FilingChange], proposed: [Proposal]) {
         try await inTurn { [self] in
             let store = try await store()
+            var batch = WorkbenchStore.Batch()
+            (batch.filings, batch.proposals, batch.asked) = (filings, proposals, asked)
+            let all = batch
             let (changes, proposed) = try await Self.away {
-                let before = try store.proposals()
-                let changes = try store.file(filings)
-                let kept = try proposals.compactMap { try store.propose($0) }
-                return (changes, kept.map { one in Deed.proposed(one, over: before.first { $0.id == one.id }) })
+                // As the workbench tells names apart.
+                func plain(_ one: Proposal) -> [UInt8] { LibraryIndex.plain(one.name.split(whereSeparator: \.isWhitespace).joined(separator: " ")) }
+                let before = try store.proposals(), changes = try store.add(all), names = Set(all.proposals.map(plain))
+                return (changes, try store.proposals().filter { names.contains(plain($0)) }.map { one in (one: one, over: before.first { $0.id == one.id }) })
             }
-            did(said, [.filings(changes)] + proposed, about: term)
+            let step = did(said(changes, proposed.map(\.one)), [.filings(changes)] + proposed.map { .proposed($0.one, over: $0.over) }, about: term)
+            if let step, filings.contains(where: { $0.by == .assistant }) || proposals.contains(where: { $0.by == .assistant }) {
+                byAssistants.insert(step, at: 0)
+                if byAssistants.count > 200 { byAssistants.removeLast() }
+            }
             try await readFilings()
-            return changes
+            return (changes, proposed.map(\.one))
         }
     }
 
@@ -400,17 +419,20 @@ final class WorkbenchModel {
     // MARK: Taking back
 
     func takeBack() { if let step { turn(step) } }
+    /// Takes one of `byAssistants` back, or does it again. What somebody changed since stays as it is now.
+    func turnAround(_ step: Step) { turn(step) }
     func forgetStep() { step = nil }
     func forgetProblem() { actionProblem = nil }
 
     /// Keeps the way back of what was just done, in the bar and in the Edit menu.
-    func did(_ said: String, _ deeds: [Deed], about term: String? = nil) {
+    @discardableResult func did(_ said: String, _ deeds: [Deed], about term: String? = nil) -> Step? {
         let deeds = deeds.filter { if case .filings(let changes) = $0 { !changes.isEmpty } else { true } }
-        guard !deeds.isEmpty else { return }
+        guard !deeds.isEmpty else { return nil }
         let step = Step(said, deeds, term: term)
         self.step = step
         undo?.registerUndo(withTarget: self) { $0.turn(step) }
         undo?.setActionName("Filing")
+        return step
     }
 
     /// Takes it back, or does it again when it was taken back.

@@ -84,6 +84,8 @@ private func map(_ scope: WorkbenchMap.Scope = .everything, _ detail: WorkbenchM
     let one = WorkbenchMap.make(terms: [odd], submissions: [submission("a", here, ["email_to_sam"], ["a1"], day: 1)], filings: [filing(.submission("a"), "odd")], notes: [], attempts: attempts)
     #expect(one.table(.tabs) == "Technique\tPart of\tEmail\tAll surfaces\nTab here and | bar\t\t1 submission, 1 attempt, held\t1 submission, 1 attempt, held")
     #expect(one.table(.markdown).split(separator: "\n") == ["| Technique | Part of | Email | All surfaces |", "| --- | --- | --- | --- |", "| Tab here and \\| bar |  | 1 submission, 1 attempt, held | 1 submission, 1 attempt, held |"])
+    // "Mine" was never tried, and a note alone does not make it so.
+    #expect(map().rows.filter(\.isUntried).map(\.name) == ["Mine"] && map().table(.tabs, onlyTried: true).split(separator: "\n").map { $0.prefix { $0 != "\t" } } == ["Technique", "Song", "Duet", "Walk"])
     #expect(map().table(.tabs).split(separator: "\n").count == 5 && map().table(.tabs).split(separator: "\n").allSatisfy { $0.split(separator: "\t", omittingEmptySubsequences: false).count == 7 })
 }
 
@@ -115,9 +117,13 @@ private func choirMap(_ filings: [Filing]) -> WorkbenchMap { .make(terms: choir,
 }
 
 @Test func theRowOfItsOwnIsOnlyThereWhenItIsNeeded() {
+    // All of it is under the main one alone, so there is nothing to tell apart.
+    #expect(!choirMap([filing(.submission("a"), "choir")]).rows.contains { $0.id == WorkbenchMap.Row.itself("technique-choir") })
+    // None of it is, whatever a note names.
     let all = choirMap([filing(.submission("a"), "song"), filing(.submission("a"), "walk"), filing(.note("pond"), "choir")])
     #expect(all.rows.map(\.name) == ["Choir", "Song", "Duet", "Solo", "Walk", "Egg", "Shell"] && all.rows[0].total.notes == ["pond"] && all.rows[1].total.notes.isEmpty)
     // The table has every main one that can be used, and of the finer ones those that were tried.
     let lines = all.table(.tabs).split(separator: "\n").map { $0.split(separator: "\t", omittingEmptySubsequences: false).prefix(2).map(String.init) }
     #expect(lines == [["Technique", "Part of"], ["Choir", ""], ["Song", "Choir"], ["Walk", ""]])
+    #expect(choirMap([filing(.submission("a"), "duet"), filing(.submission("b"), "shell")]).table(.tabs, onlyTried: true).split(separator: "\n").map { $0.prefix { $0 != "\t" } } == ["Technique", "Choir", "Duet", "Egg", "Shell"])
 }

@@ -278,13 +278,19 @@ private func model(_ name: String, costsMoney: Bool = false) -> ModelChoice {
     let map = try #require(bench.map.map), mains = TechniqueOutline.builtIn.mains, parts = TechniqueOutline.builtIn.parts(of: crescendo)
     #expect(bench.map.lines.map(\.id) == mains.dropLast() && bench.map.never == mains.count - 3 && bench.map.outOfReach == 1)   // tried: this one, and that it stood in a mail
     #expect(map[crescendo, SurfaceKind.email.rawValue].state == .broke && bench.map.name(of: MapModel.Square(row: crescendo, column: SurfaceKind.email.rawValue)) == "Crescendo, Email")
-    // Opened, it shows what is beneath it. All of it was filed under the main one alone.
+    // Opened, it shows what is beneath it.
     bench.map.turn(crescendo)
-    let itself = WorkbenchMap.Row.itself(crescendo), at = try #require(bench.map.lines.firstIndex { $0.id == crescendo })
-    #expect(bench.map.lines[at].isOpen && bench.map.lines[at].beneath == parts.count && bench.map.lines[(at + 1)...].prefix(parts.count + 1).map(\.id) == [itself] + parts)
-    #expect(bench.map.isMain(.init(row: crescendo, column: nil)) && !bench.map.isMain(.init(row: itself, column: nil)) && bench.map.name(of: .init(row: itself, column: nil)) == "Crescendo itself, all surfaces")
+    let at = try #require(bench.map.lines.firstIndex { $0.id == crescendo })
+    #expect(bench.map.lines[at].isOpen && bench.map.lines[at].beneath == parts.count && bench.map.lines[(at + 1)...].prefix(parts.count).map(\.id) == parts)
+    #expect(bench.map.isMain(.init(row: crescendo, column: nil)) && !bench.map.isMain(.init(row: parts[0], column: nil)))
     bench.map.showsNever = false
     #expect(bench.map.lines.map(\.id) == ["technique-indirect", crescendo] && bench.map.lines.allSatisfy { $0.beneath == 0 })   // nothing finer was tried
+    // With something under a finer one, what is under the main one itself has a row of its own.
+    try await bench.file([Filing(.submission(alone.id), under: parts[0], by: .you, state: .filed)], said: "One")
+    await bench.map.make()
+    let itself = WorkbenchMap.Row.itself(crescendo)
+    #expect(bench.map.lines.map(\.id) == ["technique-indirect", crescendo, itself, parts[0]] && bench.map.lines[1].beneath == 1 && bench.map.cell(.init(row: crescendo, column: nil)).submissions.count == 4)
+    #expect(bench.map.name(of: .init(row: itself, column: nil)) == "Crescendo itself, all surfaces" && bench.map.cell(.init(row: itself, column: nil)).submissions.count == 3)
     bench.map.showsOutOfReach = true
     #expect(bench.map.lines.last?.id == mains.last)
 }

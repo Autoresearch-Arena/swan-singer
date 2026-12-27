@@ -84,8 +84,8 @@ public struct WorkbenchMap: Sendable, Equatable {
         /// what was never tried should stand out.
         public var isUntried: Bool { total.submissions.isEmpty && total.suggested.isEmpty }
 
-        /// The row beneath a main technique for what was filed under that one and nothing finer. Without it the rows beneath
-        /// would come to less than the one above them.
+        /// The row beneath a main technique for what was filed under that one itself. Without it the rows beneath would come to
+        /// less than the one above them. There is none when nothing finer was tried.
         public static func itself(_ main: String) -> String { "\(main)/itself" }
     }
 
@@ -209,8 +209,10 @@ public struct WorkbenchMap: Sendable, Equatable {
                 }
             }
         }
-        // Nothing was filed under the main one alone, so there is nothing to tell apart.
-        map.rows.removeAll { row in row.isUntried && row.under.map { row.id == Row.itself($0) } == true }
+        // It is only there to tell what was filed under the main one alone from what was filed under a finer one. Without either
+        // there is nothing to tell apart.
+        let finer = Set(map.rows.compactMap { row in row.under.flatMap { !row.isUntried && row.id != Row.itself($0) ? $0 : nil } })
+        map.rows.removeAll { row in row.under.map { row.id == Row.itself($0) && (row.isUntried || !finer.contains($0)) } == true }
         return map
     }
 
@@ -228,8 +230,8 @@ public struct WorkbenchMap: Sendable, Equatable {
 
     /// The map as text: a line for each technique with the main one it is part of, a column for each surface, and everything
     /// together at the end. Finer techniques and those out of reach are left out where nothing was tried, or it would be a list
-    /// of eighty lines that mostly say "never".
-    public func table(_ table: Table) -> String {
+    /// of eighty lines that mostly say "never". Or only what was tried.
+    public func table(_ table: Table, onlyTried: Bool = false) -> String {
         /// A name of your own may hold what separates the columns.
         func plain(_ text: String) -> String {
             let line = text.split(whereSeparator: { $0.isNewline || $0 == "\t" }).joined(separator: " ")
@@ -237,7 +239,7 @@ public struct WorkbenchMap: Sendable, Equatable {
         }
         let names = Dictionary(rows.map { ($0.id, $0.name) }) { first, _ in first }
         let head = ["Technique", "Part of"] + columns.map(\.title) + ["All surfaces"]
-        let lines = rows.filter { !$0.isUntried || $0.under == nil && !$0.isOutOfReach }.map { row in
+        let lines = rows.filter { !$0.isUntried || !onlyTried && $0.under == nil && !$0.isOutOfReach }.map { row in
             [row.name, row.under.flatMap { names[$0] } ?? ""] + columns.map { self[row.id, $0.id].words } + [row.total.words]
         }
         switch table {

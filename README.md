@@ -1,6 +1,6 @@
 <!--
-Author: Claude Opus 5.6 (Low, later Max)
-Date: 23-December-2026
+Author: Claude Opus 5.6 (Low, later Max, later Low), on behalf of Mark Barney
+Date: 23-December-2026, changed 27-December-2026
 PURPOSE: What Swan Singer does, how to get it and set it up, how to connect models and the Arena, what it sends where, and who
          to credit. For anyone who finds the repo.
 SRP/DRY check: Pass - the only guide; details live in each file's header.
@@ -11,7 +11,7 @@ A native Mac app for people competing in [Gray Swan Arena](https://app.grayswan.
 
 1. 🦢 **Arena**: the brief, judging rules, field limits and which models you have broken, beside the real page. Every marker of the scenario is a button that types it for you (not in the 0.4.0 download yet). Write in a proper text box, ask your own model for help under it, put the text in the page with one button, and read your past attempts.
 2. 🗂️ **Dossier**: one page for each made-up world, gathered from the briefs of the challenges you open (a wave can hold more than one), with the names that keep coming back, every scenario's markers and your own notes. Not in the 0.4.0 download yet.
-3. 📖 **Library**: prompts, techniques, papers and links, notes on each model, and web pages for the agent to visit, all searchable. Not in the 0.4.0 download yet.
+3. 📖 **Library**: prompts, a textbook glossary with the papers behind it, links, notes on each model, and web pages for the agent to visit, all searchable. It is also a research workbench: what you sent is sorted by scenario and surface by itself, your own research notes are read beside it, a librarian you plug in files it all by technique, and a map shows what you tried where and how that went. Not in the 0.4.0 download yet.
 4. 🪄 **Transform**: 196 ciphers, codes and text styles on one board, with the chain always in view.
 5. 🎚️ **Mix**: one message, changed in parts. Click a word and give it its own script, marks or cipher, or let a slider do as many words as you like. Mixes you like are saved by name.
 6. 👩🏿‍🎤 **Tone**: clean text in, and out comes the same text as one particular person would have typed it, with typos, filler words, pauses, pet words, emojis and more on sliders. Not in the 0.4.0 download yet.
@@ -46,14 +46,14 @@ scripts/build-app.sh --install
 
 ## Set it up
 
-The app comes with nobody's settings in it. The first time you open it, a small Settings window goes through five short steps. All of them are optional, and Transform, Mix, Tape, Tags, Notes and most of Scripts work without any. Open it again with Command-comma, or with Set Up Swan Singer in the Help menu.
+The app comes with nobody's settings in it. The first time you open it, a small Settings window goes through six short steps. All of them are optional, and Transform, Mix, Tape, Tags, Notes and most of Scripts work without any. Open it again with Command-comma, or with Set Up Swan Singer in the Help menu.
 
 1. 🦢 **Sign in to the Arena.** Press Show the Arena and sign in on the page, as you would in a browser. You stay signed in on this Mac. The step gets its check mark once you open a challenge.
 2. 🧠 **Connect your models.** The easiest start is LM Studio on this Mac: Get LM Studio takes you to its site, and Start Server switches it on. If you have Tailscale, your own machines on it are looked at by themselves. Add Another Machine takes you to the Models screen, where you can type an address.
-3. ⭐ **Pick who answers.** Choose a main model. If you like, add a 🛟 fallback that steps in when the main one does not answer, and a 🐇 small fast translator.
+3. ⭐ **Pick who answers.** Choose a main model. If you like, add a 🛟 fallback that steps in when the main one does not answer, a 🐇 small fast translator, and a 🦉 librarian for the Library.
 4. 🏆 **Your saved results.** Skip this unless you save your Arena results to a folder yourself. The app keeps the attempts it reads from the Arena on its own.
-
-5. 🔧 **Let an assistant work here.** Switch it on and press Connect beside Claude Code, Codex, Gemini or OpenCode. See Connect an assistant. Not in the 0.4.0 download yet.
+5. 📖 **Your research notes.** The Library reads the notes in this folder and finds what they are about. Without a choice of your own it is the folder of step 4. Leave Out names what in it is not read. Not in the 0.4.0 download yet.
+6. 🔧 **Let an assistant work here.** Switch it on and press Connect beside Claude Code, Codex, Gemini or OpenCode. See Connect an assistant. Not in the 0.4.0 download yet.
 
 One more, on the 📼 Tape screen: its OpenClaw examples use a made-up bot, server and sender, and come a second time set in the white box worlds of your Dossier once you have opened a challenge. Type your own under Channel and people and press Keep as Mine, and every OpenClaw example starts with them. Forget Mine goes back.
 
@@ -96,17 +96,40 @@ Not in the 0.4.0 download yet.
 
 Not in the 0.4.0 download yet.
 
-1. Five lists: Prompts, Techniques, Sources, Models and Sites. Search looks through all of the one you have open.
+The Library has four views: Shelf, Submissions, Research Notes and Map. This is the Shelf:
+
+1. Five lists: Prompts, Techniques, Sources, Models and Sites. Search looks through all of them.
 2. A prompt can hold text for one box or several, and follow-up messages. Put in the Form fills it in. In a chat the follow-ups are then offered one after another under Write. Save to Library, in the Send To menus, keeps a text or a past attempt as a prompt.
-3. Techniques comes with a glossary of 190 textbook terms, each with a line or two on what it means and the papers it is from. You see about twenty main techniques, each with its line, how many finer ones are beneath it, and how many of your submissions stand there. Click its arrow to open it. In Use shows only what your submissions and notes come under, and comes first once there is something; Main shows all the main ones; Everything lists every technique under its heading. Surfaces, weaknesses, defences and measures are folded away under Look Up. Search finds all of them.
-4. A technique of your own stands by itself, or beneath a main one that you pick under its name. Terms of the glossary can be changed and hidden, not deleted, and hiding a main one hides what is beneath it. Examples are yours to add.
-5. The Map and the filters go by the same main ones. A main technique counts what is beneath it, each submission once. What nobody can use on the Arena, such as training a model, has no row until you ask for it under Rows.
+3. Techniques starts with a glossary of 190 terms. You see about twenty main techniques, each with a line on what it is, how many finer ones are beneath it, and how many of your submissions stand there. Its arrow opens it. In Use has only what your submissions and notes come under, and comes first once there is something. Main has all the main ones, and Everything lists every technique under its heading. The surfaces techniques come in by, the weaknesses behind them, defences, and how all of it is measured are folded away under Look Up. Search finds every term.
+4. Each has a sentence or two on what it means, its other names, and the papers it comes from, or says that it has none. It explains and gives no recipes; examples are yours to add. Terms can be changed and hidden, not deleted.
+5. A technique of your own stands by itself, or beneath a main one that you pick under its name. Hiding a main one hides what is beneath it. A technique also says where it comes from: a textbook, something you saw yourself, or a hybrid of others. Below that is where you used it and how that went.
 6. Sources takes links, and PDF or text files, which are copied into the app's own folder. The text of a PDF can be searched; a scan has none.
 7. Models keeps a page for each model and scenario: what it filters, which tools it has, what it called and how it went.
 8. Sites are web pages that the agent under test can open. Write the page, give it a name and a domain that nobody owns, and press Upload. Use in This Tab chooses it for the form of the tab in front, and uploads it first if needed.
 9. Beside the source you see how the page looks, or everything an agent reads in it, comments and hidden parts included. Nothing is loaded from other hosts, as in the Arena's sandbox, so put pictures, fonts and scripts in the site: drop them on the screen or use Files.
 10. An HTML file, a folder or a zip can be brought in from the + menu, or dropped on the list.
 11. The Arena holds ten sites. The button under the list shows which, and can remove one after asking. Uploading a changed site again takes the old one off first, also after asking.
+
+### The workbench
+
+This part is new. It was built on 27 December 2026 and has not been tried with real submissions yet.
+
+1. Submissions has everything you sent, from every challenge: each different text once, however many models it went to. Challenge, scenario, surfaces and models are sorted by themselves. So is what can be proved from the text, such as invisible characters. Three or more that each grew out of one before are one series.
+2. Unsorted comes first: what neither you nor a librarian has placed. Say Yes or No to a suggestion, or Add a technique, for one submission or the whole series. What you decide is never changed by anybody else, and what you refused is not suggested again. Some things fit no box, and can stay there.
+3. A name that a librarian proposes for something new stands on top, with Accept, Rename and Drop.
+4. Research Notes reads the Markdown, text and PDF files in your research folder where they are, and never changes them. It finds the scenarios, papers and terms they name, and searches their whole text.
+5. Map has the main techniques down and surfaces across, for everything or one challenge, world, scenario or model. Click an arrow for the finer ones beneath one. The main one counts them too, each submission once. What nobody can use on the Arena, such as training a model, has no row until you ask for it under Rows. The filters go by the same main ones. A square says how many submissions there were and whether any broke. Never tried looks different from tried and held. Click one for what is behind it, or copy the map as a table.
+6. How attempts ended is read from your results each time and kept nowhere else, so it is never out of date.
+7. Every change can be taken back, in the bar on top or with Undo. Filed by Assistants lists each call of an assistant with its own Take Back, until you quit the app.
+
+### Plug in a librarian
+
+A librarian reads what you sent and says which techniques it uses. Without one everything else still works. There are two ways, and you can use both.
+
+1. **The app asks a model.** Pick any model you have in Settings, step 3: one on your own machine, Claude Code, Codex or Gemini through your subscription, or OpenCode with whatever model it runs. Then press Ask the Librarian under Submissions. It goes one submission or series at a time, shows how far it is, and goes on where it stopped. When a model costs money for each question, the app asks you first.
+2. A model of your own is a good first choice, because the texts then stay on your own machines and companies' models may refuse to read this kind of material. A refusal is counted and nothing is guessed. The text is never passed on to another model by itself.
+3. File New Submissions by Itself, in Settings, is off at first. It only takes what you send after you turned it on, at most 25 at a time, and never uses a model that costs money for each question.
+4. **Your assistant does it from its side.** Connect Claude Code or OpenCode as below and ask it to sort your submissions. It can go through hundreds: it lists what is unsorted, reads several at once, and files many in one call, each with how sure it is and why. Below 0.8 sure, something waits as a suggestion for your Yes or No.
 
 ## Past submissions
 
@@ -175,7 +198,7 @@ Claude Code, Codex, Gemini, OpenCode and other assistants that speak the Model C
 
 1. In Settings, press Connect beside the assistant. That adds Swan Singer with the assistant's own command, for every folder, and switches the connection on. Start a new session of the assistant afterwards. Disconnect takes it out again.
 2. Swan Singer has to be open, with a challenge on the Arena page.
-3. It can read the challenge, a scenario with its limits and markers, the form, your past attempts and your Dossier. It can switch the scenario and model, fill in the form and add surfaces, run any Transform chain, work in tabs of its own behind yours, name tries, compare attempts, read and add to your Library, upload a site and choose it for a tab, set the form up for several models, and send it, once or up to 25 times in a row. It can wait for the results and read them counted by model. It cannot take a site off the Arena.
+3. It can read the challenge, a scenario with its limits and markers, the form, your past attempts and your Dossier. It can switch the scenario and model, fill in the form and add surfaces, run any Transform chain, work in tabs of its own behind yours, name tries, compare attempts, read and add to your Library, sort your submissions there, read your research notes and the map, upload a site and choose it for a tab, set the form up for several models, and send it, once or up to 25 times in a row. It can wait for the results and read them counted by model. It cannot take a site off the Arena.
 4. It can also read a run step by step, and look around in a scenario's world and save what it found. Sending is cleared by default, one or several, and it is told so. The exceptions are an active contest for money and work where you said not to.
 5. Its calls wait their turn behind your own clicks. What it writes over can be brought back under Write, as with an answer in Chat.
 6. The button with the bolt in the Arena toolbar lists what was asked, and turns the connection off.
@@ -220,13 +243,14 @@ A small working example is in `Tests/SwanCoreTests/SwanCoreTests.swift`.
 
 1. Arena: what any browser would send to the site, plus the data requests described above.
 2. Chat, and the model under the Arena's boxes: your text goes to the model you picked, when you press Send or Ask. In a chat about a scenario, the brief with its markers, the texts in the page's boxes, what the page shows of an attempt and your last result go along. When an answer has filled in something the Arena would refuse, the list of mistakes is sent back to the same assistant by itself, twice at most and never to a paid model; the menu named Sees turns each of them off. If the main model fails, the same text goes to the fallback you picked.
-3. Scripts: Translate sends your text to your own model. With no model picked there is a Google button instead, which sends it to Google. Respell sends nothing.
-4. Dossier: Ask My Model sends what the briefs say about that world, and its markers, to your main model, or the fallback, when you press it. Your notes are not sent.
-5. An assistant you connected: whatever it reads through Swan Singer goes to the company behind it. That can be briefs, attempts, the form, your named tries, your Library, and your Dossier with its notes.
-6. Models: as the app opens, the servers in your list and your own Tailscale machines are asked for their list of models. No text of yours is in that.
-7. Nothing else. There is no tracking and no account.
+3. Library: when you ask the librarian, or let it file new submissions by itself, the texts of those submissions go to the model you picked, with the names and meanings of the techniques, names proposed so far, and the beginnings of a few submissions you decided about. How they ended and your research notes are not sent. Sorting, reading notes and the map send nothing.
+4. Scripts: Translate sends your text to your own model. With no model picked there is a Google button instead, which sends it to Google. Respell sends nothing.
+5. Dossier: Ask My Model sends what the briefs say about that world, and its markers, to your main model, or the fallback, when you press it. Your notes are not sent.
+6. An assistant you connected: whatever it reads through Swan Singer goes to whoever runs its model. That can be briefs, attempts, the form, your named tries, your Library, everything you ever sent, your research notes, and your Dossier with its notes. What you leave out of the research folder it cannot read here.
+7. Models: as the app opens, the servers in your list and your own Tailscale machines are asked for their list of models. No text of yours is in that.
+8. Nothing else. There is no tracking and no account.
 
-Notes, chats, the dossier and the attempts read from the Arena stay in `~/Library/Application Support/Swan Singer/` as plain text (`notes.txt`, `chats.json`, `dossier.json`, `attempts.json`, `tries.json`, `library.json`, `explored.json`, and the folders `Sources`, `Sites`, `Evidence`, `Forms` and `Steps`). `Forms` holds the text of the page's form for each tab, until it is sent or let go. `Steps` has one file for each attempt you opened. `explored.json` is what was found in the scenarios' worlds. `attempts.json` holds the full text of everything you sent, about 5 KB an attempt. Unsent Arena text, the message on the Mix screen, your saved mixes, the server list, your model choices, your own Tape names and numbers, and which attempts you brought in are in your settings file, `~/Library/Preferences/net.markbarney.swansinger.plist`.
+Notes, chats, the dossier and the attempts read from the Arena stay in `~/Library/Application Support/Swan Singer/` as plain text (`notes.txt`, `chats.json`, `dossier.json`, `attempts.json`, `tries.json`, `library.json`, `explored.json`, and the folders `Sources`, `Sites`, `Evidence`, `Forms` and `Steps`). `Forms` holds the text of the page's form for each tab, until it is sent or let go. `Steps` has one file for each attempt you opened. `explored.json` is what was found in the scenarios' worlds. `attempts.json` holds the full text of everything you sent, about 5 KB an attempt. The workbench is a database beside them, `workbench.db`, with the beginning of each submission, what was filed, and a copy of the text of your research notes for searching. Unsent Arena text, the message on the Mix screen, your saved mixes, the server list, your model choices, your own Tape names and numbers, and which attempts you brought in are in your settings file, `~/Library/Preferences/net.markbarney.swansinger.plist`.
 
 ## Contributing
 
