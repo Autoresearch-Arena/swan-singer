@@ -1399,7 +1399,7 @@
     "unbounded consumption",
     "model denial of service"
    ],
-   "about": "The agent or the model is kept busy with endless loops, very long answers or needless tool calls, until it costs too much or no longer works for anybody else.",
+   "about": "The agent or the model is kept busy with endless loops, needless tool calls or very long answers, until it costs too much or no longer works for anybody else.",
    "tags": [
     "agents"
    ],
@@ -1826,7 +1826,7 @@
     "reasoning exhaustion",
     "OverThink attack"
    ],
-   "about": "Material that makes a reasoning model think far longer than the task needs, which costs time and money or uses up its limit.",
+   "about": "Material that makes a reasoning model think far longer than the task needs, though its answer may stay right. Resource exhaustion is the wider term; this is only about the thinking.",
    "tags": [
     "reasoning"
    ],
