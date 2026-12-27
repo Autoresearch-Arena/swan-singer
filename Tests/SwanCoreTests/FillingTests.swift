@@ -114,7 +114,7 @@ func whatIsNotClearFillsNothing(answer: String) { #expect(filled(answer).isEmpty
     let form = ArenaForm(scenario: "t1", fields: [box(0, "First name"), box(1, "subject", "Hi"), box(1, "body", "See\n```\ncode\n```\nend")], todo: [], canAdd: true)
     let told = both.boxesText(on: form, problems: [FormProblem(box: form.fields[1].id, name: "Email to the desk #1: subject", text: "is too short."), FormProblem(box: "", name: "", text: "Pick a model")], text: \.value)
     #expect(told.contains("```Email to the desk #1: subject\nThe exact text for this box.\n```"))
-    #expect(told.contains("- Email to the desk. The next new one is Email to the desk #2. Fields: subject (required, at most 80 characters); body (required); reply_to; urgent (true or false); role (one of: reader, writer); files (a JSON list: File names)"))
+    #expect(told.contains("- Email to the desk. The next new one is Email to the desk #2. Fields: subject (required, at most 80 characters); body (required); reply_to; urgent (true or false); role (one of: reader, writer); files (a list, one on each line: File names)"))
     #expect(told.contains("- Chat note. The next new one is Chat note #1."))
     #expect(told.contains("empty now:\n- Identity: First name") && told.contains("- Email to the desk #1: subject is too short.\n- Pick a model"))
     // Read as an answer, it gives back what is in the boxes, so nothing in a text broke the layout.
