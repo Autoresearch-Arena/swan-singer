@@ -1,5 +1,5 @@
-// Author: Claude Opus 5.6 High
-// Date: 23-December-2026
+// Author: Claude Opus 5.6 High, later Low, on behalf of Mark Barney
+// Date: 27-December-2026
 // PURPOSE: The Settings window, which is also the walkthrough a new person sees once: sign in to the Arena, connect
 //          models, pick who answers, and choose a folder of saved results. Every step is optional.
 // SRP/DRY check: Pass - nothing is kept here. Servers are ModelsModel, the picks are ModelRoles and their menus
@@ -20,7 +20,7 @@ struct SetupView: View {
                 SetupTop()
                 ArenaStep(desk: desk)
                 ModelsStep(desk: desk)
-                RolesStep(roles: desk.roles, models: desk.models)
+                RolesStep(roles: desk.roles, models: desk.models, chat: desk.chat)
                 ResultsStep(results: desk.results)
                 AssistantStep(assistants: desk.assistants)
                 SetupFoot()
@@ -196,6 +196,7 @@ private extension ModelsModel.State {
 private struct RolesStep: View {
     let roles: ModelRoles
     let models: ModelsModel
+    let chat: ChatModel
 
     var body: some View {
         Step(number: 3, emoji: Emoji.main, title: "Pick who answers", done: !roles.line().isEmpty) {
@@ -205,6 +206,8 @@ private struct RolesStep: View {
                 Words("The fallback steps in when the main model does not answer.")
                 RolePickers(roles: roles, models: models)
             }
+            // Also without a model of your own: a subscription or OpenCode is enough for this one.
+            LibrarianPicker(roles: roles, models: models, chat: chat)
         }
     }
 }

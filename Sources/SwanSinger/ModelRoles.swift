@@ -1,10 +1,11 @@
-// Author: Claude Opus 5.6 Max
-// Date: 23-December-2026
+// Author: Claude Opus 5.6 Max, later Claude Opus 5.6 Low, on behalf of Mark Barney
+// Date: 27-December-2026
 // PURPOSE: Your main model and the one that steps in for it, picked once and used by Chat, the Arena and Scripts, and
-//          the translator: a small fast model that Scripts asks first, run hotter than a server's own settings. All
-//          are models on your own machines, and are kept in this app's settings on this Mac.
+//          the translator: a small fast model that Scripts asks first, run hotter than a server's own settings. Those
+//          are models on your own machines. The librarian, who files what comes into the Library, can be any model the
+//          app reaches. All are kept in this app's settings on this Mac.
 // CHANGELOG: 23-December-2026, Claude Fable 5.2 Low - the translator role, with its temperature and top p.
-// SRP/DRY check: Pass - asking and falling back is SwanCore's Answering.
+// SRP/DRY check: Pass - asking and falling back is SwanCore's Answering, and one question to the librarian its LibrarianCall.
 import SwanCore
 import Foundation
 
@@ -20,8 +21,12 @@ final class ModelRoles {
     var translateTemperature: Double { didSet { UserDefaults.standard.set(translateTemperature, forKey: "translateTemperature") } }
     var translateTopP: Double { didSet { UserDefaults.standard.set(translateTopP, forKey: "translateTopP") } }
     static let usualTemperature = 1.2, usualTopP = 1.0
+    /// Who files submissions and notes in the Library. Nil means nobody: no other model steps in, because a text meant for a
+    /// model of your own must not leave your network unasked.
+    var librarian: ModelChoice? { didSet { Self.keep(librarian, "librarianModel") } }
 
     init() {
+        librarian = Self.kept("librarianModel")
         translator = Self.kept("translatorModel")
         let saved = UserDefaults.standard
         translateTemperature = saved.object(forKey: "translateTemperature") as? Double ?? Self.usualTemperature
@@ -63,6 +68,18 @@ final class ModelRoles {
     func askTranslator(_ messages: [ChatMessage], first: ModelChoice? = nil) -> AsyncThrowingStream<Answer, Error> {
         let sampling = Sampling(temperature: min(max(translateTemperature, 0), 2), topP: min(max(translateTopP, 0.01), 1))
         return LocalModels().answer(from: translateLine(first: first), to: messages, thinking: .off, sampling: sampling)
+    }
+
+    /// One question to the librarian and one whole answer. Throws a LibrarianProblem that says whether nobody was picked, it
+    /// could not be reached, it stopped, or it said nothing. Can be cancelled.
+    func askLibrarian(_ messages: [ChatMessage]) async throws -> String {
+        guard let librarian else { throw LibrarianProblem.notPicked }
+        return try await LibrarianCall().ask(librarian, messages)
+    }
+
+    /// The price of a model and where it runs can change after it was picked, and both decide whether it may be asked unasked.
+    func renewLibrarian(from models: [ModelChoice]) {
+        if let now = models.first(where: { $0.id == librarian?.id }), now != librarian { librarian = now }
     }
 
     /// The smallest model that says how big it is, as a first guess at a translator. Nil when none says.

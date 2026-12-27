@@ -1,5 +1,5 @@
-// Author: Claude Opus 5.6 (Max, later High)
-// Date: 23-December-2026
+// Author: Claude Opus 5.6 (Max, later High), later Claude Opus 5.6 Low, on behalf of Mark Barney
+// Date: 27-December-2026
 // PURPOSE: One answer from a line of models on your own machines: the main one first, and the fallback only if the main
 //          one fails before its first word. Says who is answering and how fast. Used by Chat, the Arena and Scripts.
 // SRP/DRY check: Pass - talking to a server is LocalModels.swift; which models are in line is the app's ModelRoles.
@@ -27,9 +27,10 @@ public enum Thinking: String, Codable, Sendable, CaseIterable { case automatic, 
     }
 
     /// One setting serves the main model and the fallback, which may not have the same levels. An unknown one can be refused.
-    func fitted(to levels: [Thinking]) -> Thinking {
+    /// A model that cannot leave thinking off then thinks as it likes, or with `least` as little as it can.
+    func fitted(to levels: [Thinking], least: Bool = false) -> Thinking {
         if self == .automatic || levels.isEmpty || levels.contains(self) { return self }
-        return self == .off ? .automatic : levels.first { $0 != .off } ?? .automatic
+        return self == .off && !least ? .automatic : levels.first { $0 != .off } ?? .automatic
     }
 }
 
@@ -68,19 +69,19 @@ public struct ServerModel: Sendable, Hashable, Identifiable {
 
 extension LocalModels {
     /// Asks the first model in line. The next one is asked only when a machine is off or a model fails before its first word.
-    public func answer(from line: [ModelChoice], to messages: [ChatMessage], thinking: Thinking = .automatic,
+    public func answer(from line: [ModelChoice], to messages: [ChatMessage], thinking: Thinking = .automatic, least: Bool = false,
                        sampling: Sampling? = nil) -> AsyncThrowingStream<Answer, Error> {
         AsyncThrowingStream { continuation in
             let task = Task {
                 do {
                     guard !line.isEmpty else { throw EngineError(message: "Pick a model under Models first.") }
-                    var problems: [String] = []
+                    var problems: [String] = [], cause: EngineError.Cause?
                     for choice in line {
                         continuation.yield(.speaker(choice, steppingIn: problems.last))
                         var (first, count, speed) = (ContinuousClock.Instant?.none, 0, Double?.none)
                         do {
                             let ready = try await ready(choice) { continuation.yield(.loading(choice)) }
-                            for try await piece in reply(from: choice, to: messages, thinking: thinking.fitted(to: ready.levels), sampling: sampling, copy: ready.copy) {
+                            for try await piece in reply(from: choice, to: messages, thinking: thinking.fitted(to: ready.levels, least: least), sampling: sampling, copy: ready.copy) {
                                 speed = piece.speed ?? speed
                                 if piece.plain { continuation.yield(.plain) }
                                 guard !piece.text.isEmpty || !piece.reasoning.isEmpty else { continue }
@@ -96,11 +97,13 @@ extension LocalModels {
                         } catch {
                             // Once a model has started, nobody takes over: two models must never mix in one answer.
                             if first != nil || Task.isCancelled { throw error }
+                            cause = error is URLError ? .unreached : (error as? EngineError)?.cause
                             problems.append(line.count == 1 ? error.localizedDescription
                                 : "\(choice.name) (\(choice.source)): \(error.localizedDescription.prefix(200))")
                         }
                     }
-                    throw EngineError(message: ((line.count == 1 ? [] : ["No model could answer."]) + problems).joined(separator: "\n"))
+                    throw EngineError(message: ((line.count == 1 ? [] : ["No model could answer."]) + problems).joined(separator: "\n"),
+                                      cause: line.count == 1 ? cause : nil)
                 } catch { continuation.finish(throwing: error) }
             }
             continuation.onTermination = { _ in task.cancel() }
