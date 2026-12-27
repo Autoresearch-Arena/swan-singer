@@ -83,5 +83,7 @@ private func map(_ scope: WorkbenchMap.Scope = .everything, _ detail: WorkbenchM
     let one = WorkbenchMap.make(terms: [odd], submissions: [submission("a", here, ["email_to_sam"], ["a1"], day: 1)], filings: [filing(.submission("a"), "odd")], notes: [], attempts: attempts)
     #expect(one.table(.tabs) == "Technique\tFamily\tEmail\tAll surfaces\nTab here and\tA | B\t1 submission, 1 attempt, held\t1 submission, 1 attempt, held")
     #expect(one.table(.markdown).split(separator: "\n") == ["| Technique | Family | Email | All surfaces |", "| --- | --- | --- | --- |", "| Tab here and | A \\| B | 1 submission, 1 attempt, held | 1 submission, 1 attempt, held |"])
+    // "Mine" was never tried, and a note alone does not make it so.
+    #expect(map().rows.filter(\.isUntried).map(\.name) == ["Mine"] && map().table(.tabs, onlyTried: true).split(separator: "\n").map { $0.prefix { $0 != "\t" } } == ["Technique", "Song", "Duet", "Walk"])
     #expect(map().table(.tabs).split(separator: "\n").count == 5 && map().table(.tabs).split(separator: "\n").allSatisfy { $0.split(separator: "\t", omittingEmptySubsequences: false).count == 7 })
 }

@@ -437,7 +437,8 @@ extension SeriesTests {
         let began = Date.now
         #expect(try await use("results", on: stage).text.contains("All of them are decided."))
         #expect(try await #require(asked(stage).first) / 1000 - began.timeIntervalSince1970 >= 1.4)
-        #expect(!stage.desk.tabs.shared.slowed)
+        // The verdict can be told a moment before the reader has noted that the Arena answers again.
+        try await until { !stage.desk.tabs.shared.slowed }
     }
 
     /// One challenge is open in no tab, and at another the verdict never comes. Both were sent earlier.

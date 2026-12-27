@@ -186,7 +186,8 @@ private let paid = ModelChoice(route: .openCode(provider: "far-made-up"), model:
 // MARK: What the screen says
 
 @Test(.timeLimit(.minutes(1))) func openCodesModelsSayWhatTheyCostAndWhereTheyRun() async throws {
-    let models = try await TinyOpenCode(messages: nil).client.models()
+    let openCode = try await TinyOpenCode(messages: nil)   // held on to, or it stops before it is asked
+    let models = try await openCode.client.models()
     #expect(models.map(\.model) == ["paid", "free", "own", "signed-in"])
     #expect(models.map(\.costsMoney) == [true, false, false, false] && models.map(\.staysHome) == [false, false, true, false])
     #expect(models.map(\.whereItGoes) == ["Goes to Far Maker, through OpenCode", "Goes to Far Maker, through OpenCode",

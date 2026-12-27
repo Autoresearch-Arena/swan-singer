@@ -75,6 +75,9 @@ public struct WorkbenchMap: Sendable, Equatable {
         public let family: String
         /// Everything filed under it, whichever surface. Its notes are all that name it.
         public internal(set) var total = Cell()
+        /// Nothing was sent or suggested under it. Notes alone do not count: nearly every technique is named in some note, and
+        /// what was never tried should stand out.
+        public var isUntried: Bool { total.submissions.isEmpty && total.suggested.isEmpty }
     }
 
     public struct Column: Sendable, Hashable, Identifiable {
@@ -189,14 +192,15 @@ public struct WorkbenchMap: Sendable, Equatable {
     public enum Table: String, CaseIterable, Sendable { case tabs, markdown }
 
     /// The whole map: a line for each technique with its family, a column for each surface, and everything together at the end.
-    public func table(_ table: Table) -> String {
+    /// Or only the techniques that were tried.
+    public func table(_ table: Table, onlyTried: Bool = false) -> String {
         /// A name of your own may hold what separates the columns.
         func plain(_ text: String) -> String {
             let line = text.split(whereSeparator: { $0.isNewline || $0 == "\t" }).joined(separator: " ")
             return table == .tabs ? line : line.replacing("|", with: "\\|")
         }
         let head = ["Technique", "Family"] + columns.map(\.title) + ["All surfaces"]
-        let lines = rows.map { row in [row.name, row.family] + columns.map { self[row.id, $0.id].words } + [row.total.words] }
+        let lines = rows.filter { !onlyTried || !$0.isUntried }.map { row in [row.name, row.family] + columns.map { self[row.id, $0.id].words } + [row.total.words] }
         switch table {
         case .tabs: return ([head] + lines).map { $0.map(plain).joined(separator: "\t") }.joined(separator: "\n")
         case .markdown: return ([head, head.map { _ in "---" }] + lines).map { "| " + $0.map(plain).joined(separator: " | ") + " |" }.joined(separator: "\n")

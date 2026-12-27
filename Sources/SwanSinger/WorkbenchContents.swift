@@ -89,7 +89,10 @@ struct WorkbenchContents: Sendable {
     func name(of scenario: ScenarioRef) -> String { [scenario.code, title(of: scenario)].filter { !$0.isEmpty }.joined(separator: " ") }
     /// Empty when nobody has read it yet, or when it is all the scenario is called.
     func title(of scenario: ScenarioRef) -> String { titles[scenario].flatMap { $0 == scenario.code ? nil : $0 } ?? "" }
-    func paper(_ id: Paper.ID) -> Paper? { Glossary.shared.paper(id) ?? papers[id] }
+    /// One on arXiv has an address also when nobody knows its title.
+    func paper(_ id: Paper.ID) -> Paper? {
+        Glossary.shared.paper(id) ?? papers[id] ?? (id.hasPrefix("arxiv:") ? Paper(id: id, link: "https://arxiv.org/abs/\(id.dropFirst(6))") : nil)
+    }
 
     /// Newest first.
     func attempts(of one: Submission) -> [PastAttempt] {

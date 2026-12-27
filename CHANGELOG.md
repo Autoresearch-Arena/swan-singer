@@ -59,6 +59,17 @@ SRP/DRY check: Pass - the only file of its kind here.
 - What: a try comes back whole the first time. The app waits until the page is done drawing its form, tries a surface up to three times, and finishes one that was left half made.
 - Why: macOS slows down a page behind other windows, which is where it is while an assistant works. Menus then came up without their options and boxes came late. The page now keeps its pace there.
 
+## Not yet in a download - 27-December-2026 (Claude Opus 5.6 Low, on behalf of Mark Barney)
+
+- What: 📖 the Library is a research workbench now. Beside the Shelf it has three new views: Submissions, Research Notes and Map.
+- Why: the Library was a short list of names. What you had sent, what you had written about it and what the papers say were in three places, and nothing showed which ideas you had tried where.
+- How it helps: everything you sent is sorted by challenge, scenario, surface and model by itself. The same text sent to many models is one entry, and a line of versions is one series. The map shows techniques against surfaces, and tells never tried from tried and held. How an attempt ended is read each time and never copied, so it cannot go stale.
+- What: a textbook glossary of 188 terms with 163 papers, in place of 19 names. It explains and gives no recipes. A technique says whether it comes from a textbook, from what you saw yourself, or is made of others.
+- What: 🦉 plug in your own librarian. Any model the app can reach can read what you sent and say which techniques it uses: one on your own machine, Claude Code, Codex, Gemini, or OpenCode with any model. You pick it in Settings, and it is asked only when you press the button or turn a switch on. What it is not sure of waits for your Yes or No, and what you decided is never changed. A refusal is counted, nothing is guessed, and no other model steps in.
+- What: Claude Code and OpenCode can also be the librarian from their own side. They can list what is unsorted, read it, file hundreds in a few calls, propose a name for something new, and read the map and your research notes. The answer tells them what was kept because you had decided it. Each call has its own Take Back, under Filed by Assistants in the Library.
+- What: your research notes are read where they are and never changed. By default that is the folder of your saved results. Settings has a new fifth step for another folder and for what to leave out, and says "six short steps" now.
+- Not tried yet: all of this compiles, and its tests are written but were not run. Nobody has looked at the new views in the running app, no model has been asked, and it has not met a large number of real submissions.
+
 ## Not yet in a download - 26-December-2026 (Claude Opus 5.6 Low)
 
 - What: follow-up messages. In a challenge that is a chat, what you send next stays with the same named try as its next message; the first is never replaced.

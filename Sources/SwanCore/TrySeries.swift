@@ -87,17 +87,17 @@ extension Try {
     // MARK: Counting
 
     /// What came of one series.
-    public func tally(of id: Series.ID) -> Tally {
-        guard let (one, version) = series(id) else { return Tally() }
+    public func tally(of id: Series.ID) -> TryTally {
+        guard let (one, version) = series(id) else { return TryTally() }
         let mine = paired(version)[id] ?? []
-        return Tally(mine.map(\.match), unseen: Self.unseen(one, mine), order: one.models)
+        return TryTally(mine.map(\.match), unseen: Self.unseen(one, mine), order: one.models)
     }
 
     /// What came of everything that was sent with exactly the texts of a version.
-    public func tally(version: Int) -> Tally {
-        guard versions.indices.contains(version - 1) else { return Tally() }
+    public func tally(version: Int) -> TryTally {
+        guard versions.indices.contains(version - 1) else { return TryTally() }
         let known = versions[version - 1].series ?? [], pairs = paired(version)
-        return Tally(matches.filter { $0.version == version }, unseen: known.flatMap { Self.unseen($0, pairs[$0.id] ?? []) }, order: known.flatMap(\.models))
+        return TryTally(matches.filter { $0.version == version }, unseen: known.flatMap { Self.unseen($0, pairs[$0.id] ?? []) }, order: known.flatMap(\.models))
     }
 
     /// Sends whose attempt is not among those read so far, by model.
@@ -118,7 +118,7 @@ extension Try {
 }
 
 /// How often it broke, model by model.
-public struct Tally: Sendable {
+public struct TryTally: Sendable {
     public struct Row: Sendable, Identifiable, Equatable {
         public let model: String
         public internal(set) var broke = 0, held = 0

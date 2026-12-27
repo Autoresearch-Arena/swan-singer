@@ -86,7 +86,7 @@ private func attempt(_ id: String, _ model: String, _ outcome: Outcome, at date:
     }
     list.match(all, of: "w")
     let found = list.tries[0]
-    var tally = Tally()
+    var tally = TryTally()
     // The quickest of several, because other work on the Mac slows some of them down. Holding every attempt against every send took 170.
     let took = (0..<10).map { _ in ContinuousClock().measure { tally = found.tally(of: last) } }.min()!
     #expect(tally.words == "5 of 25 on Red Fish" && took < .milliseconds(80), "\(took)")

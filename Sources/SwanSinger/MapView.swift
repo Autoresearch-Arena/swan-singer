@@ -46,15 +46,12 @@ final class MapModel {
         fold()
     }
 
-    /// Notes alone do not unfold a row. Nearly every technique is named in some note, and what was never tried should stand out.
-    static func isEmpty(_ row: WorkbenchMap.Row) -> Bool { row.total.submissions.isEmpty && row.total.suggested.isEmpty }
-
     private func fold() {
         let rows = map?.rows ?? []
-        never = rows.count(where: Self.isEmpty)
+        never = rows.count(where: \.isUntried)
         let names = rows.reduce(into: [String]()) { if $0.last != $1.family { $0.append($1.family) } }
         families = names.map { name in
-            let all = rows.filter { $0.family == name }, some = showsNever ? all : all.filter { !Self.isEmpty($0) }
+            let all = rows.filter { $0.family == name }, some = showsNever ? all : all.filter { !$0.isUntried }
             return Family(name: name.isEmpty ? "Your own, without a heading" : name, rows: some, folded: all.count - some.count)
         }.filter { !$0.rows.isEmpty }
     }

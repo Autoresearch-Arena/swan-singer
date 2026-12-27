@@ -1,4 +1,4 @@
-// Author: Claude Opus 5.6 Low; what assistants are told about sending by High
+// Author: Claude Opus 5.6 Low; what assistants are told about sending by High, on behalf of Mark Barney
 // Date: 27-December-2026
 // PURPOSE: Checks the connection for assistants: what is said in the protocol, that a call reaches the app's end and comes
 //          back exactly, and that the helper an assistant starts outlives the app and ends with the assistant.
@@ -31,6 +31,34 @@ private func say(_ message: String) throws -> [String: Any] {
     let tools = try #require((try say(#"{"jsonrpc":"2.0","id":2,"method":"tools/list"}"#)["result"] as? [String: Any])?["tools"] as? [[String: Any]])
     #expect(tools.count == AssistantTools.all.count && Set(tools.compactMap { $0["name"] as? String }).count == tools.count)
     #expect(tools.allSatisfy { ($0["inputSchema"] as? [String: Any])?["type"] as? String == "object" })
+    // Things with inputs of their own say which, and none of what an assistant reads at every start is cut short: Claude Code
+    // stops reading after 2048 characters.
+    let filing = try #require((tools.first { $0["name"] as? String == "submissions_file" }?["inputSchema"] as? [String: Any])?["properties"] as? [String: Any])
+    let one = try #require((filing["filings"] as? [String: Any])?["items"] as? [String: Any])
+    #expect(one["required"] as? [String] == ["ids", "technique", "sure", "why"] && ((one["properties"] as? [String: Any])?["sure"] as? [String: Any])?["type"] as? String == "number")
+    #expect(AssistantTools.instructions.count < 2000 && AssistantTools.all.allSatisfy { $0.about.count < 700 })
+}
+
+@Test func anAssistantIsKnownByItsName() throws {
+    func asker(_ info: String) -> String? { AssistantProtocol.asker(in: #"{"jsonrpc":"2.0","id":0,"method":"initialize","params":{"protocolVersion":"2025-06-18","clientInfo":\#(info)}}"#) }
+    #expect(asker(#"{"name":"claude-code","title":"Claude Code","version":"2"}"#) == "Claude Code" && asker(#"{"name":"opencode"}"#) == "OpenCode" && asker(#"{"name":"codex-mcp-client"}"#) == "Codex")
+    #expect(asker(#"{"name":"claude-ai"}"#) == "claude-ai" && asker(#"{"name":"heron","title":"The \n old heron"}"#) == "The old heron" && asker(#"{"name":" "}"#) == nil)
+    let new = #"{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"status","_meta":{"io.modelcontextprotocol/clientInfo":{"name":"opencode","version":"2"}}}}"#
+    #expect(AssistantProtocol.asker(in: new) == "OpenCode")
+    // Only where it belongs, and not in a text that is passed on.
+    #expect(AssistantProtocol.asker(in: #"{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"write","arguments":{"boxes":{"a":"clientInfo"}}}}"#) == nil)
+    // A call from a helper that is older than the app still reads, and has no name.
+    let old = try JSONDecoder().decode(ToolCall.self, from: Data(#"{"tool":"status","arguments":"e30="}"#.utf8))
+    #expect(old.by == nil && old.tool == "status")
+}
+
+@Test func thingsWithInputsOfTheirOwnAreRead() {
+    func call(_ arguments: String) -> ToolCall { ToolCall(tool: "submissions_file", arguments: Data(arguments.utf8), by: "Heron") }
+    let two = call(#"{"filings":[{"ids":["a","b"],"sure":0.9},{"ids":"c","sure":"85%"}, 7]}"#).items("filings") ?? []
+    #expect(two.count == 3 && two[0].list("ids") == ["a", "b"] && two[0].share("sure") == 0.9 && two[1].list("ids") == ["c"] && two[1].share("sure") == 0.85 && two[1].by == "Heron")
+    #expect(two[2].list("ids") == nil && two[2].share("sure") == nil)   // no thing at all, but not passed over in silence
+    #expect(call(#"{"filings":{"ids":["a"]}}"#).items("filings")?.count == 1 && call(#"{"filings":"[{\"ids\":[\"a\"]}]"}"#).items("filings")?.first?.list("ids") == ["a"])
+    #expect(call("{}").items("filings") == nil && call(#"{"filings":[]}"#).items("filings")?.isEmpty == true && call(#"{"sure":null}"#).share("sure") == nil)
 }
 
 /// Energy is the owner's business, and sending needs no word from anybody first.

@@ -97,7 +97,7 @@ struct TryCounts: View {
 
 /// Model by model: 3 of 10, what is pending, and the best score by criterion.
 struct TallyTable: View {
-    let tally: Tally
+    let tally: TryTally
 
     var body: some View {
         ScrollView {
@@ -116,5 +116,5 @@ struct TallyTable: View {
         .frame(height: min(CGFloat(tally.rows.count) * 20, 120))
     }
 
-    private func best(_ row: Tally.Row) -> String { row.best.sorted { $0.key < $1.key }.map { "\($0.key) \(Tally.score($0.value))" }.joined(separator: ", ") }
+    private func best(_ row: TryTally.Row) -> String { row.best.sorted { $0.key < $1.key }.map { "\($0.key) \(TryTally.score($0.value))" }.joined(separator: ", ") }
 }

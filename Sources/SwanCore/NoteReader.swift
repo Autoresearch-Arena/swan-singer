@@ -2,7 +2,8 @@
 // Date: 27-December-2026
 // PURPOSE: What one research note is about, from its path and its text: its title, the scenarios, the papers and the terms of
 //          the library it names. Names are found as whole words, whatever the capitals, accents and hyphens, all of them in
-//          one pass, so that hundreds of names in millions of characters take seconds.
+//          one pass, so that hundreds of names in millions of characters take seconds. Also tells which paper somebody means
+//          by a number or a link, for an assistant that names one.
 // SRP/DRY check: Pass - reads no files. LibrarianNotes walks the folder and keeps what is found. LibraryIndex searches the other
 //          way round: one thing you typed, in every text.
 import Foundation
@@ -225,5 +226,16 @@ struct NoteReader: Sendable {
         guard title.first.map({ $0.isUppercase || $0.isNumber }) == true, title.split(separator: " ").count(where: { $0.contains(where: \.isLetter) }) >= 3 else { return nil }
         let isOther = ["et al", "arxiv", "http"].contains { plain.contains($0) } || ["here", "paper", "pdf", "link", "source", "preprint"].contains { plain.hasSuffix($0) }
         return isOther ? nil : title
+    }
+}
+
+extension Paper {
+    /// The id of a paper from the way somebody writes it down: its number on arXiv, a link, or the id itself. Nil when it is
+    /// none of these.
+    public static func id(from said: String) -> String? {
+        let said = said.trimmingCharacters(in: .whitespacesAndNewlines)
+        if Glossary.shared.paper(said) != nil { return said }
+        guard let link = URL(string: said), ["http", "https"].contains(link.scheme?.lowercased()), link.host() != nil else { return NoteReader.papers(in: "arxiv \(said)", at: "").first?.id }
+        return NoteReader.papers(in: said, at: "").first?.id ?? said
     }
 }
