@@ -53,6 +53,8 @@ final class WorkbenchModel {
     private(set) var actionProblem: String?
     private(set) var fileProblem: String?
     private(set) var notesProblem: String?
+    /// Likewise with looking for markers. Neither the submissions nor the notes have to wait for that.
+    private(set) var markersProblem: String?
     /// How the last round went, for what could not be read. Nil before the first.
     private(set) var sorted: Librarian.Sorted?
     private(set) var notesRead: Librarian.NotesRead?
@@ -203,7 +205,10 @@ final class WorkbenchModel {
             // The new submissions show before the notes are read, which can take longer.
             try await readContents(isNew: wasBehind || sorted.attempts > 0 || !sorted.changes.isEmpty)
             (isBehind, fileProblem) = (false, nil)
-            try await readMarkers(of: attempts, from: past, savedIn: repository, into: store)
+            do {
+                try await readMarkers(of: attempts, from: past, savedIn: repository, into: store)
+                markersProblem = nil
+            } catch let error where !(error is CancellationError) { markersProblem = "The markers in what you sent could not be looked through: \(error.localizedDescription)" }
             try await readNotes(into: store)
         } catch is CancellationError { return } catch { fileProblem = error.localizedDescription; return }
         work = nil
