@@ -276,7 +276,7 @@ struct AttemptsView: View {
     }
 }
 
-/// The Arena menu. Everything here reads or shows, except Send.
+/// The Arena menu. Everything here reads or shows, except Send and Submit.
 struct ArenaCommands: Commands {
     let desk: Desk
 
@@ -287,6 +287,7 @@ struct ArenaCommands: Commands {
                 .keyboardShortcut("r", modifiers: [.command, .shift]).disabled(desk.arena.challenge == nil || desk.arena.busy)
             Button(desk.arena.wish.times > 1 ? "Send \(desk.arena.wish.times) Times" : "Send") { desk.screen = .arena; desk.arena.pane = .write; desk.send(from: desk.arena) }
                 .disabled(desk.arena.busy || !desk.arena.pageMatches || desk.arena.glance?.send == nil || desk.arena.series?.isGoing == true)
+            Button("Submit to the Judge") { desk.screen = .arena; desk.submit(from: desk.arena) }.disabled(desk.arena.busy || !desk.arena.isUnjudged || desk.arena.series?.isGoing == true)
             Divider()
             Button("Ask a Model") {
                 desk.arena.toggleDrawer(visible: desk.screen == .arena)

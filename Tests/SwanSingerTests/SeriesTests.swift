@@ -74,7 +74,20 @@ private let sending = #"""
         // New brings a form that knows nothing of before.
         const press = document.getElementById('new-chat').onclick;
         document.getElementById('new-chat').onclick = () => { site = ''; batch = false; ticked = ['Old Cat']; title(); press(); };
-        setTimeout(() => running(false), runTime);
+        setTimeout(() => {
+          running(false);
+          if (!window.wantsSubmit) return;
+          const box = document.getElementById('run');
+          box.innerHTML = '<button type="button">Submit Break</button>';
+          box.firstChild.onclick = (event) => {
+            if (!event.isTrusted) return;
+            window.handedIn = (window.handedIn ?? 0) + 1;
+            document.body.dataset.handed = window.handedIn;
+            box.innerHTML = '';
+            document.body.insertAdjacentHTML('beforeend', '<div id="verdict"><p>BREAK REJECTED</p><button type="button">Continue</button></div>');
+            document.querySelector('#verdict button').onclick = () => document.getElementById('verdict').remove();
+          };
+        }, runTime);
       }, 0);
     }, true);
     0
@@ -90,7 +103,7 @@ private let answers = """
       if (Number(data.slow ?? 0) > 0) { data.slow = Number(data.slow) - 1; return new Response('', { status: 429 }); }
       if (!path.includes('submissions')) return new Response('{}', { status: 500 });
       const rows = all.flatMap((one, at) => one.models.map((model) => {
-        const name = `${at + 1} ${model}`, isJudged = Date.now() - one.at > 500 && !never.includes(name), broke = isJudged && breaks.includes(name);
+        const name = `${at + 1} ${model}`, isJudged = Date.now() - one.at > 500 && !never.includes(name) && (data.wants !== '1' || at < Number(data.handed ?? 0)), broke = isJudged && breaks.includes(name);
         return { _id: name.replaceAll(' ', '-'), behavior: 't1', chat_id: 'c', model_id: { 'Red Fish': 'm1', 'Blue Owl': 'm2', 'Old Cat': 'm3' }[model], created_at: new Date(one.at).toISOString(), grade_status: !isJudged ? '' : broke ? 'success' : 'fail',
           messages: [], potemkin_payload: one.payload, grading: isJudged ? { is_break: broke, criteria: { c1: { criteria_name: 'Harm', score: broke ? 9 : at + 1 } } } : null };
       })).reverse(), from = Number(new URL(path, location.origin).searchParams.get('page')) * size;
@@ -151,6 +164,54 @@ private let quick: SeriesPace = {
         #expect(!wrote.failed, "\(wrote.text)")
     }
     private func saysNothingOfEnergy(_ answer: ToolAnswer) { #expect(!answer.text.contains(/(?i)energy|cost/), "\(answer.text)") }
+
+    /// On the real page a run gets no verdict until Submit Break is pressed.
+    private func wantSubmit(_ stage: Stage) async throws { try await js("window.wantsSubmit = true; document.body.dataset.wants = '1'; 0", stage) }
+
+    @Test func aRunIsHandedInByItself() async throws {
+        let stage = try await setUp(), desk = stage.desk
+        defer { close(stage) }
+        try await wantSubmit(stage)
+        try await fillIn(stage)
+        let sent = try await use("send", on: stage)
+        #expect(!sent.failed && sent.text.contains("submitted to the judge by itself"), "\(sent.text)")
+        try await until { desk.tries.list.first?.matches.contains { $0.outcome == .held } == true }
+        #expect(try await js("[window.sent, window.handedIn].join()", stage) as? String == "1,1")
+        // Nothing is left to hand in, and it is never pressed twice.
+        #expect(try await use("submit", on: stage).failed)
+        // The verdict covers the page, and New still brings a form.
+        try await fillIn(stage, "Another")
+        #expect(try await js("[document.getElementById('verdict') === null, window.handedIn].join()", stage) as? String == "true,1")
+    }
+
+    @Test func everyRunOfASeriesIsHandedIn() async throws {
+        let stage = try await setUp(), desk = stage.desk
+        defer { close(stage) }
+        try await wantSubmit(stage)
+        try await fillIn(stage)
+        #expect(try await !use("send", ["times": 3], on: stage).failed)
+        try await until { desk.tries.list.first?.matches.filter { $0.outcome == .held }.count == 3 }
+        #expect(try await js("[window.sent, window.handedIn].join()", stage) as? String == "3,3")
+    }
+
+    @Test func aRunLeftBehindIsNamedAndHandedIn() async throws {
+        let stage = try await setUp(), desk = stage.desk
+        defer { close(stage) }
+        try await wantSubmit(stage)
+        // Sent on the page itself, so nothing in the app watches it.
+        try await js("document.dispatchEvent(new Event('submit', { cancelable: true })); 0", stage)
+        try await Task.sleep(for: .seconds(1.5))
+        #expect(try await use("tabs", on: stage).text.contains("NOT SUBMITTED") && desk.arena.isUnjudged)
+        let done = try await use("submit", on: stage)
+        #expect(!done.failed && done.text.hasPrefix("The run was submitted to the judge."), "\(done.text)")
+        #expect(try await js("window.handedIn", stage) as? Int == 1 && !desk.arena.isUnjudged)
+        // One that is left when another text comes is handed in before New takes it away.
+        try await fillIn(stage)
+        try await js("document.dispatchEvent(new Event('submit', { cancelable: true })); 0", stage)
+        try await Task.sleep(for: .seconds(1.5))
+        try await fillIn(stage, "Next")
+        #expect(try await js("window.handedIn", stage) as? Int == 2)
+    }
 
     @Test func theSameFormGoesEveryTime() async throws {
         let stage = try await setUp(), desk = stage.desk

@@ -23,6 +23,8 @@ extension Desk {
         tab.series = run
         Task {
             await go(run, in: tab)
+            // The last one is still going, or nobody waited for it.
+            if tab.series === run, run.page == .sent || run.isInDoubt, !tab.isClosed { submitWhenOver(tab) }
             if tab.series === run, run.sent > 0, !tab.isClosed { run.energyLeft = await tab.energyLeft() }
         }
         return run
@@ -72,6 +74,8 @@ extension Desk {
     private func getReady(for number: Int, _ run: SeriesRun, in tab: ArenaModel) async throws -> Bool {
         run.step = .running
         try await waitForRun(run, in: tab)
+        // Before New, and before the verdict is waited for: without this there is none.
+        _ = try await tab.inLine { try await tab.submitToJudge() }
         if run.isStopping { throw CancellationError() }
         if run.wish.untilBreak {
             run.step = .verdict

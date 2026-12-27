@@ -98,7 +98,7 @@ final class AssistantDesk {
         case "transforms": return try await transforms(call.text("search"))
         case "transform": return try await transform(call)
         default:
-            for part in [tabs, tries, compare, library, workbench, sites, sending, results, steps, world] { if let said = try await part(call, desk) { return said } }
+            for part in [tabs, tries, compare, library, workbench, sites, sending, judging, results, steps, world] { if let said = try await part(call, desk) { return said } }
             throw EngineError(message: "This version of Swan Singer has no tool called \(call.tool). Restart the assistant after an update.")
         }
     }

@@ -46,6 +46,7 @@ struct WriteView: View {
                 Spacer()
                 Button("Put in Page") { model.fill() }.buttonStyle(.borderedProminent).disabled(!model.hasDrafts || !model.pageMatches || model.busy)
                     .help("Fills the form. Nothing is sent by this.")
+                SubmitButton(model: model)
                 TimesButton(model: model)
                 SendButton(model: model)
             }

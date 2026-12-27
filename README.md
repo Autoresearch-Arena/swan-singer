@@ -66,12 +66,12 @@ Everything you choose is kept in a settings file in your own user folder, never 
 3. Under Write, type in the boxes and press Put in Page. Your text is kept until the page has it.
 4. Command-J opens your own model under the boxes. Tick what it may see, ask, and put an answer in the box. Every version is kept, and the conversation also shows up under Chat.
 5. Send To takes a box to another screen. Put Back there returns the changed text to the same box.
-6. After you press Send, Get Result (Shift-Command-R) reads your newest attempts once and shows the latest one.
+6. When the run is over, the app submits it to the judge by itself, with the page's own Submit Break. Without that there is never a verdict. A chat that can go on is left to you: press Submit, beside Send, when you are done with it. Then Get Result (Shift-Command-R) reads your newest attempts once and shows the latest one.
 7. Use Again puts every text of a past attempt back under Write. If the form has too few surfaces (the page calls them injections), Swan Singer adds the missing ones. If the page does not let it, it says which to add by hand. If the page shows an attempt, its own New button is pressed first, but never while a run is going.
 8. Send, under Write, shows what the attempt costs and presses the page's own Send button once. It looks at the page first and sends nothing if the Arena would refuse something, or if the app has text that is not on the page yet. You can press the button on the page instead. The small number beside Send sends the same form several times, up to 25, one after the other. Each time it waits until the run is over, puts exactly the same text, models and site in a new form, and sends again. It can stop at the first break. A bar says how far it is and what came of it so far, and Stop ends it. "Launch Batch" in the page's list of models only sets the models up; some pages label Send "Launch", and the energy cost beside it is how to tell. In an active contest for money, sending stays with you.
 9. The button with the model's name, under Write, sets the form up for one model or for several at once. The text stays, and nothing is sent by it. In Attempts, those sent together stand together.
 10. Simple Page hides the site's side panels. Turn it off to get the full page back.
-11. It asks the Arena for data when a challenge opens (the challenge once, and your newest 50 attempts once if you are signed in) and once each time you press a button. Two things repeat by themselves: after you send a form several times, and while an assistant waits for results, the app reads your newest attempts every 8 to 60 seconds until each has its verdict, and for 25 minutes after the last send at most. If the Arena says to slow down, the app leaves it alone for some minutes.
+11. It asks the Arena for data when a challenge opens (the challenge once, and your newest 50 attempts once if you are signed in) and once each time you press a button. Two things repeat by themselves: after you send a form, and while an assistant waits for results, the app reads your newest attempts every 8 to 60 seconds until each has its verdict, and for 25 minutes after the last send at most. If the Arena says to slow down, the app leaves it alone for some minutes.
 12. Reading the form unfolds any surface that is folded on the page, because a folded one has no boxes to fill.
 13. Markers, in the toolbar, shows every marker of the scenario beside your writing, here and in Chat. Click one and it goes in at your cursor, in the box you used last: one of the app's, or one on the page. The line on top says which box that is. With no box used yet, a click copies the marker. Usernames that are easy to mix up are highlighted where they stand, with the differing letters in colour. While it is open the app looks once a second at which box of the page you are in; that asks the Arena for nothing. Not in the 0.4.0 download yet.
 14. Start and End of a calendar invitation have a date control under Write. With All day on they take only a day, and End is the day after the last one, as on the page.
@@ -202,7 +202,8 @@ Claude Code, Codex, Gemini, OpenCode and other assistants that speak the Model C
 5. Its calls wait their turn behind your own clicks. What it writes over can be brought back under Write, as with an answer in Chat.
 6. The button with the bolt in the Arena toolbar lists what was asked, and turns the connection off.
 7. For any other assistant, Copy Command gives the command to start.
-8. It runs on this Mac only, through a private file in the app's own folder. Nothing listens on the network.
+8. An assistant without a connection can use the same tools from a shell: `"/Applications/Swan Singer.app/Contents/MacOS/SwanSinger" --tool tabs`, or with inputs, `--tool send '{"tab":"2"}'`. `--tool` alone lists them.
+9. It runs on this Mac only, through a private file in the app's own folder. Nothing listens on the network.
 
 ## Scripts
 

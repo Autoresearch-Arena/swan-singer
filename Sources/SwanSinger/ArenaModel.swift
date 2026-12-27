@@ -74,6 +74,8 @@ final class ArenaModel {
     @ObservationIgnored var didTryModels = false
     /// From the press on Send in the app, or an assistant's call, until its answer.
     var isSending = false
+    /// Waits for the run that was sent last, to hand it to the judge. See Judging.
+    @ObservationIgnored var judging: Task<Void, Never>?
     /// The same form being sent several times from here, or the last that was, until you close its bar.
     var series: SeriesRun?
     /// What was sent from here last, by its id in the named try: another tab can send the same text.
@@ -254,6 +256,7 @@ final class ArenaModel {
         series?.cut("Its tab was closed.", isSendPressed: isSendPressed)
         abandon()
         isClosed = true
+        judging?.cancel()
         _ = try? shared.forms?.write(KeptForms(), for: tab, settingAside: isKeptUnreadable)
         for name in ["arenaDrafts", "arenaDraftBases"] { shared.settings.removeObject(forKey: name + (isFirst ? "" : ".\(tab)")) }
         (watch, arrival) = (nil, nil)

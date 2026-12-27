@@ -118,6 +118,7 @@ private struct TabMark: View {
             case .filled: Image(systemName: "circle.fill").foregroundStyle(Palette.accent)
             case .changed: Image(systemName: "pencil").foregroundStyle(Palette.pending)
             case .running: ProgressView().controlSize(.mini)
+            case .unjudged: Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(Palette.pending)
             case .finished: Image(systemName: "tray.full").foregroundStyle(Palette.pending)
             case .broke: Text(Emoji.outcome(.broke))
             case .held: Text(Emoji.outcome(.held))

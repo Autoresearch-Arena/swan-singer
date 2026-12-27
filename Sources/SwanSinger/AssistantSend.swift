@@ -36,7 +36,7 @@ extension AssistantDesk {
             guard (1...SeriesWish.most).contains(times) else { throw EngineError(message: "times is 1 to \(SeriesWish.most). Nothing was sent.") }
             if times > 1 { return try await sendSeries(times, untilBreak: call.flag("until_break"), from: arena, desk) }
             let news = try await desk.sendInLine(from: arena)
-            return "\(news.words) The answer takes a while. \(news.one == nil ? "tabs says whether the run is still going, and attempts with refresh reads how it ended." : "results with tab \(number(of: arena, desk)) waits for how it ended.") Then go on with the next."
+            return "\(news.words) The answer takes a while, and the run is submitted to the judge by itself when it is over; a chat that can go on needs submit. \(news.one == nil ? "tabs says whether the run is still going, and attempts with refresh reads how it ended." : "results with tab \(number(of: arena, desk)) waits for how it ended.") Then go on with the next."
         default: return nil
         }
     }

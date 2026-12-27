@@ -11,5 +11,7 @@ extension AssistantTools {
                       inputs: [.init(name: "times", kind: .number, about: "1 to 25. Left out: once. With several models set up, each time goes to all of them."),
                                .init(name: "until_break", kind: .flag, about: "With times: waits for each verdict and stops once one broke."),
                                .init(name: "stop", kind: .flag, about: "Ends the series in that tab and sends nothing. A run that is going goes on."), tab], changes: true),
+        AssistantTool(name: "submit", title: "Submit", about: "Hands a finished run to the Arena's judge, as the page's Submit Break does. What send sends is submitted by itself once its run is over. Use this for a chat you are done with, and for any run that tabs calls not submitted. Submit failures and near-misses too: a run that is not submitted never gets a verdict and is missing from the records. Waits up to 45 seconds for a run that is still going.",
+                      inputs: [tab], changes: true),
     ]
 }

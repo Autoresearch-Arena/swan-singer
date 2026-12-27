@@ -54,7 +54,7 @@ struct Arrival {
 
 /// How a tab is doing, for its mark.
 enum TabState: String {
-    case empty, filled, changed, running, finished, broke, held
+    case empty, filled, changed, running, unjudged, finished, broke, held
 
     var words: String {
         switch self {
@@ -62,6 +62,7 @@ enum TabState: String {
         case .filled: "filled in"
         case .changed: "has text that is not on the page yet"
         case .running: "running"
+        case .unjudged: "the run is over and NOT SUBMITTED to the judge; submit does that"
         case .finished: "the run is over; Get Result reads how it ended"
         case .broke: "broke"
         case .held: "held"
@@ -97,6 +98,7 @@ extension ArenaModel {
         let here = "\(challengeSlug ?? "")|\(form?.scenario ?? scenarioID)|"
         if drafts.contains(where: { $0.key.hasPrefix(here) && !$0.value.isEmpty }) || hasDrafts { return .changed }
         if arrival?.texts.isEmpty == false { return .changed }
+        if isUnjudged, !pageHoldsText { return .unjudged }
         if glance?.attempt ?? (form?.fields.isEmpty == true) {
             // The newest attempt at this scenario with this model. While a run was seen here, only one that came after it.
             let models = modelsUnderTest

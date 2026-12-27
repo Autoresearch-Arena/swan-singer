@@ -16,6 +16,8 @@ extension ArenaModel {
         let mine = turn
         var now = try await page.form(), isNew = false
         if now.fields.isEmpty {
+            // New would leave a run that is over without a verdict for good. If the page does not take it, the text still goes in.
+            if (try await page.glance()).unjudged ?? 0 > 0 { do { try await submitToJudge() } catch let error as EngineError { note = error.message } }
             now = try await page.fresh()
             isNew = true
         }

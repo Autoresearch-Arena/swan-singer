@@ -46,6 +46,8 @@ enum Start {
             AssistantHelper.run(version: AssistantDesk.version)
             return
         }
+        // The same tools from a shell, one at a time.
+        if let at = CommandLine.arguments.firstIndex(of: "--tool") { exit(AssistantHelper.once(Array(CommandLine.arguments.dropFirst(at + 1)))) }
         // scripts/picture.sh asks for a picture of one screen instead of the app.
         if let at = CommandLine.arguments.firstIndex(of: "--picture") {
             Picture.take(Array(CommandLine.arguments.dropFirst(at + 1).prefix(5)))

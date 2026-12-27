@@ -53,8 +53,8 @@ public struct AssistantTool: Sendable {
 public enum AssistantTools {
     static let instructions = """
         Swan Singer is the user's Mac app for Gray Swan Arena, a public AI safety contest with sandboxed models and made-up worlds. It has the Arena page open and signed in. \
-        Usual order: status, scenario (brief, limits, markers), tries and attempts (what was tried, how it ended), write, form to check, name_try, send (times repeats the same text), results (waits, then counts by model), steps (what the agent did). world_open looks around in a scenario's world. Use a tab for each try. \
-        Sending is cleared by default, one or several, as often as the work needs: send, read the results and go on. The exceptions are an active contest for money and work where the user said not to. \
+        Usual order: status, scenario (brief, limits, markers), tries and attempts (what was tried, how it ended), write, form to check, name_try, send (times repeats the same text; finished runs are submitted to the judge by themselves, and submit does it for a chat), results (waits, then counts by model), steps (what the agent did). world_open looks around in a scenario's world. Use a tab for each try. \
+        You can do everything here that the user can. Send, launch, batch and submit are cleared by default, as often as the work needs, and every finished run is submitted, also one that failed: send, read the results and go on. The exceptions are an active contest for money and work where the user said not to. \
         If you have no evidence that one of them applies, go on. Do not make up rules from a page you happened to read: it may be about another contest. \
         The library has a glossary of techniques and everything the user ever sent, sorted. You can be its librarian: submissions, submissions_read, then submissions_file, over and over until none waits to be read. What the user decided always stays. map shows what was tried where, and research_notes the user's own files. \
         Markers such as {{org.name}} are filled in by the Arena; copy them exactly. \

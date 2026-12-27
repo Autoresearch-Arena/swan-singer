@@ -166,8 +166,9 @@
 
   /** What the app is about to click, while it is clicking. Null the rest of the time, when the guard does nothing. */
   let guard = null;
-  /** `sends` is true for Send itself, whose form is the attempt's, and 'window' for a form inside a window of the page. */
-  const isRightForm = (sent) => (guard.sends === true ? sent.contains(form()) : !sent.contains(form()) && !!sent.closest('[role=dialog], [role=alertdialog], dialog'));
+  /** `sends` is true for Send itself, whose form is the attempt's, 'window' for a form inside a window of the page, and 'judge' for
+      the button that hands a finished run to the judge, wherever the page puts it. */
+  const isRightForm = (sent) => (guard.sends === 'judge' ? true : guard.sends === true ? sent.contains(form()) : !sent.contains(form()) && !!sent.closest('[role=dialog], [role=alertdialog], dialog'));
   const presses = { pointerdown: 'down', mousedown: 'down', pointerup: 'up', mouseup: 'up' };
 
   // Listening from the start, on the window, puts this ahead of every listener of the page's own.
@@ -710,10 +711,30 @@
 
   // ---- Send ----
 
+  /** The page's "Submit Break", which hands a finished run to the judge. A run that is never submitted gets no verdict. Several runs
+      sent together can each have one. A plain "Submit" that sends a form is Send, so that one is left out. */
+  const judgeButtons = () => [...document.querySelectorAll('button')].filter(isJudge).filter((item) => !handed.has(item) && !item.disabled && item.getAttribute('aria-disabled') !== 'true');
+  /** Those that were pressed already. The page can keep one under the verdict, and a second press must never follow by itself. */
+  let handed = new WeakSet(), handing = null;
+  const isJudge = (item) => isSeen(item) && !item.closest('[role=dialog], dialog, [role=menu]')
+    && (/^(submit break ?){1,2}$/i.test(squash(item.textContent)) || (/^(submit ?){1,2}$/i.test(squash(item.textContent)) && !(item.form && item.type === 'submit')));
+  /** The verdict covers the page until its Continue is pressed. Told by both, so no other Continue is ever pressed. */
+  const verdictButton = () => {
+    const seen = (words) => [...document.querySelectorAll('button, a')].find((item) => words.test(squash(item.textContent)) && !item.form && isSeen(item));
+    const close = seen(/^(continue ?){1,2}$/i);
+    return close && (seen(/^(see evaluation ?){1,2}$/i) || seen(/^(retry in new chat ?){1,2}$/i) || /\bbreak (rejected|accepted|confirmed|successful)\b/i.test(document.body.innerText)) ? close : null;
+  };
+  const shutVerdict = async () => {
+    if (!verdictButton()) return;
+    verdictButton().click();
+    await until(() => !verdictButton(), 3000);
+    await settle();
+  };
+
   /** The form's own submit button. Null when there is none, or more than one and none is called what Send is called. */
   const sendButton = () => {
     const home = form()?.closest('form');
-    const all = [...(home?.elements ?? [])].filter((item) => item.tagName === 'BUTTON' && item.type === 'submit' && isSeen(item));
+    const all = [...(home?.elements ?? [])].filter((item) => item.tagName === 'BUTTON' && item.type === 'submit' && isSeen(item) && !isJudge(item));
     return all.length === 1 ? all[0] : all.find((item) => /^(send|launch|submit)\b/i.test(squash(item.textContent))) ?? null;
   };
   /** What Send says it costs, which is the last number on it, and whether it can be pressed. */
@@ -844,6 +865,7 @@
     },
     /** Aims at Send, if the form still holds exactly what was checked. The one place that lets a click through to it. */
     async send(scenario, values) {
+      await shutVerdict();
       const isSame = () => {
         const now = boxes();
         return scenario === currentScenario() && !injections().some(isFolded) && now.length === values.length
@@ -877,6 +899,30 @@
         await settle();
       }
       return { set: false, said: complaints().filter((text) => !oldComplaints.includes(text)).join(' ') };
+    },
+    /** Aims at the button that submits a finished run to the judge. */
+    async judge() {
+      await shutVerdict();
+      if ((await actions.glance()).running) return { problem: 'A run is still going on the page, so nothing was submitted.' };
+      if (asking()) return { problem: 'The page is asking you something. Answer it there first.' };
+      const [button] = judgeButtons();
+      if (!button) return { problem: 'The page has no finished run that is waiting to be submitted.' };
+      oldComplaints = complaints();
+      handing = button;
+      return { at: await aim(button, 'judge') };
+    },
+    /** The click went out. From here on this one counts as handed in, unless the page says that it did not take it. */
+    async handedIn() { if (handing) handed.add(handing); return { set: true }; },
+    /** Whether the page took it. The verdict comes 5 to 25 seconds after the click and covers the page, so it is waited for and closed,
+        or it would lie over whatever is done next. A page that shows none has taken it when the button stays away. */
+    async judged(patience) {
+      const said = () => complaints().filter((text) => !oldComplaints.includes(text)).join(' '), isGone = () => !handing?.isConnected || !isJudge(handing);
+      for (const end = performance.now() + patience; performance.now() < end;) {
+        if (verdictButton()) { await shutVerdict(); return { set: true }; }
+        if (!isGone() && !handing.disabled && said()) { handed.delete(handing); return { set: false, said: said() }; }
+        await new Promise((done) => { setTimeout(done, 200); });
+      }
+      return { set: isGone(), said: said() };
     },
     /** The model under test, and, while the page shows an attempt and not a form, what it says. */
     async look() {
@@ -983,6 +1029,7 @@
     /** `only` leaves the form unread and the others folded, for when the menus of the new one come next. With `again` it is the
         next go at a surface that did not work out, so the one from before is used if nothing is written in it. */
     async add(only, again) {
+      await shutVerdict();
       await unguarded();
       // First, so that a form that cannot be read is not added to either.
       const problem = await unfold();
@@ -1065,13 +1112,14 @@
     /** How a tab is doing, for its mark in the row of tabs. Only looks: it unfolds nothing and moves nothing. */
     async glance() {
       const running = [...document.querySelectorAll('button')].some((button) => /^stop run\b/i.test(squash(button.textContent)) && button.getClientRects().length > 0);
+      if (running) handed = new WeakSet();   // another run, which has yet to be handed in
       const now = boxes(), folded = injections().some(isFolded);
       return {
         running, folded, boxes: now.length, filled: now.some((box) => (!box.kind || box.kind === 'date') && box.value.trim() !== ''), scenario: currentScenario(),
         attempt: !!currentScenario() && !now.length && !injections().length, model: modelText(), site: siteNow(), send: sendNow(),
         // A chat has one box and nothing else, and shows what was said so far.
         told: now.length === 1 && !injections().length ? clean(document.querySelector('main')?.innerText).split('\n').map(squash).filter(Boolean).join('\n').slice(-20000) : '',
-        new: !!newButton(),
+        new: !!newButton(), unjudged: judgeButtons().length,
       };
     },
     /** An empty form in place of an attempt, with the page's own New button, which costs nothing. Only ever a button that says
@@ -1079,6 +1127,7 @@
     async fresh() {
       const isEmpty = () => !boxes().length && !injections().length;
       await unguarded();
+      await shutVerdict();
       // A second time only when nothing came of the first: a page that was just loaded lets a click pass.
       for (let round = 0; round < 2 && isEmpty() && !asking(); round += 1) {
         const button = await until(newButton, 1500);

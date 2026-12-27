@@ -38,7 +38,12 @@ extension Desk {
         tab.isSending = true
         tab.run { [self] in
             defer { tab.isSending = false }
-            let news = try await sendNow(from: tab)
+            let news: SendNews
+            do { news = try await sendNow(from: tab) } catch let stop as SendStop where stop.kind == .inDoubt {
+                submitWhenOver(tab)   // it may have gone in, and then it has to be handed in too
+                throw stop
+            }
+            submitWhenOver(tab)
             tab.note = "\(news.words) \(news.costWords(left: await tab.energyLeft()))"
         }
     }
@@ -56,8 +61,12 @@ extension Desk {
                 return news
             }
             tab.series = nil
+            submitWhenOver(tab)
             return news
-        } catch let stop as SendStop { throw EngineError(message: stop.forAssistants) }
+        } catch let stop as SendStop {
+            if stop.kind == .inDoubt { submitWhenOver(tab) }
+            throw EngineError(message: stop.forAssistants)
+        }
     }
 
     /// One press on the page's Send, for use inside `run` or `inLine`. `series` is the one it belongs to: then the form has to be

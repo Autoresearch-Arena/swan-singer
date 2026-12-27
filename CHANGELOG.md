@@ -6,6 +6,15 @@ SRP/DRY check: Pass - the only file of its kind here.
 -->
 # Changelog
 
+## Not yet in a download - 27-December-2026 (Claude Opus 5.6 Low, on behalf of Mark Barney)
+
+- What: runs are submitted to the judge by themselves. When something you sent is over, the app presses the page's own Submit Break, also after each run of a series and before New takes an old run away. Submit, beside Send and in the Arena menu, does it by hand for a chat that has come to its end or a run that was left behind.
+- Why: Launch and Submit are two buttons, and the app knew only the first. A run that nobody submitted never got a verdict, a series left every one of its runs that way, and results waited for verdicts that could not come.
+- How it helps: every run counts, those that failed as well. A tab whose run is over and not submitted says so, with a warning sign.
+- For assistants: a new tool, submit. With write, send, set_models and results they can now do everything on the page that you can.
+- What: the same tools from a shell, `SwanSinger --tool send '{"tab":"2"}'`, for an assistant that has no connection. `--tool` alone lists them.
+- What: an assistant that is running gets new tools after an update, without being started again. Its helper starts itself anew on the same line and says that the list changed. Why: sessions opened before an update went on without the tools for sending, and clicked around in the app instead. A session that was open before this update still has to be started again once.
+
 ## Not yet in a download - 27-December-2026 (Claude Opus 5.6 High, on behalf of Mark Barney)
 
 - What: about fifty faults found in review were mended before any of this went out, each with a test where one was possible.

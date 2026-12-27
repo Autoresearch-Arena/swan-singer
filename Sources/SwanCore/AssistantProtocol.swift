@@ -105,7 +105,7 @@ public enum AssistantProtocol {
         switch method {
         case "initialize":
             let wanted = params["protocolVersion"] as? String ?? ""
-            return result(["protocolVersion": withGreeting.contains(wanted) ? wanted : withGreeting[0], "capabilities": ["tools": [:] as [String: Any]],
+            return result(["protocolVersion": withGreeting.contains(wanted) ? wanted : withGreeting[0], "capabilities": ["tools": ["listChanged": true]],
                            "serverInfo": server, "instructions": AssistantTools.instructions])
         case "server/discover":
             return result(lasting.merging(["supportedVersions": known, "capabilities": ["tools": [:] as [String: Any]],
@@ -131,30 +131,118 @@ public enum AssistantProtocol {
 
 /// The app's own program without a window, started by the assistant. It reads questions and writes answers until the
 /// assistant closes the line. It lists the tools itself, so an assistant can start before the app is open, and it looks for
-/// the app anew at each call, so the app can be closed and opened again in the middle of a session.
+/// the app anew at each call, so the app can be closed and opened again in the middle of a session. When the app was updated it
+/// starts itself anew on the same line and says that its list of tools changed, so a session that is open gets the new ones.
 public enum AssistantHelper {
+    private static let renewed = "SWANSINGER_RENEWED"
+
     public static func run(version: String, socket: URL = AssistantSocket.file) {
-        let calls = DispatchGroup(), writing = NSLock()
+        let calls = DispatchGroup(), writing = NSLock(), underWay = Counter()
+        @Sendable func write(_ line: String) { writing.withLock { FileHandle.standardOutput.write(Data((line + "\n").utf8)) } }
         @Sendable func reply(_ line: String, _ asker: String?) {
             func ask(_ call: ToolCall) -> ToolAnswer {
                 var call = call
                 call.by = asker
                 return AssistantSocket.ask(call, at: socket)
             }
-            guard let answer = AssistantProtocol.answer(line, version: version, call: ask) else { return }
-            writing.withLock { FileHandle.standardOutput.write(Data((answer + "\n").utf8)) }
+            if let answer = AssistantProtocol.answer(line, version: version, call: ask) { write(answer) }
         }
-        // Older versions say who they are only once, in the greeting.
-        var asker: String?
-        while let line = readLine() {
+        // Older versions say who they are only once, in the greeting. Those also want to be told when the tools change.
+        var asker: String?, isGreeted = false
+        if let before = ProcessInfo.processInfo.environment[renewed] {
+            unsetenv(renewed)
+            isGreeted = before.hasPrefix("greeted ")
+            let name = isGreeted ? String(before.dropFirst(8)) : before
+            asker = name.isEmpty ? nil : name
+            // The newest version has no greeting and asks for the list anew by itself.
+            if isGreeted { write(#"{"jsonrpc":"2.0","method":"notifications/tools/list_changed"}"#) }
+        }
+        let program = Bundle.main.executablePath ?? CommandLine.arguments[0], first = stamp(of: program)
+        var seen = first, input = Lines()
+        while let line = input.next(idle: {
+            // Only between questions, and once the new program has been the same for two looks, as it is still being copied before that.
+            let now = stamp(of: program)
+            defer { seen = now }
+            guard underWay.isZero, let now, now != first, now == seen, FileManager.default.isExecutableFile(atPath: program) else { return }
+            setenv(renewed, (isGreeted ? "greeted " : "") + (asker ?? ""), 1)
+            var words = ([program] + CommandLine.arguments.dropFirst()).map { strdup($0) } + [nil]
+            execv(program, &words)
+            unsetenv(renewed)   // it did not start, so this one goes on
+        }) {
             if line.isEmpty { continue }
             asker = AssistantProtocol.asker(in: line) ?? asker
+            if line.contains("\"initialize\"") { isGreeted = true }
             let by = asker
             // A tool can take a while, and the assistant may ask something else meanwhile.
-            if line.contains("tools/call") { DispatchQueue.global().async(group: calls) { reply(line, by) } } else { reply(line, by) }
+            if line.contains("tools/call") {
+                underWay.add(1)
+                DispatchQueue.global().async(group: calls) { reply(line, by); underWay.add(-1) }
+            } else { reply(line, by) }
         }
         // No more questions will come. An answer still on its way is waited for, unless nobody is left to read it.
         while calls.wait(timeout: .now() + 0.5) == .timedOut { if isDeserted(1) { return } }
+    }
+
+    /// One tool, from a shell: `--tool send '{"tab":"2"}'`. For an assistant that has no connection, or an older one. Prints the
+    /// answer and gives 0, or 1 when it did not work. Without a name it lists the tools.
+    public static func once(_ words: [String], socket: URL = AssistantSocket.file) -> Int32 {
+        guard let name = words.first else {
+            for tool in AssistantTools.all { print("\(tool.name)(\(tool.inputs.map(\.name).joined(separator: ", "))): \(tool.about)\n") }
+            return 0
+        }
+        func fail(_ said: String) -> Int32 { FileHandle.standardError.write(Data((said + "\n").utf8)); return 1 }
+        guard AssistantTools.all.contains(where: { $0.name == name }) else { return fail("There is no tool called \(name). --tool alone lists them.") }
+        let given = Data((words.count > 1 ? words[1] : "{}").utf8)
+        guard (try? JSONSerialization.jsonObject(with: given)) is [String: Any] else { return fail("The inputs have to be one JSON object, such as '{\"tab\":\"2\"}'.") }
+        let answer = AssistantSocket.ask(ToolCall(tool: name, arguments: given, by: "A shell"), at: socket)
+        if answer.failed { return fail(answer.text) }
+        print(answer.text)
+        return 0
+    }
+
+    /// When the program was written and which file it is. An update changes both.
+    private static func stamp(of program: String) -> [Int]? {
+        var about = stat()
+        return stat(program, &about) == 0 ? [Int(about.st_ino), about.st_mtimespec.tv_sec, about.st_mtimespec.tv_nsec, Int(about.st_size)] : nil
+    }
+
+    /// How many calls are being worked on.
+    private final class Counter: @unchecked Sendable {
+        private let lock = NSLock()
+        private var count = 0
+        func add(_ more: Int) { lock.withLock { count += more } }
+        var isZero: Bool { lock.withLock { count == 0 } }
+    }
+
+    /// Lines from the assistant. Its own reader, because the system's cannot say whether half a line is waiting, and starting anew
+    /// then would lose it.
+    private struct Lines {
+        private var waiting = Data()
+
+        /// Nil when the other end closed. `idle` is called every two seconds while nothing at all is waiting.
+        mutating func next(idle: () -> Void) -> String? {
+            while true {
+                if let end = waiting.firstIndex(of: 10) {
+                    defer { waiting = Data(waiting[(end + 1)...]) }
+                    return String(decoding: waiting[..<end], as: UTF8.self)
+                }
+                var look = pollfd(fd: 0, events: Int16(POLLIN), revents: 0)
+                let found = poll(&look, 1, 2000)
+                if found < 0, errno == EINTR { continue }
+                guard found != 0 else {
+                    if waiting.isEmpty { idle() }
+                    continue
+                }
+                var part = [UInt8](repeating: 0, count: 65_536)
+                let count = read(0, &part, part.count)
+                if count < 0, errno == EINTR { continue }
+                guard count > 0 else {
+                    defer { waiting = Data() }
+                    return waiting.isEmpty ? nil : String(decoding: waiting, as: UTF8.self)
+                }
+                waiting.append(contentsOf: part[..<count])
+            }
+        }
     }
 
     /// Whether the other end of a pipe or socket has been closed.

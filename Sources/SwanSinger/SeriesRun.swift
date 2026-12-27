@@ -28,6 +28,8 @@ final class SeriesRun {
     private(set) var sent = 0
     var step = Step.sending
     @ObservationIgnored var page = Page.filled
+    /// Nobody knows whether the last one went in. If it did, it still has to be handed to the judge.
+    @ObservationIgnored private(set) var isInDoubt = false
     /// The named try that every send is kept with.
     private(set) var one: Try.ID?
     /// Why not all were sent. The second is for assistants, who hear nothing of energy.
@@ -80,6 +82,7 @@ final class SeriesRun {
     /// No more is sent. The first reason counts, except that a send in doubt has to be said whatever was said before.
     func endEarly(_ why: String, forAssistants: String? = nil, isInDoubt: Bool = false) {
         guard isGoing, isInDoubt || end == nil && sent < wanted else { return }
+        self.isInDoubt = self.isInDoubt || isInDoubt
         let quiet = plain(forAssistants ?? why)
         (end, endForAssistants) = (plain(why), quiet)
         endedEarly(plain(why), quiet)

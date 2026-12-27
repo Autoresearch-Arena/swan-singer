@@ -59,6 +59,8 @@ final class ArenaShared {
     /// The tab each chat asked its last question in. Its answer fills that one, whichever is in front by then.
     @ObservationIgnored var asked: [UUID: UUID] = [:]
     @ObservationIgnored weak var tabs: ArenaTabs?
+    /// How long the page may take to show a verdict, in seconds.
+    @ObservationIgnored var verdictTime = 60.0
 
     /// Kept only while a tab has it open, so a challenge you left and come back to is read afresh, as ever.
     private struct Known { weak var it: ArenaChallenge? }

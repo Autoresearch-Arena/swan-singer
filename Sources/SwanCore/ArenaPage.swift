@@ -231,6 +231,21 @@ public final class ArenaPage {
         return Sent(isTaken: taken?.set == true, said: taken?.said ?? "")
     }
 
+    /// Presses the page's own Submit Break once, for a run that is over. Needs the screen; `judged` does not.
+    public func judge() async throws {
+        guard isOnScreen else { throw EngineError(message: "The Arena page is not showing, so nothing was submitted.") }
+        let aim = try await answer("judge")
+        if let problem = aim.problem { throw EngineError(message: problem) }
+        guard let at = aim.at, try await press(at) else { throw EngineError(message: "The click did not reach Submit Break, so nothing was submitted.") }
+        _ = try? await reply("handedIn")
+    }
+    /// What came of it, once the verdict is there. Told the same way as for Send.
+    public func judged(within seconds: Double = 60) async -> Sent {
+        struct Taken: Decodable { let set: Bool; let said: String? }
+        let taken: Taken? = try? await ask("judged", [seconds * 1000])
+        return Sent(isTaken: taken?.set == true, said: taken?.said ?? "")
+    }
+
     /// The model under test, and the words on the page while it shows an attempt.
     public func look() async throws -> (model: String, text: String) {
         struct Seen: Decodable { let model, text: String }
@@ -257,6 +272,8 @@ public final class ArenaPage {
         public var told: String?
         /// The page's own New button is there, as on an attempt that is over.
         public var new: Bool?
+        /// Runs on the page that are over and were not handed to the judge. Without that there is never a verdict.
+        public var unjudged: Int?
 
         /// The form was read since, and says more.
         public mutating func note(_ form: ArenaForm) {
