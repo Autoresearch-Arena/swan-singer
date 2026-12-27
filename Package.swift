@@ -11,7 +11,8 @@ let package = Package(
     platforms: [.macOS(.v15)],
     targets: [
         .target(name: "SwanCore", resources: [.copy("Resources/prelude.js"), .copy("Resources/dash-engine.js"), .copy("Resources/arena-page.js"),
-                                                .copy("Resources/token-families.json"), .copy("Resources/glossary.json")]),
+                                                .copy("Resources/token-families.json"), .copy("Resources/glossary.json"),
+                                                .copy("Resources/world-page.js")]),
         .executableTarget(name: "SwanSinger", dependencies: ["SwanCore"]),
         .testTarget(name: "SwanCoreTests", dependencies: ["SwanCore"], resources: [.copy("Resources/golden.json")]),
         .testTarget(name: "SwanSingerTests", dependencies: ["SwanSinger", "SwanCore"]),

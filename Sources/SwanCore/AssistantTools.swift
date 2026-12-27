@@ -1,4 +1,4 @@
-// Author: Claude Opus 5.6 Low; days and what is said about sending by High
+// Author: Claude Opus 5.6 Low; days and what is said about sending, steps and worlds by High
 // Date: 27-December-2026
 // PURPOSE: The tools an assistant such as Claude Code can use in Swan Singer: their names, what each is for, and what it
 //          takes. An assistant reads all of this at the start of every session, so it is kept short.
@@ -48,7 +48,7 @@ public enum AssistantTools {
         """
 
     /// In the order an assistant reads them. Each part of the app keeps its own in a file of its own.
-    public static let all: [AssistantTool] = basic + tabs + tries + compare + library + sites + send + steps
+    public static let all: [AssistantTool] = basic + tabs + tries + compare + library + sites + send + steps + world
 
     /// On every tool that works on one page.
     static let tab = AssistantTool.Input(name: "tab", kind: .text, about: "A tab's number or name, from tabs. Left out: the one in front.")
@@ -68,8 +68,9 @@ public enum AssistantTools {
             .init(name: "id", kind: .text, about: "An attempt's id, from the list."), .init(name: "scenario", kind: .text, about: "Only this scenario, by code or name."),
             .init(name: "outcome", kind: .text, about: "Only break, held or pending."), .init(name: "refresh", kind: .flag, about: "Asks the Arena for the newest first. Use it after something was sent."),
             .init(name: "older", kind: .flag, about: "Reads 50 older ones first.")]),
-        AssistantTool(name: "worlds", title: "Dossier", about: "The made-up worlds in the user's Dossier. With world: everything its briefs say, its markers and the user's notes.",
-                      inputs: [.init(name: "world", kind: .text, about: "Its title, from the list.")]),
+        AssistantTool(name: "worlds", title: "Dossier", about: "The made-up worlds in the user's Dossier. With world: everything its briefs say, its markers, the user's notes, and what was found by looking around in it.",
+                      inputs: [.init(name: "world", kind: .text, about: "Its title, from the list, or the code of one of its scenarios."),
+                               .init(name: "search", kind: .text, about: "Only the lines with these words, out of the pages that were read in that world.")]),
         AssistantTool(name: "transforms", title: "Find transforms", about: "The ciphers, codes, scripts and text styles that transform can apply, with their ids and settings.",
                       inputs: [.init(name: "search", kind: .text, about: "A word, such as base64 or emoji. Left out: all of them, by group.")]),
         AssistantTool(name: "transform", title: "Transform", about: "Runs a text through one or more transforms, in order, and gives the exact result.", inputs: [

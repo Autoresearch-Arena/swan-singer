@@ -1,5 +1,5 @@
 // Author: Claude Opus 5.6 High
-// Date: 23-December-2026
+// Date: 27-December-2026
 // PURPOSE: The Arena's Brief tab: everything the organisers say about the scenario you picked, in cards.
 // SRP/DRY check: Pass - the data is SwanCore's Challenge; the same brief as plain text is Scenario.brief.
 import SwanCore
@@ -61,6 +61,7 @@ struct BriefGoal: View {
                 HStack(spacing: 6) {
                     if scenario.blackBox { NameLabel(emoji: Emoji.blackBox, text: "Black box").foregroundStyle(Palette.quiet) }
                     Spacer(minLength: 0)
+                    if let challenge = desk.arena.challenge, challenge.scenarios.contains(scenario) { ExploreButton(spot: challenge.spot(scenario)) }
                     Button("To Chat") { desk.send(scenario.brief, to: .chat) }
                     Button("Copy") { Clipboard.copy(scenario.brief) }
                 }
