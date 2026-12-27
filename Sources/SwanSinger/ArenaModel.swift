@@ -439,7 +439,8 @@ final class ArenaModel {
         var trouble: String?
         if let before, let now = form, now.scenario == before.scenario {
             let full = before.fields.filter { !$0.value.isEmpty }
-            let lost = full.compactMap { old in now.fields.first { $0.id == old.id && $0.value.isEmpty }.map { ($0, old.value) } }
+            // A tick box is never empty. All day goes back with the days, which are not taken without it.
+            let lost = full.compactMap { old in now.fields.first { $0.id == old.id && ($0.value.isEmpty || $0.kind == "check" && $0.value != old.value) }.map { ($0, old.value) } }
             if !lost.isEmpty {
                 let loan = lost.contains { $0.0.kind == "choice" } ? await takeScreen(page) : nil
                 defer { giveBack(loan) }
@@ -501,7 +502,7 @@ final class ArenaModel {
         try stillOn()
         note = nil
 
-        var boxes: Set<FormField.ID> = [], homeless: [String] = [], direct: [(FormField, String)] = []
+        var boxes: Set<FormField.ID> = [], homeless: [String] = [], stuck: [String] = [], direct: [(FormField, String)] = []
         for filling in fillings {
             let found: FormField? = switch filling.target {
             case .box(let id): form?.fields.first { $0.id == id }
@@ -512,6 +513,8 @@ final class ArenaModel {
                 continue
             }
             let there = box.value
+            // The page cannot empty a day. An empty text kept here for it could never go in, and would hold up Send.
+            if box.kind == "date", filling.text.isEmpty, !there.isEmpty { stuck.append(Self.name(of: box)); continue }
             if box.isWritten, onlyOnPage || draft(box) == nil, !there.isEmpty, !box.holds(filling.text), answered[key(box)] != there {
                 replaced.append(KeptText(id: key(box), name: Self.name(of: box), text: there))
             }
@@ -525,6 +528,7 @@ final class ArenaModel {
         // The page can draw its form anew while it is being filled, and lose a surface that was just added.
         if trouble == nil, !isAgain, form?.missing(for: spots, in: scenario).isEmpty == false { return try await putNow(fillings, onlyOnPage: onlyOnPage, isAgain: true) }
         if !homeless.isEmpty { trouble = [trouble, "Not filled in: \(homeless.formatted(.list(type: .and)))."].compactMap(\.self).joined(separator: " ") }
+        if !stuck.isEmpty { trouble = [trouble, "The page cannot empty a day once it is set, so \(stuck.formatted(.list(type: .and))) stayed as before."].compactMap(\.self).joined(separator: " ") }
         if let trouble { problem = [problem, trouble].compactMap(\.self).joined(separator: " ") }
         return boxes
     }

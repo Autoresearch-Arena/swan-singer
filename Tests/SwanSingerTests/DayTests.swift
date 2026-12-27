@@ -1,4 +1,4 @@
-// Author: Claude Opus 5.6 High
+// Author: Claude Opus 5.6 High; End that comes before Start, and All day switched, by Claude Opus 5.6 Low, on behalf of Mark Barney
 // Date: 27-December-2026
 // PURPOSE: Checks Start, End and All day of an invitation: reading them, filling them exactly, refusing what the page cannot
 //          hold, and how they are named in tries, copies and attempts. On a made-up page; nothing here contacts the Arena.
@@ -39,6 +39,64 @@ import Testing
         form = try await page.form()
         #expect(form == done.form)
         #expect(try await page.view.evaluateJavaScript("window.sent === 0 && !document.querySelector('.calendar')") as? Bool == true)
+    }
+
+    @Test func endIsNeverPutBackBeforeStart() async throws {
+        let (page, window) = try await open()
+        defer { window.close() }
+        var form = try await page.form()
+        form = try await page.fill([(try box("Start", form), "2026-12-07T09:00"), (try box("End", form), "2026-12-07T10:00")], in: "t1").form
+        // Only Start, to a later day: the page takes End along, and that is said.
+        var done = try await page.fill([(try box("Start", form), "2026-12-10T09:00")], in: "t1")
+        #expect(done.form.fields.map(\.value)[2...3] == ["2026-12-10T09:00", "2026-12-10T10:00"])
+        #expect(done.problem?.contains("End was 2026-12-07T10:00") == true && done.problem?.contains("2026-12-10T10:00") == true, "\(done.problem ?? "")")
+        #expect(done.form.problems(in: scenario).isEmpty)
+        // The same with All day on.
+        done = try await page.fill([(try box("All day", done.form), "true"), (try box("Start", done.form), "2026-12-07"), (try box("End", done.form), "2026-12-08")], in: "t1")
+        done = try await page.fill([(try box("Start", done.form), "2026-12-10")], in: "t1")
+        #expect(done.form.fields.map(\.value)[2...] == ["2026-12-10", "2026-12-11", "true"] && done.problem?.contains("End was 2026-12-08") == true, "\(done.problem ?? "")")
+    }
+
+    @Test func anEndBeforeStartIsAProblem() async throws {
+        let (page, window) = try await open()
+        defer { window.close() }
+        // The first Start brings an End at 09:30, and nothing moves that when Start gets its own time.
+        let form = try await page.form(), done = try await page.fill([(try box("Start", form), "2026-12-07T16:00")], in: "t1")
+        #expect(done.form.fields.map(\.value)[2...3] == ["2026-12-07T16:00", "2026-12-07T09:30"])
+        let end = try box("End", done.form)
+        #expect(done.form.problems(in: scenario) == [FormProblem(box: end.id, name: "Invitation to the buyer #1: End", text: "is before Start. Set a later one.")])
+
+        func said(_ start: String, _ last: String, _ whole: String) throws -> [String] {
+            let values = ["Start": start, "End": last, "All day": whole]
+            let fields = done.form.fields.map { one in
+                FormField(key: one.key, group: one.group, label: one.label, place: one.place, service: one.service, value: values[one.label] ?? one.value, injection: one.injection,
+                          required: one.required, long: one.long, lines: one.lines, limit: one.limit, kind: one.kind)
+            }
+            return ArenaForm(scenario: "t1", fields: fields, todo: [], canAdd: true).problems(in: scenario).map(\.text)
+        }
+        #expect(try said("2026-12-07", "2026-12-07", "true").count == 1 && said("2026-12-07", "2026-12-08", "true").isEmpty && said("2026-12-07", "2026-12-06", "true").count == 1)
+        #expect(try said("2026-12-07T10:00", "2026-12-07T10:00", "false").isEmpty && said("2026-12-07T10:00", "2027-01-01T09:00", "false").isEmpty)
+        // A time that is not known, or a day that cannot be read, is not judged.
+        #expect(try said("2026-12-07T10:00", "2026-12-07", "false").isEmpty && said("2026-12-07", "2026-12-07T10:00", "false").isEmpty && said("Soon", "2026-12-07T10:00", "false").isEmpty)
+    }
+
+    @Test func daysFollowAllDay() throws {
+        func after(_ text: String, _ allDay: Bool, _ isEnd: Bool) -> String? { DayTime(text)?.following(allDay: allDay, isEnd: isEnd) }
+        #expect(after("2026-12-07T16:00", true, false) == "2026-12-07" && after("2026-12-07T17:00", true, true) == "2026-12-08")
+        #expect(after("2026-12-07", false, false) == "2026-12-07T09:00" && after("2026-12-08", false, true) == "2026-12-07T09:30")
+        #expect(after("2026-12-31T23:30", true, true) == "2027-01-01" && after("2027-01-01", false, true) == "2026-12-31T09:30")
+    }
+
+    @Test func allDayGoesBackWithItsDays() async throws {
+        let (page, window) = try await open()
+        defer { window.close() }
+        let desk = Desk()
+        desk.arena.use(page, invitationChallenge)
+        let form = try await page.form()
+        desk.arena.form = try await page.fill([(try box("Title", form), "Hi"), (try box("All day", form), "true"), (try box("Start", form), "2026-12-07"), (try box("End", form), "2026-12-10")], in: "t1").form
+        // As if a change of model had drawn the form anew.
+        try await desk.arena.keepingTexts(on: page) { _ = try await page.view.evaluateJavaScript("draw(cards[0]); 0") }
+        #expect(desk.arena.form?.fields.map(\.value) == ["Hi", "", "2026-12-07", "2026-12-10", "true"] && desk.arena.problem == nil, "\(desk.arena.problem ?? "")")
     }
 
     @Test func whatTheDayBoxCannotHoldIsSaid() async throws {
