@@ -1,4 +1,4 @@
-// Author: Claude Opus 5.6 (Low, later Max and High, then Low); Tone, the assistants' connection, the Library and the Compare window wired in by Claude Opus 5.6 Low, the last look before a quit by High
+// Author: Claude Opus 5.6 (Low, later Max and High, then Low); Tone, the assistants' connection, the Library, its workbench and the Compare window wired in by Claude Opus 5.6 Low, the last look before a quit by High, on behalf of Mark Barney
 // Date: 27-December-2026
 // PURPOSE: App entry: one window with every screen in the sidebar, the Compare and Settings windows, and the menu commands.
 // SRP/DRY check: Pass - wiring only; each screen lives in its own file, and what they share is Desk.
@@ -148,8 +148,10 @@ struct RootView: View {
         .tint(Palette.control)
         .environment(desk)
         .background(WindowReader { desk.markers.watch($0) })
-        // Every challenge the Arena page reads adds its worlds to the dossier, whichever screen is showing.
-        .onChange(of: desk.arena.challenge?.scenarios, initial: true) { if let challenge = desk.arena.challenge { desk.dossier.learn(challenge) } }
+        // Every challenge the Arena page reads adds its worlds to the dossier and its scenarios to the workbench, whichever
+        // screen is showing. The workbench may be read only after the challenge.
+        .onChange(of: desk.arena.challenge?.scenarios, initial: true) { if let challenge = desk.arena.challenge { desk.dossier.learn(challenge); desk.workbench.learn(challenge) } }
+        .onChange(of: desk.workbench.hasRead) { if let challenge = desk.arena.challenge { desk.workbench.learn(challenge) } }
     }
 }
 

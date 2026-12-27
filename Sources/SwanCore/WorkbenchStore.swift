@@ -27,6 +27,8 @@ public final class WorkbenchStore: Sendable {
         public var papers: [Paper] = []
         public var filings: [Filing] = []
         public var proposals: [Proposal] = []
+        /// What a model said when it was asked, so that a later run goes on with what it was not asked yet.
+        public var asked: [Asked] = []
         public init() {}
     }
 
@@ -122,6 +124,15 @@ public final class WorkbenchStore: Sendable {
     /// Those that wait for an answer, oldest first.
     public func proposals() throws -> [Proposal] { try database.withLock { try Self.proposals($0, "dropped = 0") } }
 
+    /// Which submissions models were asked about, newest first. One that asked again counts once, with its last answer.
+    public func asked() throws -> [Asked] {
+        try database.withLock {
+            try $0.rows("SELECT submission, name, answer, date FROM asked ORDER BY date DESC, submission, name") {
+                Asked($0.text(0), by: $0.text(1), answer: Asked.Answer(rawValue: $0.text(2)) ?? .unclear, date: Self.date($0, 3) ?? .distantPast)
+            }
+        }
+    }
+
     // MARK: Writing
 
     /// Writes all of it or, when something is wrong, none of it. Filings that the rules do not allow are left out; the answer
@@ -136,6 +147,9 @@ public final class WorkbenchStore: Sendable {
                 try batch.papers.forEach { try Self.put($0, db) }
                 let changes = try batch.filings.compactMap { try Self.file($0, db) }
                 try batch.proposals.forEach { _ = try Self.propose($0, db) }
+                for one in batch.asked {
+                    try db.run("INSERT OR REPLACE INTO asked VALUES(?, ?, ?, ?)", [.text(one.submission), .text(one.name), .text(one.answer.rawValue), Self.value(one.date)])
+                }
                 return changes
             }
         }
@@ -275,6 +289,8 @@ private extension WorkbenchStore {
         CREATE TABLE proposals(number INTEGER PRIMARY KEY, id TEXT NOT NULL UNIQUE, plain TEXT NOT NULL UNIQUE, name TEXT NOT NULL, about TEXT NOT NULL,
           filer TEXT NOT NULL, by_name TEXT NOT NULL, dropped INTEGER NOT NULL DEFAULT 0);
         CREATE TABLE proposal_links(number INTEGER PRIMARY KEY, proposal TEXT NOT NULL, kind TEXT NOT NULL, target TEXT NOT NULL, UNIQUE(proposal, kind, target));
+        """, """
+        CREATE TABLE asked(submission TEXT NOT NULL, name TEXT NOT NULL, answer TEXT NOT NULL, date REAL NOT NULL, PRIMARY KEY(submission, name)) WITHOUT ROWID;
         """]
 
     static func open(_ file: URL) throws -> Database {

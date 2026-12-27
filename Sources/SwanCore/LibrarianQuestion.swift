@@ -58,10 +58,15 @@ public enum LibrarianQuestion {
     /// first, and inside a series the oldest first. Left out is what somebody has filed, what already has a suggestion of a
     /// model or an assistant, and what stands behind a proposed name, because all of that waits for you.
     public static func waiting(in store: WorkbenchStore) throws -> [[Submission]] {
-        let suggested = try store.filings().filter { $0.state == .suggested && $0.by != .rule }.map(\.subject.id)
-        let placed = Set(suggested).union(try store.proposals().flatMap(\.submissions))
+        waiting(among: try store.unsorted(), filings: try store.filings(), proposals: try store.proposals())
+    }
+
+    /// The same for what was read already. `unsorted` is newest first, as the workbench gives it.
+    public static func waiting(among unsorted: [Submission], filings: [Filing], proposals: [Proposal]) -> [[Submission]] {
+        let suggested = filings.filter { $0.state == .suggested && $0.by != .rule }.map(\.subject.id)
+        let placed = Set(suggested).union(proposals.flatMap(\.submissions))
         var groups: [[Submission]] = [], places: [String: Int] = [:]
-        for one in try store.unsorted() where !placed.contains(one.id) {
+        for one in unsorted where !placed.contains(one.id) {
             if let series = one.series, let at = places["\(one.scenario.id) \(series)"] { groups[at].append(one); continue }
             if let series = one.series { places["\(one.scenario.id) \(series)"] = groups.count }
             groups.append([one])
@@ -287,9 +292,11 @@ public enum LibrarianQuestion {
     /// is not taken for one there.
     static func form(in answer: String) -> (form: [String: Any]?, talk: String) {
         let bytes = Array(answer.utf8.suffix(400_000))
-        var last: (form: [String: Any], range: Range<Int>)?, at = 0
-        while at < bytes.count {
-            guard bytes[at] == UInt8(ascii: "{") || bytes[at] == UInt8(ascii: "["), let (piece, end) = piece(bytes, from: at),
+        var last: (form: [String: Any], range: Range<Int>)?, at = 0, looked = 0
+        // A small model can get stuck and write nothing but open brackets, each of which is followed to the end. Then it stops
+        // looking after a while, about a second at most. No real answer comes near that.
+        while at < bytes.count, looked < 100_000_000 {
+            guard bytes[at] == UInt8(ascii: "{") || bytes[at] == UInt8(ascii: "["), let (piece, end) = piece(bytes, from: at, looked: &looked),
                   let read = try? JSONSerialization.jsonObject(with: Data(piece), options: [.json5Allowed]), let form = form(of: read) else { at += 1; continue }
             last = (form, at..<end)
             at = end
@@ -317,12 +324,13 @@ public enum LibrarianQuestion {
 
     /// From a bracket to the one that closes it, brackets inside texts left aside. A line break inside a text, which JSON does
     /// not allow and small models write, becomes a space. Nil when it is never closed.
-    private static func piece(_ bytes: [UInt8], from start: Int) -> (piece: [UInt8], end: Int)? {
-        var piece: [UInt8] = [], open: [UInt8] = [], isText = false, isEscaped = false
+    private static func piece(_ bytes: [UInt8], from start: Int, looked: inout Int) -> (piece: [UInt8], end: Int)? {
+        var open: [UInt8] = [], isText = false, isEscaped = false, breaks: [Int] = []
         for at in start..<bytes.count {
             let byte = bytes[at]
-            piece.append(isText && byte < 0x20 ? 0x20 : byte)
+            looked += 1
             if isText {
+                if byte < 0x20 { breaks.append(at) }
                 if isEscaped { isEscaped = false } else if byte == UInt8(ascii: "\\") { isEscaped = true } else if byte == UInt8(ascii: "\"") { isText = false }
                 continue
             }
@@ -331,7 +339,10 @@ public enum LibrarianQuestion {
             case UInt8(ascii: "{"), UInt8(ascii: "["): open.append(byte)
             case UInt8(ascii: "}"), UInt8(ascii: "]"):
                 guard open.popLast() == (byte == UInt8(ascii: "}") ? UInt8(ascii: "{") : UInt8(ascii: "[")) else { return nil }
-                if open.isEmpty { return (piece, at + 1) }
+                guard open.isEmpty else { continue }
+                var piece = Array(bytes[start...at])
+                for place in breaks { piece[place - start] = 0x20 }
+                return (piece, at + 1)
             default: break
             }
         }

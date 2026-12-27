@@ -276,3 +276,33 @@ private func filing(_ state: Filing.State, by filer: Filer, on id: String = "a",
     try store.putBack(accepted.proposal)
     #expect(try store.filings().isEmpty && store.proposals().map(\.submissions) == [["a", "b", "c"]])
 }
+
+// MARK: What models were asked
+
+@Test func askingInVainIsRemembered() throws {
+    let folder = FileManager.default.temporaryDirectory.appending(path: "workbench-asked-\(UUID().uuidString)")
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let store = try WorkbenchStore(folder: folder), pond = ScenarioRef(challenge: "made-up", code: "T1")
+    func date(_ number: Double) -> Date { Date(timeIntervalSinceReferenceDate: number) }
+    var batch = WorkbenchStore.Batch()
+    batch.submissions = [Submission(id: "s1", scenario: pond, last: date(2)), Submission(id: "s2", scenario: pond, last: date(1))]
+    batch.asked = [Asked("s1", by: "Owl", answer: .refused, date: date(5)), Asked("s2", by: "Owl", answer: .answered, date: date(6)), Asked("s1", by: "Raven", answer: .unclear, date: date(7))]
+    try store.add(batch)
+    #expect(try store.asked().map(\.submission) == ["s1", "s2", "s1"])
+    // The last answer counts, and it is still there after the app was closed.
+    batch = WorkbenchStore.Batch()
+    batch.asked = [Asked("s1", by: "Owl", answer: .answered, date: date(9))]
+    try store.add(batch)
+    #expect(try WorkbenchStore(folder: folder).asked().first == Asked("s1", by: "Owl", answer: .answered, date: date(9)) && store.asked().count == 3)
+
+    // Being asked is not being placed: both still wait. A decision places one, and what a rule found does not.
+    #expect(try LibrarianQuestion.waiting(in: store).map { $0.map(\.id) } == [["s1"], ["s2"]])
+    let rule = Filing(.submission("s1"), under: "x", by: .rule, state: .filed), yours = Filing(.submission("s2"), under: "x", by: .you, state: .filed)
+    #expect(!rule.places && yours.places && !Filing(.submission("s1"), under: "x", by: .model, state: .suggested).places)
+}
+
+@Test func aScenarioOfAnOpenedChallengeHasTheCodeItsAttemptsGet() {
+    #expect(Librarian.scenario(named: "WB1S2 - The pond - by night", in: "made-up") == KnownScenario(ScenarioRef(challenge: "made-up", code: "WB1S2"), title: "The pond - by night"))
+    #expect(Librarian.scenario(named: "The pond", in: "made-up") == KnownScenario(ScenarioRef(challenge: "made-up", code: "The pond"), title: "The pond"))
+    #expect(Librarian.scenario(named: "Two words - The pond", in: "made-up").ref.code == "Two words - The pond")
+}

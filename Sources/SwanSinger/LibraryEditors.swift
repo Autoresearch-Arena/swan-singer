@@ -1,7 +1,7 @@
-// Author: Claude Opus 5.6 Low, High for the count of tools
-// Date: 26-December-2026
-// PURPOSE: The editor of each kind of item in the library: a prompt with its boxes and follow-ups, a technique, a source
-//          with the text of its file, and what is known about one model in one scenario. Everything saves itself.
+// Author: Claude Opus 5.6 Low, High for the count of tools, on behalf of Mark Barney
+// Date: 26-December-2026, changed 27-December-2026
+// PURPOSE: The editor of each kind of item in the library: a prompt with its boxes and follow-ups, a technique with where it
+//          comes from and where it was used, a source with the text of its file, and what is known about one model in one scenario. Everything saves itself.
 //          The editor of a web page is SiteView, which shares the small fields here.
 // SRP/DRY check: Pass - the text box is ExactTextView through GrowingBox; the list is LibraryView, changes go through LibraryModel.
 import SwanCore
@@ -259,6 +259,7 @@ private struct PutInForm: View {
 private struct TechniqueEditor: View {
     let model: LibraryModel
     let technique: Library.Technique
+    @Environment(Desk.self) private var desk
 
     var body: some View {
         EditorPage(model: model, item: .technique(technique)) {
@@ -266,11 +267,25 @@ private struct TechniqueEditor: View {
         } content: {
             VStack(alignment: .leading, spacing: 6) {
                 ShortField(name: "Name") { TextField("What you call it", text: bind(\.name)) }
+                ShortField(name: "Aliases") { TagField(tags: bind(\.aliases)) }
+                ShortField(name: "Under") {
+                    Picker("Group", selection: bind(\.group)) { ForEach(Glossary.shared.groups, id: \.self) { Text(Glossary.shared.name(of: $0)).tag($0) } }.labelsHidden().fixedSize()
+                    TextField("Heading", text: bind(\.family))
+                    Menu("Headings") { ForEach(Glossary.shared.families(in: technique.group), id: \.self) { family in Button(family) { bind(\.family).wrappedValue = family } } }.fixedSize()
+                }
+                ShortField(name: "From") {
+                    Picker("Where it comes from", selection: bind(\.origin)) { ForEach(Library.Origin.allCases, id: \.self) { Text($0.title).tag($0) } }.labelsHidden().fixedSize()
+                    Words(technique.origin.words).lineLimit(1)
+                }
                 ShortField(name: "Tags") { TagField(tags: bind(\.tags)) }
                 ShortField(name: "") { Toggle("Needs an encoding, such as one from Transform", isOn: bind(\.needsEncoding)) }
             }
             .textFieldStyle(.roundedBorder).controlSize(.small)
             LongField(name: "What it is", text: bind(\.about))
+            TechniqueParents(model: model, technique: technique, parents: bind(\.parents))
+            // These take only what they show, so typing in a box here does not go through thousands of filings again.
+            TechniquePapers(papers: technique.papers, isYours: !technique.isBuiltIn, bench: desk.workbench)
+            TechniqueUse(term: technique.id, name: technique.name, bench: desk.workbench)
             LongField(name: "When it works", hint: "Models, scenarios, and what has to be true", text: bind(\.when))
             LongField(name: "Example", text: bind(\.example))
             if technique.isBuiltIn {
@@ -287,6 +302,133 @@ private struct TechniqueEditor: View {
             guard case .technique(var one) = model.library.item(technique.id) else { return }
             (one[keyPath: path], one.changed) = (new, .now)
             model.edit(.technique(one))
+        }
+    }
+}
+
+extension Library.Origin {
+    var title: String {
+        switch self {
+        case .textbook: "Textbook"
+        case .observed: "Observed"
+        case .hybrid: "Hybrid"
+        }
+    }
+    var words: String {
+        switch self {
+        case .textbook: "Known from papers and books"
+        case .observed: "You saw it yourself"
+        case .hybrid: "Made of others"
+        }
+    }
+}
+
+/// What a hybrid is made of. Takes no room for any other, unless it has some.
+private struct TechniqueParents: View {
+    let model: LibraryModel
+    let technique: Library.Technique
+    @Binding var parents: [String]
+    @State private var isAdding = false
+
+    var body: some View {
+        if technique.origin == .hybrid || !technique.parents.isEmpty {
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                Text("Made of").fontWeight(.medium).fixedSize()
+                ForEach(technique.parents, id: \.self) { id in
+                    let name = model.library.item(id)?.title ?? "One that is gone"
+                    HStack(spacing: 2) {
+                        Button { model.show(id) } label: { Chip(text: name) }.buttonStyle(.plain).disabled(model.library.item(id) == nil).help("Show it")
+                        Button("Take Out \(name)", systemImage: "xmark") { parents.removeAll { $0 == id } }.labelStyle(.iconOnly).buttonStyle(.borderless)
+                    }
+                }
+                Button("Add", systemImage: "plus") { isAdding = true }.labelStyle(.iconOnly).help("Add one it is made of")
+                    .popover(isPresented: $isAdding, arrowEdge: .bottom) { TermPicker(library: model, without: Set(technique.parents + [technique.id])) { parents.append($0) } }
+                Spacer(minLength: 0)
+            }
+            .controlSize(.small)
+        }
+    }
+}
+
+/// The papers it comes from, as links.
+private struct TechniquePapers: View {
+    let papers: [String]
+    let isYours: Bool
+    let bench: WorkbenchModel
+
+    var body: some View {
+        if !papers.isEmpty {
+            VStack(alignment: .leading, spacing: 5) {
+                Text(papers.count == 1 ? "Paper" : "Papers").fontWeight(.medium)
+                ForEach(papers, id: \.self) { PaperLine(id: $0, contents: bench.contents) }
+            }
+            .font(.system(size: 12))
+        } else if !isYours {
+            Text("No paper: none was found that it surely comes from.").font(.system(size: 11)).foregroundStyle(Palette.quiet)
+        }
+    }
+}
+
+/// Where it was used and how that went, and the notes that name it.
+private struct TechniqueUse: View {
+    let term: String
+    let name: String
+    let bench: WorkbenchModel
+    @Environment(Desk.self) private var desk
+
+    private struct Use: Identifiable { let scenario: ScenarioRef; let ids: [Submission.ID]; let tally: Tally; var id: ScenarioRef { scenario } }
+
+    var body: some View {
+        let contents = bench.contents, filings = contents.filingsUnder[term] ?? []
+        let (filed, suggested, notes) = filings.reduce(into: ([Submission.ID](), [Submission.ID](), [ResearchNote.ID]())) { lists, one in
+            switch (one.subject, one.state) {
+            case (.submission(let id), .filed): lists.0.append(id)
+            case (.submission(let id), .suggested): lists.1.append(id)
+            case (.note(let id), .filed): lists.2.append(id)
+            default: break
+            }
+        }
+        let uses = Dictionary(grouping: filed) { contents.submission[$0]?.scenario }.compactMap { scenario, ids in scenario.map { Use(scenario: $0, ids: ids, tally: contents.tally(of: ids)) } }
+            .sorted { $0.scenario.id.localizedStandardCompare($1.scenario.id) == .orderedAscending }
+        if !filings.isEmpty {
+            VStack(alignment: .leading, spacing: 8) {
+                if !filed.isEmpty || !suggested.isEmpty {
+                    Card {
+                        VStack(alignment: .leading, spacing: 4) {
+                            HStack(spacing: 6) {
+                                NameLabel(emoji: Emoji.attempts, text: "Where you used it").fontWeight(.semibold)
+                                Text(filed.isEmpty ? "" : "\(filed.count.formatted()) \(filed.count == 1 ? "submission" : "submissions"), \(contents.tally(of: filed).words)").foregroundStyle(Palette.quiet).lineLimit(1)
+                                Spacer(minLength: 4)
+                                if !suggested.isEmpty { Button("\(suggested.count.formatted()) to Confirm") { desk.showSubmissions(suggested, named: "\(name), suggested") } }
+                                if !filed.isEmpty { Button("Show All") { desk.showSubmissions(filed, named: name) } }
+                            }
+                            .controlSize(.small)
+                            ForEach(uses) { use in
+                                Button { desk.showSubmissions(use.ids, named: "\(name), \(use.scenario.code)") } label: {
+                                    HStack(spacing: 8) {
+                                        Text(contents.name(of: use.scenario)).lineLimit(1)
+                                        Text(use.scenario.challenge).foregroundStyle(Palette.quiet).lineLimit(1)
+                                        Spacer(minLength: 4)
+                                        Text("\(use.ids.count)").monospacedDigit().help(use.ids.count == 1 ? "1 submission" : "\(use.ids.count) submissions")
+                                        TallyMark(tally: use.tally)
+                                    }
+                                    .frame(height: 20).contentShape(.rect)
+                                }
+                                .buttonStyle(.plain).help("Show them")
+                            }
+                        }
+                    }
+                }
+                if !notes.isEmpty {
+                    Card {
+                        VStack(alignment: .leading, spacing: 4) {
+                            NameLabel(emoji: Emoji.pane(.notes), text: "Your notes on it (\(notes.count.formatted()))").fontWeight(.semibold)
+                            NoteLinks(ids: notes, contents: contents, most: 12)
+                        }
+                    }
+                }
+            }
+            .font(.system(size: 11))
         }
     }
 }

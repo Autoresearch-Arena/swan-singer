@@ -1,9 +1,10 @@
-// Author: Claude Opus 5.6 Low
-// Date: 22-December-2026
+// Author: Claude Opus 5.6 Low, on behalf of Mark Barney
+// Date: 27-December-2026
 // PURPOSE: Connects to the OpenCode service already running on this Mac (its v2 API). OpenCode writes its
 //          address and password to a private state file on each start; they are read fresh for every call, never
 //          stored or shown, and only sent to this Mac. If the service is off, `opencode service start` starts it.
-// SRP/DRY check: Pass - OpenCode only; direct model servers are LocalModels.swift.
+// SRP/DRY check: Pass - OpenCode only, one call at a time; a run from start to end is OpenCodeRun.swift, and direct model
+//          servers are LocalModels.swift.
 import Foundation
 
 public struct PermissionAsk: Decodable, Sendable, Hashable, Identifiable {
@@ -31,23 +32,33 @@ public struct OpenCodeTurn: Sendable {
 }
 
 public struct OpenCodeClient: Sendable {
-    public init() {}
+    /// Where OpenCode writes how to reach it.
+    private let file: URL
+    public init() { file = FileManager.default.homeDirectoryForCurrentUser.appending(path: ".local/state/opencode/service.json") }
+    /// For tests, which bring a service of their own.
+    init(file: URL) { self.file = file }
 
     public func models() async throws -> [ModelChoice] {
-        struct Model: Decodable {
-            struct Cost: Decodable { let input: Double; let output: Double }
-            let id: String, providerID: String, name: String
-            let enabled: Bool
-            let cost: [Cost]
-        }
         let providers: Envelope<[Provider]> = try await get("/api/provider")
-        let names = Dictionary(providers.data.map { ($0.id, $0.name ?? $0.id) }, uniquingKeysWith: { first, _ in first })
-        let models: Envelope<[Model]> = try await get("/api/model")
+        let known = Dictionary(providers.data.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let models: Envelope<[Model]> = try await get("/api/model"), atHome = LocalModels.openCodeAtHome
         return models.data.filter(\.enabled).map { model in
-            ModelChoice(route: .openCode(provider: model.providerID), model: model.id, name: model.name,
-                        source: names[model.providerID] ?? model.providerID,
-                        costsMoney: model.cost.contains { $0.input > 0 || $0.output > 0 })
+            let provider = known[model.providerID]
+            // The address OpenCode itself gives says where the text goes. Where it gives none, its settings file does.
+            let address = model.settings?.baseURL ?? provider?.settings?.baseURL
+            return ModelChoice(route: .openCode(provider: model.providerID), model: model.id, name: model.name,
+                               source: provider?.name ?? model.providerID,
+                               costsMoney: model.cost.contains { $0.input > 0 || $0.output > 0 },
+                               atHome: address.map { URL(string: $0).map(LocalModels.isPrivate) ?? false } ?? atHome.contains(model.providerID))
         }
+    }
+
+    /// The least thinking OpenCode offers for a model. Nil when it offers no choice, and then nothing is sent.
+    func leastThinking(of choice: ModelChoice) async throws -> String? {
+        guard case .openCode(let provider) = choice.route else { return nil }
+        let models: Envelope<[Model]> = try await get("/api/model")
+        let offered = models.data.first { $0.id == choice.model && $0.providerID == provider }?.variants?.map(\.id) ?? []
+        return ["none", "minimal", "low"].first(where: offered.contains)
     }
 
     /// The agents a person can choose between, such as Plan (looks only) and Build (can change files).
@@ -56,13 +67,20 @@ public struct OpenCodeClient: Sendable {
         return reply.data.filter { !$0.hidden && $0.mode != "subagent" }
     }
 
-    public func createSession(title: String, model: ModelChoice, agent: String, folder: URL) async throws -> String {
+    /// `thinking` is one of the model's own levels. With `refusingAll` every tool is refused from the start, whatever the agent may do.
+    public func createSession(title: String, model: ModelChoice, agent: String, folder: URL, thinking: String? = nil,
+                              refusingAll: Bool = false) async throws -> String {
         struct Created: Decodable { let id: String }
-        let reply: Envelope<Created> = try await send("POST", "/api/session", [
-            "title": title, "agent": agent, "model": try Self.reference(model), "location": ["directory": folder.path],
-        ])
+        var reference = try Self.reference(model)
+        reference["variant"] = thinking
+        var body: [String: Any] = ["title": title, "agent": agent, "model": reference, "location": ["directory": folder.path]]
+        if refusingAll { body["permissions"] = [["action": "*", "resource": "*", "effect": "deny"]] }
+        let reply: Envelope<Created> = try await send("POST", "/api/session", body)
         return reply.data.id
     }
+
+    /// Deletes a session with everything in it, helper agents' sessions as well.
+    public func remove(_ session: String) async throws { _ = try await call("DELETE", "/api/session/\(session)", nil) }
 
     public func use(model: ModelChoice, agent: String, in session: String) async throws {
         try await post("/api/session/\(session)/model", ["model": try Self.reference(model)])
@@ -168,7 +186,23 @@ public struct OpenCodeClient: Sendable {
         let data: [Message]
         let cursor: Cursor
     }
-    private struct Provider: Decodable { let id: String; let name: String? }
+    /// Only the address is read, and one that is missing or odd must not cost the whole list.
+    private struct Place: Decodable {
+        let baseURL: String?
+        private enum Key: CodingKey { case baseURL }
+        init(from decoder: Decoder) throws { baseURL = try? decoder.container(keyedBy: Key.self).decode(String.self, forKey: .baseURL) }
+    }
+    private struct Provider: Decodable { let id: String; let name: String?; let settings: Place? }
+    private struct Model: Decodable {
+        /// Dollars for a million tokens. The list is empty for a subscription and for a server of your own.
+        struct Cost: Decodable { let input: Double; let output: Double }
+        struct Variant: Decodable { let id: String }
+        let id: String, providerID: String, name: String
+        let enabled: Bool
+        let cost: [Cost]
+        let variants: [Variant]?
+        let settings: Place?
+    }
     private struct Message: Decodable {
         struct Part: Decodable {
             struct State: Decodable { let status: String? }
@@ -190,10 +224,9 @@ public struct OpenCodeClient: Sendable {
     }
 
     private func service() throws -> Service {
-        let file = FileManager.default.homeDirectoryForCurrentUser.appending(path: ".local/state/opencode/service.json")
         guard let data = try? Data(contentsOf: file), let service = try? JSONDecoder().decode(Service.self, from: data),
               ["127.0.0.1", "localhost"].contains(service.url.host() ?? "") else {
-            throw EngineError(message: Self.missing)
+            throw EngineError(message: Self.missing, cause: .unreached)
         }
         return service
     }
@@ -224,7 +257,7 @@ public struct OpenCodeClient: Sendable {
             try HTTP.check(response, body: data)
             return data
         } catch let error as URLError where error.code == .cannotConnectToHost {
-            throw EngineError(message: Self.missing)
+            throw EngineError(message: Self.missing, cause: .unreached)
         }
     }
 

@@ -1,8 +1,9 @@
-// Author: Claude Opus 5.6 (Low, later Max and High)
-// Date: 23-December-2026
+// Author: Claude Opus 5.6 (Low, later Max and High, then Low, on behalf of Mark Barney)
+// Date: 27-December-2026
 // PURPOSE: The Models screen: every model on every server you have in one table, loading and unloading in LM Studio,
-//          picking the main model, the fallback and the translator, finding servers on your Tailscale network, and
-//          adding one by address. Your own Tailscale machines are looked at once per launch, the others only when you ask.
+//          picking the main model, the fallback and the translator, and the librarian from every model there is, finding
+//          servers on your Tailscale network, and adding one by address. Your own Tailscale machines are looked at once
+//          per launch, the others only when you ask.
 // SRP/DRY check: Pass - the work is in SwanCore (LocalModels, LMStudio, Tailscale, ServerList); the picks are ModelRoles.
 import SwanCore
 import SwiftUI
@@ -239,6 +240,8 @@ struct ModelsView: View {
     var body: some View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 10) {
+                // A card and not a button on each line, because the librarian need not be on a server of your own.
+                Card { LibrarianPicker(roles: desk.roles, models: model, chat: desk.chat) }
                 // One list, or a server that turns out to be off would keep the empty card it had while it was being checked.
                 ForEach(model.servers.filter { !model.isOff($0) } + model.servers.filter(model.isOff), id: \.url) { server in
                     if model.isOff(server) {

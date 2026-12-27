@@ -1,5 +1,5 @@
-// Author: Claude Opus 5.6 (Max, later High, then Low; comparing, the names of tries and Save to Library by Low)
-// Date: 26-December-2026
+// Author: Claude Opus 5.6 (Max, later High, then Low; comparing, the names of tries, Save to Library and opening it on one attempt by Low), on behalf of Mark Barney
+// Date: 26-December-2026, changed 27-December-2026
 // PURPOSE: Past submissions on every text screen: the Past button with its list, the strip that shows which submission
 //          you are working from, the Send To menu of one attempt, and the menu command. The same list also finds the second attempt for Compare.
 // SRP/DRY check: Pass - state that outlives the list is PastModel; one attempt in full is the Results screen's detail view.
@@ -102,6 +102,8 @@ struct PastList: View {
     let screen: Section
     /// Set when the list was opened to find the second of two attempts.
     var comparing: PastAttempt?
+    /// Set when the list was opened to show this one.
+    var showing: PastAttempt?
     @Environment(Desk.self) private var desk
     @Environment(\.dismiss) private var dismiss
     @State private var list = PastListModel()
@@ -138,7 +140,11 @@ struct PastList: View {
         .frame(width: 460, height: 380)
         .onChange(of: desk.past.attempts, initial: true) {
             list.desk = desk
+            // It may be at another scenario than the one that is open.
+            let isNew = list.shown.isEmpty
+            if showing != nil, isNew { list.onlyThis = false }
             if let comparing, list.first == nil { list.first = comparing } else { list.filter() }
+            if let showing, isNew { list.selection = showing.id }
         }
         // An attempt may just have been joined to its try, or an assistant has named or marked one.
         .onChange(of: desk.tries.revision) { list.filter() }
@@ -242,7 +248,7 @@ private struct PastRows: View {
                 .listStyle(.plain)
                 .environment(\.defaultMinListRowHeight, 20)
                 .contextMenu(forSelectionType: PastAttempt.ID.self) { _ in } primaryAction: { _ in bringIn() }
-                .onChange(of: list.selection) { if let selection = list.selection { reader.scrollTo(selection) } }
+                .onChange(of: list.selection, initial: true) { if let selection = list.selection { reader.scrollTo(selection) } }
         }
     }
 }

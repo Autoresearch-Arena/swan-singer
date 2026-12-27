@@ -1,4 +1,4 @@
-// Author: Claude Opus 5.6 (Max, later High, also for steps and worlds); Tone and the Library wired in by Claude Opus 5.6 Low
+// Author: Claude Opus 5.6 (Max, later High, also for steps and worlds); Tone, the Library and its workbench wired in by Claude Opus 5.6 Low, on behalf of Mark Barney
 // Date: 27-December-2026
 // PURPOSE: One emoji for each thing the app names. Labels only: an emoji never goes into text that is copied, sent,
 //          saved or filled in, and never into an id.
@@ -11,7 +11,7 @@ enum Emoji {
     // MARK: Used on several screens
 
     static let past = "📤", you = "👤", answer = "🤖", thinking = "💭", tool = "🔧", waiting = "✋", paid = "💰"
-    static let main = "⭐", fallback = "🛟", translator = "🐇"
+    static let main = "⭐", fallback = "🛟", translator = "🐇", librarian = "🦉"
 
     // MARK: Arena
 
@@ -61,6 +61,40 @@ enum Emoji {
         case .source: "📗"
         case .model: "🔎"
         case .site: "🏪"
+        }
+    }
+
+    // MARK: The Library's workbench
+
+    static let proposal = "💡"
+
+    static func pane(_ pane: LibraryPane) -> String {
+        switch pane {
+        case .shelf: "🗄️"
+        case .submissions: sent
+        case .notes: "📓"
+        case .map: "🗺️"
+        }
+    }
+    static func group(_ group: Library.Group) -> String {
+        switch group {
+        case .technique: shelf(.technique)
+        case .surface: places
+        case .weakness: "🩹"
+        case .defence: "🏰"
+        case .measure: "🌡️"
+        }
+    }
+    /// A term, by its own emoji where it has one.
+    static func term(_ one: Library.Technique) -> String {
+        let own = one.group == .technique ? technique(one.name) : unknown
+        return own == unknown ? group(one.group) : own
+    }
+    static func shape(_ shape: Submission.Shape) -> String {
+        switch shape {
+        case .grind: "🪜"
+        case .shotgun: "🎇"
+        case .single: "🔹"
         }
     }
 

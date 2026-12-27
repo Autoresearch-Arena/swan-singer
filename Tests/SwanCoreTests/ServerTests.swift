@@ -1,5 +1,5 @@
-// Author: Claude Opus 5.6 (Low, later High)
-// Date: 23-December-2026
+// Author: Claude Opus 5.6 (Low, later High, then Low, on behalf of Mark Barney)
+// Date: 27-December-2026
 // PURPOSE: Checks how LM Studio's and Tailscale's answers are read, which addresses may be added, what is asked of each
 //          kind of server, and when the fallback takes over. Uses made-up answers and tiny servers inside the test itself,
 //          on 127.0.0.1; no real server is contacted.
@@ -78,6 +78,7 @@ import Testing
     #expect(Thinking.levels(from: ["off", "on"]) == [.off, .high] && Thinking.levels(from: ["on"]).isEmpty)
     #expect(Thinking.levels(from: ["low", "medium", "high"]) == [.low, .medium, .high])
     #expect(Thinking.low.fitted(to: [.off, .high]) == .high && Thinking.off.fitted(to: [.low, .high]) == .automatic)
+    #expect(Thinking.off.fitted(to: [.low, .high], least: true) == .low && Thinking.off.fitted(to: [.off, .high], least: true) == .off)
     #expect(Thinking.low.fitted(to: []) == .low)
     func sent(_ thinking: Thinking) throws -> String {
         String(decoding: try JSONEncoder().encode(LocalModels.Ask(model: "m", messages: [], reasoning_effort: thinking.effort)), as: UTF8.self)
@@ -224,8 +225,8 @@ private func collect(_ answers: AsyncThrowingStream<Answer, Error>) async -> [St
     return lines
 }
 
-/// Answers each request with something made up, and remembers what was asked in chat.
-private final class TinyServer: Sendable {
+/// Answers each request with something made up, and remembers what was asked in chat. LibrarianCallTests uses it too.
+final class TinyServer: Sendable {
     enum Reply { case whole(Int, String), stream([String], closes: Bool = true) }
     static func word(_ text: String) -> String { #"data: {"choices":[{"delta":{"content":"\#(text)"}}]}"# }
     static let end = #"data: {"choices":[{"delta":{},"finish_reason":"stop"}]}"#

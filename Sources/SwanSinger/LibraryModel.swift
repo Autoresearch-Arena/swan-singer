@@ -1,5 +1,5 @@
-// Author: Claude Opus 5.6 Low; days by Claude Opus 5.6 High (27-December-2026)
-// Date: 26-December-2026
+// Author: Claude Opus 5.6 Low, days by High, on behalf of Mark Barney
+// Date: 26-December-2026, changed 27-December-2026
 // PURPOSE: State behind the Library screen: the library itself, what is picked and searched for, saving by itself, taking
 //          a change back, and adding files. Also what the rest of the app does with it: keeping a past attempt or a text as
 //          a prompt, and putting a prompt in the Arena's form.
@@ -7,6 +7,13 @@
 //          things through here too, so they show at once and can be taken back.
 import SwanCore
 import SwiftUI
+
+/// The views on top of the Library. The shelf holds the library itself, the others show the workbench.
+enum LibraryPane: String, CaseIterable, Identifiable {
+    // Not just "Notes", which is a screen of its own in the sidebar.
+    case shelf = "Shelf", submissions = "Submissions", notes = "Research Notes", map = "Map"
+    var id: Self { self }
+}
 
 @MainActor @Observable
 final class LibraryModel {
@@ -26,7 +33,10 @@ final class LibraryModel {
         init(_ model: LibraryModel) { self.model = model }
     }
 
-    private(set) var library = Library()
+    private(set) var library = Library() { didSet { edits += 1 } }
+    /// Another number after every change, so that the map can tell that it is out of date.
+    private(set) var edits = 0
+    var pane = LibraryPane.shelf
     /// Which list is shown while nothing is searched for.
     var part = Library.Kind.prompt { didSet { query = "" } }
     /// The item last picked in each list, and the one picked among what was found.
@@ -132,8 +142,8 @@ final class LibraryModel {
         if let open, library.item(open) != nil { selection = open }
     }
 
-    /// In the order of the list: prompts by folder and title, notes by challenge, scenario and model, techniques as they come,
-    /// and the newest source first.
+    /// In the order of the list: prompts by folder and title, notes by challenge, scenario and model, techniques and the other
+    /// terms by group and family, and the newest source first.
     func listed(_ kind: Library.Kind) -> [Library.Item] {
         func sorted<One>(_ list: [One], by words: (One) -> [String]) -> [One] {
             list.map { ($0, words($0)) }.sorted { one, two in
@@ -146,7 +156,16 @@ final class LibraryModel {
         }
         switch kind {
         case .prompt: return sorted(library.prompts) { [Library.folder($0.folder), $0.title, $0.id] }.map(Library.Item.prompt)
-        case .technique: return library.techniques.filter { showsHidden || !$0.isHidden }.map(Library.Item.technique)
+        case .technique:
+            // The families in the glossary's order, those of your own after them, and what stands under no heading first,
+            // because that is mostly what you just added.
+            let glossary = Glossary.shared, terms = library.techniques.filter { showsHidden || !$0.isHidden }
+            let byGroup = Dictionary(grouping: terms, by: \.group)
+            return glossary.groups.flatMap { group in
+                let terms = byGroup[group] ?? [], families = Dictionary(grouping: terms, by: \.family), known = glossary.families(in: group)
+                let own = Set(families.keys).subtracting(known + [""]).sorted { $0.localizedStandardCompare($1) == .orderedAscending }
+                return ([""] + known + own).flatMap { families[$0] ?? [] }
+            }.map(Library.Item.technique)
         case .source: return library.sources.sorted { ($0.changed, $0.id) > ($1.changed, $1.id) }.map(Library.Item.source)
         case .model: return sorted(library.models) { [$0.challenge, $0.scenario, $0.model, $0.id] }.map(Library.Item.model)
         case .site: return sorted(library.sites) { [Library.Item.site($0).title, $0.id] }.map(Library.Item.site)
@@ -156,7 +175,7 @@ final class LibraryModel {
     /// Opens an item on the screen.
     func show(_ id: String) {
         guard let kind = Library.Kind(id: id) else { return }
-        part = kind
+        (pane, part) = (.shelf, kind)
         selection = id
     }
 
@@ -246,6 +265,8 @@ final class LibraryModel {
             add(.prompt(one))
         case .technique(var one):
             (one.id, one.name, one.isHidden, one.changed) = (Library.Kind.technique.newID(), one.name + " copy", false, .now)
+            // No textbook has your copy, and its papers are about the other one.
+            if one.origin == .textbook { (one.origin, one.papers) = (.observed, []) }
             add(.technique(one))
         case .model(var one):
             // Most of it holds for the next model as well, but not its name.
@@ -297,6 +318,19 @@ final class LibraryModel {
             let (one, other) = (old.file(path), new.file(path))
             return one?.blob != other?.blob || (one?.text).map { Array($0.utf8) } != (other?.text).map { Array($0.utf8) }
         }
+    }
+
+    /// Puts a term in, or takes it out with nil, for a change whose way back somebody else holds: a technique made from a
+    /// proposed name goes and comes together with what was filed under it.
+    func place(_ item: Library.Item?, at id: String) {
+        staying {
+            if let item { library.put(item) } else { _ = try? library.remove(id) }   // there is none when you deleted it since
+        }
+        if let item { index.put(item) } else { index.remove(id) }
+        if let mark = marks[id] { undo?.removeAllActions(withTarget: mark) }
+        if step?.id == id { step = nil }
+        saveSoon()
+        if isSearching { search(again: true) }
     }
 
     func takeBack() {

@@ -1,7 +1,8 @@
-// Author: Claude Opus 5.6 (Max, later High)
-// Date: 23-December-2026
-// PURPOSE: The card at the foot of the sidebar: your main model, its fallback and the translator, whether each is
-//          there, and a way to pick them. The Settings window has the same pickers.
+// Author: Claude Opus 5.6 (Max, later High, then Low, on behalf of Mark Barney)
+// Date: 27-December-2026
+// PURPOSE: The card at the foot of the sidebar: your main model, its fallback, the translator and the librarian, whether
+//          each is there, and a way to pick them. The Settings window has the same pickers, and the Models screen the
+//          librarian's.
 // SRP/DRY check: Pass - which models are picked is ModelRoles, whether they are there is ModelsModel, and the full list
 //          is the Models screen.
 import SwanCore
@@ -13,7 +14,7 @@ struct ModelCard: View {
 
     var body: some View {
         let (main, fallback) = (desk.roles.main, desk.roles.fallback)
-        let none = desk.roles.nonePicked
+        let none = desk.roles.nonePicked && desk.roles.librarian == nil
         VStack(alignment: .leading, spacing: 0) {
             Button { open = true } label: {
                 VStack(alignment: .leading, spacing: 3) {
@@ -25,6 +26,9 @@ struct ModelCard: View {
                         if let translator = desk.roles.translator {
                             RoleLine(emoji: Emoji.translator, role: "Translator", choice: translator, presence: desk.models.presence(of: translator))
                         }
+                        if let librarian = desk.roles.librarian {
+                            RoleLine(emoji: Emoji.librarian, role: "Librarian", choice: librarian, presence: desk.chat.presence(of: librarian, servers: desk.models))
+                        }
                     }
                 }
                 .font(.system(size: 11))
@@ -34,7 +38,7 @@ struct ModelCard: View {
             }
             .buttonStyle(.plain)
             .help("Your main model and the one that steps in for it. Click to choose.")
-            .popover(isPresented: $open, arrowEdge: .trailing) { RolesPicker(roles: desk.roles, models: desk.models) { desk.screen = .models; open = false } }
+            .popover(isPresented: $open, arrowEdge: .trailing) { RolesPicker(roles: desk.roles, models: desk.models, chat: desk.chat) { desk.screen = .models; open = false } }
             if none {
                 SettingsLink { Text("Set Up…") }.controlSize(.small).padding(.horizontal, 7).padding(.bottom, 6)
                     .help("Opens Settings, which goes through it step by step.")
@@ -93,6 +97,7 @@ struct PresenceDot: View {
 private struct RolesPicker: View {
     let roles: ModelRoles
     let models: ModelsModel
+    let chat: ChatModel
     let showAll: () -> Void
 
     /// True once every server has been asked and none has a model.
@@ -109,6 +114,7 @@ private struct RolesPicker: View {
             RolePickers(roles: roles, models: models)
             Text("Used by Chat, the Arena and Scripts. The fallback is asked only if the main model does not answer. The translator is a small fast model that Scripts asks first; without one it asks the main model.")
                 .font(.callout).foregroundStyle(Palette.quiet).fixedSize(horizontal: false, vertical: true)
+            LibrarianPicker(roles: roles, models: models, chat: chat)
             Button("All Models", action: showAll)
         }
         .padding(12)
@@ -144,15 +150,42 @@ struct RolePickers: View {
     }
 }
 
+/// The librarian's menu. It has every model the app knows, so under it stands where the texts go and what that costs.
+struct LibrarianPicker: View {
+    let roles: ModelRoles
+    let models: ModelsModel
+    let chat: ChatModel
+
+    private var words: String {
+        guard let librarian = roles.librarian else {
+            return "Files your submissions and notes in the Library when you ask. Any model can do it, and no other one steps in."
+        }
+        return [librarian.whereItGoes, librarian.whatItCosts].compactMap(\.self).joined(separator: ". ") + "."
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            RolePicker(emoji: Emoji.librarian, title: "Librarian", chosen: roles.librarian, models: models, elsewhere: chat.elsewhere,
+                       presence: { chat.presence(of: $0, servers: models) }) { roles.librarian = $0 }
+            Words(words).padding(.leading, 98)   // under the menu, not under its name
+        }
+        // Subscriptions and OpenCode are on Chat's list, which is read when somebody needs it.
+        .task { if chat.elsewhere.isEmpty { await chat.loadModels() } }
+    }
+}
+
 private struct RolePicker: View {
     let emoji, title: String
     let chosen: ModelChoice?
     let models: ModelsModel
+    /// What is not on a server of your own, for a role that may have it.
+    var elsewhere: [(title: String, choices: [ModelChoice])] = []
+    var presence: ((ModelChoice) -> ModelsModel.Presence)?
     let choose: (ModelChoice?) -> Void
 
     var body: some View {
         let servers = models.servers.map { (server: $0, choices: models.rows(of: $0).compactMap { row in row.choice.map { (choice: $0, loaded: row.loaded) } }) }
-        let known = servers.flatMap(\.choices).map(\.choice)
+        let known = servers.flatMap(\.choices).map(\.choice) + elsewhere.flatMap(\.choices)
         HStack {
             NameLabel(emoji: emoji, text: title).frame(width: 90, alignment: .leading)
             // By id, because a server can be renamed after its model was picked.
@@ -160,11 +193,16 @@ private struct RolePicker: View {
                 Text("None").tag(String?.none)
                 // One that is not there now still has to be in the list, or the menu would show nothing.
                 if let chosen, !known.contains(where: { $0.id == chosen.id }) {
-                    Text("\(chosen.name) (\(models.presence(of: chosen).words))").tag(String?.some(chosen.id))
+                    Text("\(chosen.name) (\((presence ?? models.presence)(chosen).words))").tag(String?.some(chosen.id))
                 }
                 ForEach(servers.filter { !$0.choices.isEmpty }, id: \.server.url) { item in
                     SwiftUI.Section(item.server.name) {
                         ForEach(item.choices, id: \.choice.id) { Text($0.loaded ? $0.choice.name : "\($0.choice.name) (on disk)").tag(String?.some($0.choice.id)) }
+                    }
+                }
+                ForEach(elsewhere, id: \.title) { group in
+                    SwiftUI.Section(group.title) {
+                        ForEach(group.choices) { Text($0.costsMoney ? "\($0.name) \(Emoji.paid)" : $0.name).tag(String?.some($0.id)) }
                     }
                 }
             }

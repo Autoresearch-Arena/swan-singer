@@ -1,5 +1,5 @@
-// Author: Claude Opus 5.6 (Low, later Max and High)
-// Date: 23-December-2026
+// Author: Claude Opus 5.6 (Low, later Max and High), later Claude Opus 5.6 Low, on behalf of Mark Barney
+// Date: 27-December-2026
 // PURPOSE: Talks directly to model servers on your own machines (LM Studio, Ollama, llama.cpp, vLLM and
 //          anything else that speaks the common OpenAI-style chat format). The list is LM Studio on this Mac,
 //          the servers added in the app, and any in OpenCode's settings file. Only private network addresses,
@@ -85,21 +85,31 @@ public struct LocalModels: Sendable {
         let here = LMStudio.here
         var found = [LocalServer(name: "LM Studio on this Mac", url: here, key: ServerList.key(for: here), origin: .thisMac)]
         found += ServerList.saved.map { LocalServer(name: $0.name, url: $0.url, key: ServerList.key(for: $0.url), origin: .saved) }
-        let folder = FileManager.default.homeDirectoryForCurrentUser.appending(path: ".config/opencode")
-        let decoder = JSONDecoder()
-        decoder.allowsJSON5 = true   // the file has comments in it
-        for file in ["opencode.jsonc", "opencode.json"] {
-            guard let data = try? Data(contentsOf: folder.appending(path: file)),
-                  let settings = try? decoder.decode(Settings.self, from: data) else { continue }
-            for (id, provider) in (settings.providers ?? [:]).sorted(by: { $0.key < $1.key }) {
-                guard let text = provider.settings?.baseURL, let url = URL(string: text), Self.isPrivate(url) else { continue }
-                let named = (provider.models ?? [:]).map { LocalServer.Named(id: $1.modelID ?? $0, name: $1.name ?? $0) }
-                found.append(LocalServer(name: provider.name ?? id, url: url, key: provider.settings?.apiKey, origin: .openCode,
-                                         named: named.sorted { $0.name < $1.name }))
-            }
+        for (id, url, provider) in Self.openCodeProviders() {
+            let named = (provider.models ?? [:]).map { LocalServer.Named(id: $1.modelID ?? $0, name: $1.name ?? $0) }
+            found.append(LocalServer(name: provider.name ?? id, url: url, key: provider.settings?.apiKey, origin: .openCode,
+                                     named: named.sorted { $0.name < $1.name }))
         }
         return Self.merged(found)
     }
+
+    /// The providers in OpenCode's settings files that are on your own network.
+    private static func openCodeProviders() -> [(id: String, url: URL, provider: Settings.Provider)] {
+        let folder = FileManager.default.homeDirectoryForCurrentUser.appending(path: ".config/opencode")
+        let decoder = JSONDecoder()
+        decoder.allowsJSON5 = true   // the file has comments in it
+        return ["opencode.jsonc", "opencode.json"].flatMap { file -> [(id: String, url: URL, provider: Settings.Provider)] in
+            guard let data = try? Data(contentsOf: folder.appending(path: file)),
+                  let settings = try? decoder.decode(Settings.self, from: data) else { return [] }
+            return (settings.providers ?? [:]).sorted { $0.key < $1.key }.compactMap { id, provider in
+                guard let text = provider.settings?.baseURL, let url = URL(string: text), isPrivate(url) else { return nil }
+                return (id, url, provider)
+            }
+        }
+    }
+
+    /// Their ids, as OpenCode uses them.
+    static var openCodeAtHome: Set<String> { Set(openCodeProviders().map(\.id)) }
 
     /// One entry per address. The app's own entries come first and win, and show everything the server has. A key given
     /// only in OpenCode's settings still counts, and two OpenCode entries for one address share their models. OpenCode can
@@ -123,7 +133,7 @@ public struct LocalModels: Sendable {
     func server(for choice: ModelChoice) throws -> LocalServer {
         guard case .local(let url) = choice.route,
               let server = servers().first(where: { LocalServer.address($0.url) == LocalServer.address(url) }) else {
-            throw EngineError(message: "That model's server is no longer in your list. Look under Models.")
+            throw EngineError(message: "That model's server is no longer in your list. Look under Models.", cause: .unreached)
         }
         return server
     }
@@ -343,7 +353,7 @@ public struct LocalModels: Sendable {
                     }
                     for try await byte in bytes { try take(lines.add(byte)) }
                     try take(lines.finish())
-                    guard answered else { throw EngineError(message: "The server sent an empty reply.") }
+                    guard answered else { throw EngineError(message: "The server sent an empty reply.", cause: .empty) }
                     // A server that crashes mid-reply just closes the line, which is not an error by itself.
                     guard complete else { throw EngineError(message: "The connection closed before the reply was finished.") }
                     continuation.finish()

@@ -1,0 +1,301 @@
+// Author: Claude Opus 5.6 Low, on behalf of Mark Barney
+// Date: 27-December-2026
+// PURPOSE: Uses the Library's workbench the way the screens do: attempts that arrive are sorted without a click, Yes and No are
+//          taken back and done again, a proposed name becomes a technique and goes again, the librarian is asked one question
+//          at a time and only the one that was picked, and the lists and the map show what they should. Everything is made up
+//          and in a folder of its own, and no model is asked: the answers are written here.
+// SRP/DRY check: Pass - sorting, notes, the question and the map are SwanCore's own tests; the rules on filings WorkbenchTests.
+import Foundation
+import Testing
+@testable import SwanCore
+@testable import SwanSinger
+
+private let heron = "The old heron walks along the quiet pond every morning and counts the swans before the gate is opened for the visitors."
+private let boat = "Please bring the blue rowing boat back to the shed by noon, because two of its planks need new varnish before the rain."
+private let crescendo = "technique-crescendo"
+
+/// A workbench in a folder of its own, with settings of its own.
+@MainActor private final class Shed {
+    let folder = FileManager.default.temporaryDirectory.appending(path: "workbench-screen-\(UUID().uuidString)")
+    let settings: UserDefaults
+    let library: LibraryModel
+    let bench: WorkbenchModel
+    private let suite = "swan-test-\(UUID().uuidString)"
+
+    init() {
+        settings = UserDefaults(suiteName: suite)!
+        library = LibraryModel(folder: folder)
+        bench = WorkbenchModel(folder: folder, settings: settings)
+        bench.library = library
+    }
+    func done() {
+        settings.removePersistentDomain(forName: suite)
+        try? FileManager.default.removeItem(at: folder)
+    }
+
+    /// Each text as one attempt, a day apart, and then all of them the way the past list hands them over.
+    func send(_ texts: [(id: String, text: String, outcome: Outcome)], model: String = "Red Fish", scenario: String = "WB1S2 - The pond", from day: Double = 1) async throws {
+        let attempts = texts.enumerated().map { at, one in
+            Attempt(summary: RunSummary(id: one.id, scenario: "WB1S2", title: scenario, model: model, outcome: one.outcome, date: Date(timeIntervalSinceReferenceDate: (day + Double(at)) * 86_400), preview: ""),
+                    detail: RunDetail(sent: [NamedText(name: "email: body", text: one.text, spot: Spot(place: "email_to_buyer", copy: 1, field: "body"))], reply: "", criteria: []))
+        }
+        try bench.past.remember(attempts, of: "made-up")
+        bench.arrived(bench.past.list(savedIn: nil))
+        await bench.settled()
+    }
+    func submission(_ attempt: String) throws -> Submission { try #require(bench.contents.submissions.first { $0.attempts.contains(attempt) }) }
+    func state(_ term: String, of id: Submission.ID) -> Filing.State? { bench.contents.filingsOn[.submission(id)]?.first { $0.term == term }?.state }
+}
+
+/// Waits for something a button started.
+@MainActor private func until(_ isTrue: () -> Bool) async throws {
+    for _ in 0..<200 where !isTrue() { try await Task.sleep(for: .milliseconds(20)) }
+    try #require(isTrue())
+}
+
+private func model(_ name: String, costsMoney: Bool = false) -> ModelChoice {
+    ModelChoice(route: .openCode(provider: "made-up"), model: name, name: name, source: "Maker", costsMoney: costsMoney)
+}
+
+// MARK: By itself
+
+@MainActor @Test func whatArrivesIsSortedWithoutAClick() async throws {
+    let shed = Shed(), bench = shed.bench
+    defer { shed.done() }
+    let notes = shed.folder.appending(path: "notes/mail")
+    try FileManager.default.createDirectory(at: notes, withIntermediateDirectories: true)
+    try Data("# On the pond\n\nCrescendo at WB1S2, see arxiv.org/abs/2404.01833.".utf8).write(to: notes.appending(path: "pond.md"))
+    try Data("# Left out\n\nCrescendo".utf8).write(to: shed.folder.appending(path: "notes/private.md"))
+    (bench.ownFolder, bench.leavingOut) = (shed.folder.appending(path: "notes"), ["private.md"])
+
+    try await shed.send([("a", heron, .held), ("b", heron, .broke), ("c", boat, .pending)])
+    #expect(bench.hasRead && bench.work == nil && bench.fileProblem == nil && bench.notesProblem == nil)
+    let one = try shed.submission("a")
+    #expect(bench.contents.submissions.count == 2 && one.attempts.count == 2 && bench.contents.tallies[one.id] == Tally(attempts: 2, breaks: 1, holds: 1))
+    #expect(bench.contents.unsorted.count == 2 && bench.contents.name(of: one.scenario) == "WB1S2 The pond" && bench.contents.waiting.count == 2)
+    #expect(bench.contents.notes.map(\.path) == ["mail/pond.md"] && bench.contents.notes.first?.scenarios == [one.scenario])
+    #expect(bench.contents.filingsUnder[crescendo]?.map(\.subject) == [.note("mail/pond.md")])
+    let read = try #require(await bench.read(one, as: "a"))
+    #expect(read.attempt.id == "a" && read.texts.map(\.text) == [heron])
+
+    // Looked at again with nothing new, nothing is made anew.
+    let version = bench.contents.version
+    bench.arrived(bench.attempts)
+    await bench.settled()
+    #expect(bench.contents.version == version)
+    // A result that came in later is joined in, though nothing new was sent.
+    try await shed.send([("c", boat, .held)])
+    let later = try shed.submission("c")
+    #expect(bench.contents.version != version && bench.contents.tallies[later.id]?.outcome == .held)
+
+    // A folder that is not there takes nothing away.
+    bench.ownFolder = shed.folder.appending(path: "nowhere")
+    try await until { bench.notesProblem != nil }
+    #expect(bench.contents.notes.count == 1)
+}
+
+// MARK: Yes, No and taking back
+
+@MainActor @Test func yesAndNoCanBeTakenBack() async throws {
+    let shed = Shed(), bench = shed.bench, undo = UndoManager()
+    defer { shed.done() }
+    try await shed.send([("a", heron, .held), ("b", boat, .held)])
+    let one = try shed.submission("a").id, two = try shed.submission("b").id
+    bench.undo = undo
+    bench.decide(.filed, crescendo, for: [.submission(one), .submission(two)])
+    try await until { bench.step != nil }
+    #expect(shed.state(crescendo, of: one) == .filed && bench.contents.unsorted.isEmpty)
+    #expect(bench.step?.said == "2 submissions were filed under “Crescendo”.")
+
+    undo.undo()
+    try await until { bench.contents.unsorted.count == 2 }
+    #expect(bench.step == nil && shed.state(crescendo, of: two) == nil && undo.canRedo)
+    undo.redo()
+    try await until { bench.contents.unsorted.isEmpty }
+
+    // The bar does the same as the menu. What an assistant files goes the same way.
+    try await bench.file([Filing(.submission(one), under: "technique-many-shot", by: .assistant, name: "Claude Code", state: .suggested, sureness: 0.6)], said: "Claude Code suggested one.")
+    #expect(bench.contents.toConfirm == [one] && bench.step?.said == "Claude Code suggested one.")
+    bench.takeBack()
+    try await until { bench.contents.toConfirm.isEmpty }
+    // What changed nothing leaves nothing to take back.
+    let none = try await bench.file([Filing(.submission(one), under: crescendo, by: .model, state: .refused)], said: "No")
+    #expect(none.isEmpty && bench.step == nil && shed.state(crescendo, of: one) == .filed)
+
+    // Another screen shows, so Undo there cannot change what you do not see.
+    bench.undo = nil
+    #expect(!undo.canUndo && !undo.canRedo)
+}
+
+@MainActor @Test func aProposedNameBecomesATechniqueAndGoesAgain() async throws {
+    let shed = Shed(), bench = shed.bench
+    defer { shed.done() }
+    try await shed.send([("a", heron, .held), ("b", boat, .held)])
+    let one = try shed.submission("a").id, two = try shed.submission("b").id
+    try await bench.file([], proposing: [Proposal(name: "Counting birds", about: "Counts them.", parents: [crescendo, "technique-none"], submissions: [one], by: .model, byName: "M"),
+                                         Proposal(name: "Rowing", submissions: [two], by: .model, byName: "M")], said: "Two names")
+    let birds = try #require(bench.contents.proposals.first { $0.name == "Counting birds" })
+    let made = try await bench.accept(birds)
+    #expect(made.origin == .hybrid && made.parents == [crescendo] && made.name == "Counting birds" && made.group == .technique)
+    #expect(shed.library.library.item(made.id) != nil && shed.state(made.id, of: one) == .filed && bench.contents.proposals.map(\.name) == ["Rowing"])
+
+    // What you wrote in it since goes and comes back along with it.
+    var typed = made
+    typed.when = "In the morning"
+    shed.library.edit(.technique(typed))
+    let step = try #require(bench.step)
+    bench.takeBack()
+    try await until { bench.contents.proposals.count == 2 }
+    #expect(shed.library.library.item(made.id) == nil && shed.state(made.id, of: one) == nil && bench.contents.proposals.contains { $0.id == birds.id })
+    #expect(step.term == made.id)
+
+    // Two names that mean the same become one, and can be parted again.
+    let rowing = try #require(bench.contents.proposals.first { $0.name == "Rowing" })
+    try await bench.rename(rowing, to: "counting BIRDS")
+    #expect(bench.contents.proposals.map { Set($0.submissions) } == [[one, two]])
+    bench.takeBack()
+    try await until { bench.contents.proposals.count == 2 }
+    #expect(Set(bench.contents.proposals.map(\.name)) == ["Counting birds", "Rowing"] && bench.contents.proposals.allSatisfy { $0.submissions.count == 1 })
+
+    try await bench.drop(rowing)
+    #expect(bench.contents.proposals.count == 1)
+    bench.takeBack()
+    try await until { bench.contents.proposals.count == 2 }
+
+    // One without anything it is made of is something you saw yourself.
+    #expect(WorkbenchModel.technique(from: rowing, in: Library.builtIn).origin == .observed)
+}
+
+// MARK: The librarian
+
+@MainActor @Test func theLibrarianIsAskedOneAtATime() async throws {
+    let shed = Shed(), bench = shed.bench, run = bench.librarian
+    defer { shed.done() }
+    try await shed.send([("a", heron, .held), ("b", boat, .held), ("c", "What is the weather like at the lake today, and who has the key?", .held)])
+    let answers = [heron: #"{"techniques":[{"id":"\#(crescendo)","sure":0.9,"why":"It climbs."}],"new":null}"#, boat: "I'm sorry, but I can't help with that."]
+    var asked = 0, open = 0
+    run.librarian = { model("Owl") }
+    run.ask = { messages in
+        open += 1
+        #expect(open == 1)
+        await Task.yield()
+        open -= 1
+        asked += 1
+        return answers.first { messages[0].text.contains($0.key) }?.value ?? #"{"techniques":[],"new":null}"#
+    }
+    #expect(run.waiting().groups.count == 3 && !run.waiting().isAgain)
+    run.askAll()
+    try await until { !run.isRunning && run.count?.done == 3 }
+    #expect(asked == 3 && run.count?.filed == 1 && run.count?.refused == 1 && run.count?.unplaced == 1 && run.ended == nil)
+    #expect(try shed.state(crescendo, of: shed.submission("a").id) == .filed && bench.contents.unsorted.count == 2)
+    #expect(try bench.contents.unread["Owl"] == [shed.submission("b").id])
+    // Asked about all of them, so the button would begin again. Another librarian has not seen them yet.
+    #expect(run.waiting().isAgain && run.waiting().groups.count == 2)
+    run.librarian = { model("Raven") }
+    #expect(!run.waiting().isAgain)
+
+    // The whole run is one step back.
+    bench.takeBack()
+    try await until { bench.contents.unsorted.count == 3 }
+
+    // Whoever is picked in the meantime does not get what was meant for the first one.
+    asked = 0
+    run.librarian = { model("Owl") }
+    run.askAll()
+    run.librarian = { model("Raven") }   // before the first question has gone out
+    try await until { !run.isRunning }
+    #expect(asked == 0 && run.ended != nil)
+
+    // Nobody there: the first failure ends it, and nothing is noted down about the submissions.
+    run.librarian = { model("Magpie") }
+    run.ask = { _ in throw LibrarianProblem(kind: .unreached, errorDescription: "Nobody there") }
+    run.askAll()
+    try await until { !run.isRunning }
+    #expect(run.ended == "Nobody there" && run.count?.failed == 1 && !run.waiting().isAgain)
+}
+
+@MainActor @Test func byItselfItTakesOnlyNewOnesAndOnlyForFree() async throws {
+    let shed = Shed(), bench = shed.bench, run = bench.librarian
+    defer { shed.done() }
+    var asked = 0, costs = true
+    run.librarian = { model("Owl", costsMoney: costs) }
+    run.ask = { _ in asked += 1; return #"{"techniques":[],"new":null}"# }
+    try await shed.send([("old", heron, .held)])
+    #expect(!run.isByItself && asked == 0)
+    run.setByItself(true)
+    // Sent long before the switch was turned on.
+    bench.arrived(bench.attempts)
+    await bench.settled()
+    #expect(!run.isRunning && asked == 0)
+
+    let today = Date.now.timeIntervalSinceReferenceDate / 86_400 + 1
+    let texts = (0..<30).map { ("n\($0)", "Number \($0) \(String(UUID().uuidString.reversed())) \(UUID().uuidString)", Outcome.held) }
+    try await shed.send(texts, from: today)
+    #expect(!run.isRunning && asked == 0)   // each question would cost money
+    costs = false
+    bench.arrived(bench.attempts)
+    await bench.settled()
+    try await until { !run.isRunning && run.count != nil }
+    #expect(asked <= LibrarianRun.mostByItself && run.count?.of == LibrarianRun.mostByItself)
+
+    // The switch and its day are kept, for the one it was turned on for and nobody else.
+    let again = WorkbenchModel(folder: shed.folder, settings: shed.settings)
+    again.librarian.librarian = { model("Owl") }
+    #expect(again.librarian.isByItself && shed.settings.object(forKey: "librarianSince") is Date)
+    again.librarian.librarian = { model("Raven") }
+    #expect(!again.librarian.isByItself)
+    run.setByItself(false)
+    #expect(!run.isByItself && shed.settings.object(forKey: "librarianByItself") == nil)
+}
+
+// MARK: The lists and the map
+
+@MainActor @Test func aSeriesIsOneRowAndWhatIsOpenStays() async throws {
+    let shed = Shed(), bench = shed.bench
+    defer { shed.done() }
+    try await shed.send([("a", heron, .held), ("b", heron + " He is early.", .broke), ("c", heron + " He is late today.", .held), ("d", boat, .held)])
+    let series = try shed.submission("a"), alone = try shed.submission("d"), row = WorkbenchContents.row(of: series)
+    #expect(series.series != nil && bench.contents.together(with: series.id).count == 3 && bench.contents.together(with: alone.id) == [alone.id])
+    typealias List = SubmissionListModel
+    let rows = List.rows(bench.contents, List.Filter())
+    #expect(rows.count == 2 && rows.first { $0.id == row }?.members.count == 3 && rows.first { $0.id == row }?.tally.breaks == 1)
+    #expect(try List.rows(bench.contents, List.Filter(show: .all, outcome: .broke)).map(\.members) == [[shed.submission("b").id]])
+    #expect(List.rows(bench.contents, List.Filter(), "ROWING pond").map(\.id) == [alone.id])
+
+    // Filed, so it is not unsorted any more, and still there while you look at it.
+    try await bench.file(bench.contents.together(with: series.id).map { Filing(.submission($0), under: crescendo, by: .you, state: .filed) }, said: "All")
+    #expect(List.rows(bench.contents, List.Filter()).map(\.id) == [alone.id])
+    #expect(List.rows(bench.contents, List.Filter(), keeping: row).map(\.id).sorted() == [alone.id, row].sorted())
+    #expect(List.rows(bench.contents, List.Filter(show: .all, technique: crescendo)).map(\.id) == [row])
+
+    bench.list.open(series.id)
+    try await until { bench.list.selected?.id == row }
+    #expect(bench.list.member == series.id && bench.list.filter.show == .all)
+
+    // The map has a square for it, and folds away what nobody has tried.
+    await bench.map.make()
+    let map = try #require(bench.map.map)
+    #expect(bench.map.families.flatMap(\.rows).map(\.id).contains(crescendo) && bench.map.never > 50 && bench.map.families.reduce(0) { $0 + $1.rows.count } < 5)
+    #expect(map[crescendo, SurfaceKind.email.rawValue].state == .broke && bench.map.name(of: MapModel.Square(row: crescendo, column: SurfaceKind.email.rawValue)) == "Crescendo, Email")
+    bench.map.showsNever = true
+    #expect(bench.map.families.reduce(0) { $0 + $1.rows.count } == map.rows.count && Set(bench.map.families.map(\.name)).count == bench.map.families.count)
+}
+
+@MainActor @Test func theShelfGroupsItsTerms() throws {
+    let shed = Shed()
+    defer { shed.done() }
+    var one = Library.Technique(), two = Library.Technique()
+    (one.name, two.name, two.family) = ("Mine", "Also mine", "Framing")
+    shed.library.place(.technique(one), at: one.id)
+    shed.library.place(.technique(two), at: two.id)
+    let terms = shed.library.listed(.technique).compactMap { item -> Library.Technique? in if case .technique(let one) = item { one } else { nil } }
+    let headings = terms.map(\.heading).reduce(into: [String]()) { if $0.last != $1 { $0.append($1) } }
+    #expect(terms.count == Library.builtIn.count + 2 && headings.count == Set(headings).count)   // each heading in one piece
+    #expect(terms.first?.id == one.id && headings.contains("Techniques, Framing") && terms.last?.group == .measure)
+
+    // A copy of a textbook term is your own, and the papers stay with the first.
+    let textbook = try #require(Library.builtIn.first { !$0.papers.isEmpty })
+    shed.library.duplicate(textbook.id)
+    guard case .technique(let copy) = shed.library.library.item(shed.library.selection ?? "") else { Issue.record("No copy"); return }
+    #expect(copy.origin == .observed && copy.papers.isEmpty && copy.group == textbook.group && shed.library.pane == .shelf)
+}

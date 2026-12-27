@@ -1,10 +1,11 @@
-// Author: Claude Fable 5.2 Low, later Claude Opus 5.6 Low
-// Date: 26-December-2026
+// Author: Claude Fable 5.2 Low, later Claude Opus 5.6 Low, on behalf of Mark Barney
+// Date: 27-December-2026
 // PURPOSE: Chat through a subscription you already pay for, by asking the maker's own command-line tool (Codex,
 //          Claude Code or Gemini) that is installed and signed in on this Mac. The app never sees or stores the
 //          sign-in. Each question is one run of the tool, in an empty folder, with the tool told to look only:
 //          Claude gets no tools at all, Codex runs read-only, Gemini runs in its plan mode. The whole chat so far
-//          is sent each time, because a run remembers nothing.
+//          is sent each time, because a run remembers nothing. The librarian asks through it too, with less thinking and
+//          without your own instructions and connected tools.
 // SRP/DRY check: Pass - starting a program is Command.swift; servers on your own machines are LocalModels.swift;
 //          OpenCode is OpenCodeClient.swift.
 import Foundation
@@ -27,6 +28,14 @@ public struct SubscriptionTool: Sendable, Hashable {
             case .codex: "your ChatGPT sign-in"
             case .claude: "your Claude sign-in"
             case .gemini: "your Google sign-in"
+            }
+        }
+        /// Who gets the text.
+        var company: String {
+            switch self {
+            case .codex: "OpenAI"
+            case .claude: "Anthropic"
+            case .gemini: "Google"
             }
         }
     }
@@ -61,7 +70,7 @@ public struct SubscriptionTool: Sendable, Hashable {
     public static func tool(for choice: ModelChoice, in folders: [URL] = usualFolders) throws -> SubscriptionTool {
         guard case .tool(let name) = choice.route, let kind = Kind(rawValue: name) else { throw EngineError(message: "That is not a subscription tool.") }
         guard let found = installed(in: folders).first(where: { $0.kind == kind }) else {
-            throw EngineError(message: "\(kind.title)'s command-line tool is no longer installed on this Mac.")
+            throw EngineError(message: "\(kind.title)'s command-line tool is no longer installed on this Mac.", cause: .unreached)
         }
         return found
     }
@@ -93,8 +102,25 @@ public struct SubscriptionTool: Sendable, Hashable {
         }
     }
 
-    /// One answer. Stops the tool if the task is cancelled.
-    public func ask(_ messages: [ChatMessage], minutes: Double = 10) async throws -> String {
+    /// What is added for a question that brings everything it needs: little thinking, and nothing of your own that would change
+    /// the answer, such as standing instructions, hooks, extensions and connected tools. Where a tool takes it as a setting,
+    /// that is used and not an option, because a version that does not know a setting passes over it, and an unknown option
+    /// stops it. Two things stay as they are: Codex keeps the tool servers in its own settings, and Gemini has no way to say
+    /// how much to think.
+    var bare: (arguments: [String], environment: [String: String]) {
+        switch kind {
+        case .codex:
+            (["model_reasoning_effort=\"low\"", "web_search=\"disabled\"", "features.shell_tool=false", "features.unified_exec=false", "features.apps=false"]
+                .flatMap { ["-c", $0] }, [:])
+        case .claude:
+            (["--settings", #"{"disableAllHooks":true}"#],
+             ["CLAUDE_CODE_EFFORT_LEVEL": "low", "CLAUDE_CODE_DISABLE_CLAUDE_MDS": "1", "CLAUDE_CODE_DISABLE_AUTO_MEMORY": "1"])
+        case .gemini: (["--extensions", "none", "--allowed-mcp-server-names", "none"], [:])
+        }
+    }
+
+    /// One answer. Stops the tool if the task is cancelled. `bare` leaves out what is yours, see above.
+    public func ask(_ messages: [ChatMessage], minutes: Double = 10, bare isBare: Bool = false) async throws -> String {
         let files = FileManager.default
         let folder = files.temporaryDirectory.appending(path: "swan-singer-chat-\(UUID().uuidString)")
         try files.createDirectory(at: folder, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
@@ -103,15 +129,18 @@ public struct SubscriptionTool: Sendable, Hashable {
         try files.createDirectory(at: work, withIntermediateDirectories: true)
         let answer = folder.appending(path: "answer.txt")
         let prompt = Self.prompt(from: messages)
-        let start = start(prompt: prompt, folder: work, answer: answer)
-        let result = try await Command.run(program, start.arguments, seconds: minutes * 60, input: start.reads ? Data(prompt.utf8) : nil,
-                                           folder: work, apart: true, more: ["PATH": Self.path, "NO_COLOR": "1"])
+        let start = start(prompt: prompt, folder: work, answer: answer), extra = isBare ? bare : (arguments: [], environment: [:])
+        // Codex's own come after its first word, "exec", and before the dash that ends its list.
+        let arguments = kind == .codex ? Array(start.arguments.prefix(1)) + extra.arguments + start.arguments.dropFirst() : extra.arguments + start.arguments
+        let result = try await Command.run(program, arguments, seconds: minutes * 60, input: start.reads ? Data(prompt.utf8) : nil,
+                                           folder: work, apart: true, more: ["PATH": Self.path, "NO_COLOR": "1"].merging(extra.environment) { $1 })
         let written = (try? String(contentsOf: answer, encoding: .utf8)) ?? ""
         let text = (written.isEmpty ? result.text : written).trimmingCharacters(in: .whitespacesAndNewlines)
         guard result.succeeded, !text.isEmpty else {
             let said = String(decoding: result.errors, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
             let reason = said.isEmpty ? result.text.trimmingCharacters(in: .whitespacesAndNewlines) : said
-            throw EngineError(message: "\(kind.title) did not answer. \(reason.isEmpty ? "It said nothing. Open it in Terminal once to check that you are signed in." : String(reason.suffix(600)))")
+            throw EngineError(message: "\(kind.title) did not answer. \(reason.isEmpty ? "It said nothing. Open it in Terminal once to check that you are signed in." : String(reason.suffix(600)))",
+                              cause: result.succeeded ? .empty : nil)
         }
         return text
     }

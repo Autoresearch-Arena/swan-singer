@@ -1,9 +1,12 @@
-// Author: Claude Opus 5.6 Low
-// Date: 26-December-2026
-// PURPOSE: The Library screen: prompts, techniques, sources, notes on models and web pages for the agent, a list of one of them on the left, or
-//          whatever a search finds in all of them, and the editor of the picked one on the right. Files and links can be
+// Author: Claude Opus 5.6 Low, on behalf of Mark Barney
+// Date: 26-December-2026, changed 27-December-2026
+// PURPOSE: The Library screen with its four views: the shelf, what you sent, your research notes, and the map. The shelf has prompts,
+//          techniques, sources, notes on models and web pages for the agent: a list of one of them on the left, or whatever
+//          a search finds in all of them, and the editor of the picked one on the right. Files and links can be
 //          dropped anywhere on it.
-// SRP/DRY check: Pass - layout only; state is LibraryModel, the editors are LibraryEditors and SiteView.
+// SRP/DRY check: Pass - layout only; state is LibraryModel, the editors are LibraryEditors and SiteView. The other three views are
+//          SubmissionsView, ResearchNotesView and MapView, with their state in WorkbenchModel.
+import AppKit
 import SwanCore
 import SwiftUI
 import UniformTypeIdentifiers
@@ -30,9 +33,48 @@ extension Library.Kind {
     }
 }
 
+extension Library.Technique {
+    /// What it stands under in a list, such as "Techniques, Framing".
+    var heading: String { [Glossary.shared.name(of: group), family].filter { !$0.isEmpty }.joined(separator: ", ") }
+}
+
 struct LibraryView: View {
     let model: LibraryModel
+    @Environment(Desk.self) private var desk
     @Environment(\.undoManager) private var undo
+
+    var body: some View {
+        let bench = desk.workbench
+        VStack(spacing: 0) {
+            HStack(spacing: 4) {
+                ForEach(LibraryPane.allCases) { pane in
+                    Button { model.pane = pane } label: { NameLabel(emoji: Emoji.pane(pane), text: pane.rawValue).fixedSize().padding(.horizontal, 10) }
+                        .buttonStyle(KeyStyle(height: 24, isLit: model.pane == pane))
+                        .accessibilityAddTraits(model.pane == pane ? .isSelected : [])
+                }
+                Spacer(minLength: 0)
+            }
+            .font(.system(size: 12)).padding(.horizontal, 8).padding(.vertical, 6)
+            Palette.line.frame(height: 1)
+            WorkbenchBars(bench: bench, library: model)
+            switch model.pane {
+            case .shelf: LibraryShelfView(model: model)
+            case .submissions: SubmissionsView(bench: bench, library: model)
+            case .notes: ResearchNotesView(bench: bench, library: model)
+            case .map: MapView(bench: bench, library: model)
+            }
+        }
+        .navigationTitle("Library")
+        .onChange(of: undo, initial: true) { (model.undo, bench.undo) = (undo, undo) }
+        .onDisappear { (model.undo, bench.undo) = (nil, nil); model.save() }
+        // Notes and saved results change outside the app, so they are looked at again when you come here.
+        .onChange(of: model.pane, initial: true) { if model.pane != .shelf { desk.past.refresh() } }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in if model.pane != .shelf { desk.past.refresh() } }
+    }
+}
+
+private struct LibraryShelfView: View {
+    let model: LibraryModel
     @State private var isOver = false
 
     var body: some View {
@@ -60,9 +102,7 @@ struct LibraryView: View {
             model.add(places)
             return !places.isEmpty
         } isTargeted: { isOver = $0 }
-        .navigationTitle("Library")
-        .onChange(of: undo, initial: true) { model.undo = undo }
-        .onDisappear { model.undo = nil; model.save() }
+        .onDisappear { model.save() }
     }
 }
 
@@ -155,7 +195,8 @@ private struct LibraryShelf: View {
             let name = switch item {
             case .prompt(let one): Library.folder(one.folder).isEmpty ? "" : "\(Emoji.folder) \(Library.folder(one.folder))"
             case .model(let one): one.challenge.isEmpty ? "Any challenge" : one.challenge
-            case .technique, .source, .site: ""
+            case .technique(let one): one.heading
+            case .source, .site: ""
             }
             if groups.last?.name == name { groups[groups.count - 1].items.append(item) } else { groups.append((name, [item])) }
         }
@@ -180,7 +221,7 @@ private struct LibraryRow: View {
 
     private var emoji: String {
         switch item {
-        case .technique(let one): one.isHidden ? Emoji.hidden : one.isBuiltIn ? Emoji.technique(one.name) : Emoji.shelf(.technique)
+        case .technique(let one): one.isHidden ? Emoji.hidden : Emoji.term(one)
         case .model(let one): Emoji.family(one.model) == Emoji.unknown ? Emoji.shelf(.model) : Emoji.family(one.model)
         case .prompt, .source, .site: Emoji.shelf(item.kind)
         }
@@ -188,7 +229,7 @@ private struct LibraryRow: View {
     private var place: String {
         switch item {
         case .prompt(let one): one.folder
-        case .technique: "Technique"
+        case .technique(let one): one.heading
         case .source(let one): one.pages.map { "\($0) \($0 == 1 ? "page" : "pages")" } ?? one.link
         case .model(let one): one.challenge
         case .site(let one): one.domain

@@ -1,9 +1,10 @@
-// Author: Claude Opus 5.6 High
-// Date: 23-December-2026
+// Author: Claude Opus 5.6 High, later Low, on behalf of Mark Barney
+// Date: 27-December-2026
 // PURPOSE: The Settings window, which is also the walkthrough a new person sees once: sign in to the Arena, connect
-//          models, pick who answers, and choose a folder of saved results. Every step is optional.
+//          models, pick who answers, choose a folder of saved results, and say what the Library reads and files by itself.
+//          Every step is optional.
 // SRP/DRY check: Pass - nothing is kept here. Servers are ModelsModel, the picks are ModelRoles and their menus
-//          ModelCard, the folder is ResultsModel.
+//          ModelCard, the folder is ResultsModel, and the research folder and the switch are WorkbenchModel and LibrarianRun.
 import AppKit
 import SwanCore
 import SwiftUI
@@ -20,8 +21,9 @@ struct SetupView: View {
                 SetupTop()
                 ArenaStep(desk: desk)
                 ModelsStep(desk: desk)
-                RolesStep(roles: desk.roles, models: desk.models)
+                RolesStep(roles: desk.roles, models: desk.models, chat: desk.chat)
                 ResultsStep(results: desk.results)
+                WorkbenchStep(bench: desk.workbench, roles: desk.roles)
                 AssistantStep(assistants: desk.assistants)
                 SetupFoot()
             }
@@ -45,7 +47,7 @@ private struct SetupTop: View {
             Text(Section.arena.emoji).font(.system(size: 40)).accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
                 Text("Set up Swan Singer").font(.title2.weight(.semibold)).accessibilityAddTraits(.isHeader)
-                Words("Five short steps, all optional. What you choose is kept in your own settings on this Mac, never in the app itself.")
+                Words("Six short steps, all optional. What you choose is kept in your own settings on this Mac, never in the app itself.")
             }
         }
         .padding(.horizontal, 4)
@@ -196,6 +198,7 @@ private extension ModelsModel.State {
 private struct RolesStep: View {
     let roles: ModelRoles
     let models: ModelsModel
+    let chat: ChatModel
 
     var body: some View {
         Step(number: 3, emoji: Emoji.main, title: "Pick who answers", done: !roles.line().isEmpty) {
@@ -205,6 +208,8 @@ private struct RolesStep: View {
                 Words("The fallback steps in when the main model does not answer.")
                 RolePickers(roles: roles, models: models)
             }
+            // Also without a model of your own: a subscription or OpenCode is enough for this one.
+            LibrarianPicker(roles: roles, models: models, chat: chat)
         }
     }
 }
@@ -219,6 +224,41 @@ private struct ResultsStep: View {
                 Spacer(minLength: 8)
                 Button("Choose Folder…") { results.chooseFolder() }
             }
+        }
+    }
+}
+
+private struct WorkbenchStep: View {
+    @Bindable var bench: WorkbenchModel
+    let roles: ModelRoles
+
+    var body: some View {
+        let librarian = roles.librarian, costs = librarian?.costsMoney == true
+        Step(number: 5, emoji: Section.library.emoji, title: "Your research notes", state: bench.folder?.lastPathComponent ?? "None") {
+            HStack {
+                Words("The Library finds the techniques, scenarios and papers your notes name. They are only read, never changed, and the librarian does not get them.")
+                Spacer(minLength: 8)
+                if bench.ownFolder != nil { Button("Use the Results Folder") { bench.ownFolder = nil }.help("The one in step 4") }
+                Button("Choose Folder…") { bench.chooseFolder() }
+            }
+            if bench.folder != nil {
+                HStack {
+                    Text("Leave out").fixedSize()
+                    TagField(tags: $bench.leavingOut).textFieldStyle(.roundedBorder).help("Folders and files in it, with commas between them")
+                    Button("Choose…") { bench.chooseWhatToLeaveOut() }
+                }
+                .controlSize(.small)
+            }
+            if let problem = bench.notesProblem { ProblemBar(text: problem) }
+            HStack {
+                Text("File new submissions by itself")
+                Spacer(minLength: 8)
+                Toggle("File new submissions by itself", isOn: Binding { bench.librarian.isByItself } set: { bench.librarian.setByItself($0) })
+                    .toggleStyle(.switch).labelsHidden().disabled(librarian == nil)
+            }
+            Words(librarian == nil ? "Pick a librarian in step 3 first."
+                : costs ? "Each question to \(librarian!.name) costs money, so it is asked only when you press the button in the Library."
+                : "The librarian gets the texts of what you send from now on, at most \(LibrarianRun.mostByItself) at a time. \([librarian!.whereItGoes, librarian!.whatItCosts].compactMap(\.self).joined(separator: ". ")).")
         }
     }
 }
