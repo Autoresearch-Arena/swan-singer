@@ -12,7 +12,7 @@ struct WorldsTable: View {
     @State private var made: MarkerComparison?
 
     var body: some View {
-        let unread = worlds.filter { $0.scenes.allSatisfy(\.markers.isEmpty) }
+        let unread = worlds.filter { !$0.scenes.contains(where: \.isRead) }
         VStack(spacing: 0) {
             PaneHeader(emoji: Emoji.markers, title: "\(worlds.first?.challenge ?? ""), all worlds") {
                 if let made, !made.rows.isEmpty { TableMenu(help: "This table, with a line for each world") { made.table($0) } }
@@ -91,7 +91,7 @@ private struct ComparisonList: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Button(row.name) { open(row.id) }.buttonStyle(.link).help("Open this world")
                     Text(row.count.words).fontWeight(.medium)
-                    Text("You can set: \(row.settable). \(row.scenarios == 1 ? "One scenario" : "\(row.scenarios) scenarios, \(row.isSame ? "all with the same markers" : "not all with the same markers")").")
+                    Text("You can set: \(row.settable). \(row.scenarios == 1 ? "One scenario" : "\(row.scenarios) scenarios\(row.count.total == 0 ? "" : row.isSame ? ", all with the same markers" : ", not all with the same markers")").")
                         .font(.system(size: 11)).foregroundStyle(Palette.quiet)
                 }
                 .fixedSize(horizontal: false, vertical: true)

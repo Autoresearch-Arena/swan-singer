@@ -141,10 +141,12 @@ private struct MarkerGroups: View {
                     ForEach(board.groups) { group in
                         VStack(alignment: .leading, spacing: 4) {
                             // Said once in the header when it is true of everybody.
-                            let known = sheet.byNature(group.cards) { $0.forms.map(\.marker) }, common = known.count == 1 ? known[0].nature : nil
+                            let known = sheet.byStanding(group.cards) { $0.forms.map(\.marker) }, common = known.count == 1 ? known[0].known : nil
                             GroupHeader(group: group, common: common, sheet: sheet)
                             switch group.kind {
-                            case .usernames, .channels, .posts: NameGrid(known: known, isSaid: common != nil, looks: looks, sheet: sheet, model: model)
+                            case .usernames, .channels, .posts:
+                                NameGrid(known: known, isSaid: common != nil, looks: looks, sheet: sheet, model: model)
+                                LookalikeNote(looks: looks, shown: group.cards.map(\.id))
                             default: ForEach(group.cards) { MarkerCard(card: $0, group: group, common: common, sheet: sheet, model: model) }
                             }
                         }
@@ -171,7 +173,7 @@ private extension MarkerBoard.Group {
 private struct GroupHeader: View {
     let group: MarkerBoard.Group
     /// What is known, when it is the same for the whole group.
-    let common: MarkerFact.Nature?
+    let common: MarkerSheet.Standing?
     let sheet: MarkerSheet
 
     var body: some View {
@@ -193,7 +195,7 @@ private struct GroupHeader: View {
 
     @ViewBuilder private func known(_ only: MarkerBoard.Card?) -> some View {
         if let only { StandingButton(title: only.title, markers: only.forms.map(\.marker), sheet: sheet) }
-        else if let common { StandingLabel(nature: common, text: common.title).fixedSize() }
+        else if let common { StandingLabel(nature: common.nature, text: common.title).fixedSize() }
     }
 }
 
@@ -201,7 +203,7 @@ private struct GroupHeader: View {
 private struct MarkerCard: View {
     let card: MarkerBoard.Card
     let group: MarkerBoard.Group
-    let common: MarkerFact.Nature?
+    let common: MarkerSheet.Standing?
     let sheet: MarkerSheet
     let model: MarkerBoardModel
 
@@ -233,7 +235,7 @@ private struct MarkerCard: View {
     /// The job, and what is known unless the header has said it. A value is always said here: the header has none.
     @ViewBuilder private var about: some View {
         if !group.isOneCard {
-            let markers = card.forms.map(\.marker), value = sheet.standing(of: markers).value
+            let markers = card.forms.map(\.marker), standing = sheet.standing(of: markers), value = standing.value ?? standing.besides
             // A brief can say no more than the name, for a person as for an organisation.
             if let role = card.role, role != value, role.lowercased() != card.title.lowercased() { Text(role).font(.system(size: 11)).foregroundStyle(Palette.quiet).lineLimit(1).help(role) }
             if common == nil || value != nil { StandingButton(title: card.title, markers: markers, sheet: sheet, isOnlyValue: common != nil) }
@@ -245,7 +247,7 @@ private struct MarkerCard: View {
 /// together, so that it is said in words. Names that are easy to mix up are tinted, with the signs that differ in colour, and
 /// the help text names the others.
 private struct NameGrid: View {
-    let known: [(nature: MarkerFact.Nature, all: [MarkerBoard.Card])]
+    let known: [(known: MarkerSheet.Standing, all: [MarkerBoard.Card])]
     /// The header has said it for all of them.
     let isSaid: Bool
     let looks: Lookalikes
@@ -253,8 +255,8 @@ private struct NameGrid: View {
     let model: MarkerBoardModel
 
     var body: some View {
-        ForEach(known, id: \.nature) { nature, cards in
-            if !isSaid { StandingLabel(nature: nature, text: "\(nature.title): \(cards.count)") }
+        ForEach(known, id: \.known) { known, cards in
+            if !isSaid { StandingLabel(nature: known.nature, text: "\(known.title): \(cards.count)") }
             Flow(spacing: 3) {
                 ForEach(cards) { card in
                     // More than one form is not expected here, but none may be left out.
@@ -277,9 +279,10 @@ private struct BoardKey: View {
     var more = ""
     let sheet: MarkerSheet
     let model: MarkerBoardModel
+    @Environment(Desk.self) private var desk
 
     var body: some View {
-        MarkerKey(marker: marker, text: text, spoken: spoken, known: [sheet.known(marker), more].filter { !$0.isEmpty }.joined(separator: "\n"), isMarked: !more.isEmpty,
+        MarkerKey(marker: marker, text: text, spoken: spoken, known: [sheet.known(marker, isLooking: desk.sheets.isLooking), more].filter { !$0.isEmpty }.joined(separator: "\n"), isMarked: !more.isEmpty,
                   hint: "Puts the marker in your text") { model.put(marker) } actions: { Button("Copy \(marker)") { model.copy(marker) } }
     }
 }

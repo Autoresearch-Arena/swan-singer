@@ -162,7 +162,11 @@ private struct LibraryShelf: View {
             }
             .padding(8)
             Palette.line.frame(height: 1)
-            if showsTerms { TermSwitch(shelf: model.terms) }
+            if showsTerms {
+                VStack(spacing: 0) { TermSwitch(shelf: model.terms) }
+                    .onAppear { model.terms.appeared() }
+                    .onChange(of: desk.workbench.contents.version) { model.terms.usesChanged() }
+            }
             ScrollViewReader { reader in
                 List(selection: $model.selection) {
                     if model.isSearching {

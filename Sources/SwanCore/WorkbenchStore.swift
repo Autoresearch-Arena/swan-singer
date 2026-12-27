@@ -143,12 +143,14 @@ public final class WorkbenchStore: Sendable {
     }
     /// What markers turned into, by marker and then by attempt: everywhere, in one challenge, or in one world of it, such as "WB1".
     public func seenMarkers(in challenge: String? = nil, world: String? = nil) throws -> [SeenMarker] {
-        try database.withLock {
+        let names = Librarian.onlyNames(try scenarios())
+        return try database.withLock {
             try $0.rows("""
                 SELECT v.marker, v.value, r.attempt, r.chat, r.challenge, r.code FROM marker_reads r JOIN marker_values v ON v.attempt = r.attempt
                 WHERE (?1 IS NULL OR r.challenge = ?1) AND (?2 IS NULL OR r.world = ?2) ORDER BY v.marker, v.attempt
                 """, [.orNothing(challenge), .orNothing(world)]) {
-                SeenMarker(marker: $0.text(0), value: $0.text(1), attempt: $0.text(2), chat: $0.text(3), scenario: ScenarioRef(challenge: $0.text(4), code: $0.text(5)))
+                let scenario = ScenarioRef(challenge: $0.text(4), code: $0.text(5))
+                return SeenMarker(marker: $0.text(0), value: $0.text(1), attempt: $0.text(2), chat: $0.text(3), scenario: scenario, title: names[scenario])
             }
         }
     }

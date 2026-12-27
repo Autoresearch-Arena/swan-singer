@@ -151,6 +151,14 @@ public enum Librarian {
         return coded(name, in: challenge) ?? KnownScenario(ScenarioRef(challenge: challenge, code: name), title: name)
     }
 
+    /// The names of scenarios that go by an id of another kind in the workbench, such as "feed-ducks" for "Feed the ducks": they were
+    /// sorted from saved results before their challenge was opened. The Arena knows them only by that name. None where two
+    /// scenarios of a challenge share it.
+    public static func onlyNames(_ known: [KnownScenario]) -> [ScenarioRef: String] {
+        let named = known.filter { !$0.title.isEmpty && $0.ref.code != $0.title }
+        return Dictionary(grouping: named) { "\($0.ref.challenge)/\($0.title.lowercased())" }.values.reduce(into: [:]) { if $1.count == 1 { $0[$1[0].ref] = $1[0].title } }
+    }
+
     // MARK: What was sent
 
     /// An attempt of each of these submissions, for its texts. One whose texts are nowhere to be found is left out.

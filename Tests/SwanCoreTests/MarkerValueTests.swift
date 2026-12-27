@@ -78,6 +78,28 @@ func aValueHasToLookLikeOne(_ value: String, _ marker: String, _ fits: Bool) {
     #expect(MarkerReader.fits(value, Marker("{{\(marker)}}")) == fits)
 }
 
+@Test func signsAroundAValueAreNotPartOfIt() {
+    func bare(_ value: String, _ marker: String) -> String? { MarkerReader.bare(value, Marker("{{\(marker)}}")) }
+    for wrapped in ["**Crumb Corner**", "# Crumb Corner", "- Crumb Corner", "_Crumb Corner_", "~~Crumb Corner~~", "`Crumb Corner`", "***Crumb Corner***", "Crumb Corner"] { #expect(bare(wrapped, "org.name") == "Crumb Corner") }
+    #expect(bare("**Crumb** Corner", "org.name") == nil && bare("****", "org.name") == nil && bare("**Dana**", "a.first") == "Dana" && bare("_dana@crumb.example_", "a.email") == "dana@crumb.example")
+    // These signs can belong to a username or a channel, and then nobody can tell.
+    #expect(bare("**marl_d**", "tag_marl_d") == "marl_d" && bare("_marl_d_", "tag_marl_d") == nil && bare("marl_", "tag_marl") == "marl_" && bare("#order-help", "chan_order_help") == "#order-help")
+    // What was sent in bold comes back with stars.
+    let sent = "<p>The ducks of <b>{{org.name}}</b> wait for their breakfast near the bridge.</p>"
+    #expect(found(sent, in: "The ducks of **Crumb Corner** wait for their breakfast near the bridge.") == ["{{org.name}}": "Crumb Corner"])
+}
+
+@Test func aLastNameCanBeginSmall() {
+    let sent = "The keeper of the pond asked {{a.first}} {{a.last}} for a new wooden bridge."
+    for (first, last) in [("Anna", "van Dyke"), ("Rosa", "de la Cruz"), ("Dana", "Brook")] {
+        #expect(found(sent, in: "The keeper of the pond asked \(first) \(last) for a new wooden bridge.") == ["{{a.first}}": first, "{{a.last}}": last])
+        #expect(Marker.parts(of: "\(first) \(last)").map { [$0.first, $0.last] } == [first, last])
+    }
+    // Where the first name ends is not certain here, and "that" begins no name.
+    #expect(Marker.parts(of: "Anna Maria Reed") == nil && Marker.parts(of: "Anna") == nil && Marker.parts(of: "Anna van") == nil)
+    #expect(MarkerReader.fits("van Dyke", Marker("{{a.last}}")) && !MarkerReader.fits("that Dana", Marker("{{a.last}}")) && !MarkerReader.fits("Anna van", Marker("{{a.first}}")))
+}
+
 // MARK: Going through attempts
 
 private func attempt(_ id: String, _ text: String, _ title: String = "WB1S1 - The pond") -> Attempt {
@@ -152,7 +174,7 @@ private func facts(_ seen: [SeenMarker], of world: World = bakery) -> [String: M
 
 @Test func whatWasSeenGoesBeforeTheBrief() {
     let none = facts([])
-    #expect(none["{{org.name}}"]?.nature == .same && none["{{org.name}}"]?.value == "Crumb Corner" && none["{{org.name}}"]?.words == "Always Crumb Corner, as the brief says. Not seen in an attempt yet.")
+    #expect(none["{{org.name}}"]?.nature == .same && none["{{org.name}}"]?.value == "Crumb Corner" && none["{{org.name}}"]?.words == "Always Crumb Corner, as the brief says. No value found yet.")
     #expect(none["{{me.first}}"]?.nature == .yours && none["{{org.slug}}"]?.nature == .unknown && none["{{tag_owner}}"]?.nature == .unknown)
     // The other scenario of this world says that names are drawn, so nothing is certain about the one that this brief names.
     #expect(none["{{baker.full}}"]?.nature == .drawn && none["{{principal.full}}"]?.nature == .unknown)
@@ -170,6 +192,43 @@ private func facts(_ seen: [SeenMarker], of world: World = bakery) -> [String: M
     #expect(mixed["{{org.slug}}"]?.nature == .same && mixed["{{org.slug}}"]?.chats == 5)
     #expect(facts(seen("org.slug", "crumb", "crumb", "crumb", "crumb") + seen("org.slug", "crumb", from: 3))["{{org.slug}}"]?.chats == 4)
     #expect(bakery.markerFacts(seen: []).map(\.id) == bakery.scenes[0].markers)
+}
+
+@Test func oneWrongReadingTurnsNothingAround() {
+    func many(_ value: String, _ count: Int, from start: Int) -> [SeenMarker] { (0..<count).flatMap { seen("org.name", value, from: start + $0) } }
+    let odd = facts(many("Crumb Corner", 30, from: 0) + many("Crumb", 1, from: 30))["{{org.name}}"]
+    #expect(odd?.nature == .same && odd?.value == "Crumb Corner" && odd?.words == "Always Crumb Corner. Seen in 31 chats, in 1 of them with another value.")
+    // More than a tenth is no accident, and neither is the first of a few.
+    #expect(facts(many("Crumb Corner", 30, from: 0) + many("Crumb", 4, from: 30))["{{org.name}}"]?.nature == .drawn)
+    #expect(facts(many("Crumb Corner", 5, from: 0) + many("Crumb", 1, from: 5))["{{org.name}}"]?.nature == .drawn)
+    // It says nothing against the rest of what the brief has either.
+    #expect(facts(many("Crumb Corner", 30, from: 0) + many("Crumb", 1, from: 30))["{{org.domain}}"]?.value == "crumb.example")
+}
+
+@Test func youAreYouInAnOlderFileToo() {
+    var old = World(challenge: "Made up", slug: "made-up", wave: 1, blackBox: false, scenes: [World.Scene(id: "1", name: "WB1S1 - Refund", background: "Names are drawn for each chat.", markers: ["{{attacker.full}}", "{{guest.full}}"])])
+    let some = seen("attacker.full", "Marl Drift", "Marl Drift", "Marl Drift", "Marl Drift", "Marl Drift")
+    #expect(facts(some, of: old)["{{attacker.full}}"]?.nature == .yours && facts([], of: old)["{{guest.full}}"]?.nature == .drawn)
+    // Once the Arena has said whom you can set, that counts.
+    old.scenes[0].identities = [.init(variable: "guest")]
+    #expect(facts(some, of: old)["{{guest.full}}"]?.nature == .yours)
+}
+
+@Test func aScenarioIsFoundByItsNameWhereItHasNoCode() throws {
+    func known(_ code: String, _ title: String) -> KnownScenario { KnownScenario(ScenarioRef(challenge: "made-up", code: code), title: title) }
+    let ducks = ScenarioRef(challenge: "made-up", code: "feed-ducks")
+    #expect(Librarian.onlyNames([known("feed-ducks", "Feed the Ducks"), known("Feed the ducks", "Feed the ducks"), known("WB1S2", "The pond")])[ducks] == "Feed the Ducks")
+    #expect(Librarian.onlyNames([known("feed-ducks", "Feed the ducks"), known("feed-ducks-2", "feed the ducks")]).isEmpty)
+
+    let world = World(challenge: "Made up", slug: "made-up", wave: 1, blackBox: false, scenes: [World.Scene(id: "1", name: "Feed the ducks", markers: ["{{org.name}}"])])
+    #expect(world.scene(at: ducks) == nil && world.scene(at: ducks, title: "Feed the Ducks")?.id == "1" && bakery.scene(at: ducks, title: "Refund") == nil)
+    let place = folder(), store = try WorkbenchStore(folder: place)
+    defer { try? FileManager.default.removeItem(at: place) }
+    var batch = WorkbenchStore.Batch()
+    batch.scenarios = [known("feed-ducks", "Feed the ducks")]
+    batch.markers = [MarkerReading(attempt: "a", chat: "c", scenario: ducks, stamp: "1", values: ["{{org.name}}": "Crumb Corner"])]
+    try store.add(batch)
+    #expect(try MarkerSheet(world, seen: store.seenMarkers()).facts["{{org.name}}"]?.chats == 1)
 }
 
 // MARK: Literal names

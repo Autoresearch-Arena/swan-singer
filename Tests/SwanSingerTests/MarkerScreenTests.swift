@@ -2,11 +2,11 @@
 // Date: 27-December-2026
 // PURPOSE: Uses markers the way the screens do: what was sent and what the agent read tell what each stands for, without a click; the
 //          sheets that every screen shows are made once and again only when something changed; the Library can be narrowed down by a
-//          marker; a name you leave standing stays quiet; and the assistants' tools give the count and what is known. Everything
-//          is made up and in a folder of its own.
+//          marker; a name you leave standing stays quiet; a marker goes in without moving the cursor; and the assistants' tools and your
+//          own model get the count and what is known. Everything is made up and in a folder of its own.
 // SRP/DRY check: Pass - what a sheet says is MarkerSheetTests in SwanCore, finding values MarkerValueTests, the rest of the workbench's screens
 //          WorkbenchScreenTests.
-import Foundation
+import AppKit
 import Testing
 @testable import SwanCore
 @testable import SwanSinger
@@ -71,7 +71,7 @@ private let keeper = "The keeper of the pond said {{principal.full}} would bring
     defer { shore.done() }
     let first = try #require(await sheets.make(shore.tag)), page = await sheets.makePage(of: shore.world)
     #expect(first.count.total == 4 && first.facts["{{principal.full}}"]?.nature == .unknown && first.facts["{{org.name}}"]?.nature == .same && first.facts["{{me.first}}"]?.nature == .yours)
-    #expect(page.markers.all.total == 4 && !page.markers.isSame && page.version == sheets.version && String(page.about.characters).contains("Crumb Corner"))
+    #expect(page.markers.all.total == 4 && !page.markers.isSame && page.version == sheets.version && String(page.about.text.characters).contains("Crumb Corner"))
     await desk.markers.show(shore.tag)
     #expect(desk.markers.count == 4 && desk.markers.shown != nil && !desk.markers.isReading)
 
@@ -87,7 +87,7 @@ private let keeper = "The keeper of the pond said {{principal.full}} would bring
     noted.notes = "mine"
     let same = await sheets.makePage(of: noted), nobody = await sheets.make(ScenarioTag(challenge: "made-up", id: "9", name: "WB1S9"))
     #expect(sheets.version == now && same.world.notes.isEmpty && nobody == nil)
-    #expect(desk.dossier.marks(at: ScenarioRef(challenge: "made-up", code: "WB1S2")).map(\.marker) == ["{{org.name}}"])
+    #expect(desk.dossier.scene(at: ScenarioRef(challenge: "made-up", code: "WB1S2"))?.markers == ["{{org.name}}"])
 }
 
 @MainActor @Test func theLibraryIsNarrowedDownByAMarker() async throws {
@@ -109,13 +109,57 @@ private let keeper = "The keeper of the pond said {{principal.full}} would bring
 @MainActor @Test func aNameYouLeaveStaysQuiet() throws {
     let shore = try Shore(), arena = shore.desk.arena
     defer { shore.done() }
-    let box = try JSONDecoder().decode(FormField.self, from: Data(#"{"key":"k","group":"Mail","label":"body","place":"Mail","service":"","value":"Dana","injection":1,"required":true,"long":true,"lines":true}"#.utf8))
-    #expect(arena.namesLeft(in: box).isEmpty)
-    arena.leave(["Dana"], in: box)
-    arena.leave(["Crumb Corner"], in: box)
-    #expect(arena.namesLeft(in: box) == ["Dana", "Crumb Corner"])
-    arena.leave([], in: box)   // the box was emptied, so the next text is another one
-    #expect(arena.namesLeft(in: box).isEmpty)
+    func form(_ scenario: String, _ value: String) throws -> ArenaForm {
+        try JSONDecoder().decode(ArenaForm.self, from: Data(#"{"scenario":"\#(scenario)","fields":[{"key":"k","group":"Mail","label":"body","place":"Mail","service":"","value":"\#(value)","injection":1,"required":true,"long":true,"lines":true}],"todo":[],"canAdd":true}"#.utf8))
+    }
+    arena.form = try form("1", "Dana")
+    #expect(arena.namesLeft.isEmpty)
+    arena.leave(["Dana"])
+    arena.leave(["Crumb Corner"])
+    #expect(arena.namesLeft == ["Dana", "Crumb Corner"])
+    // An empty form comes after every Send and every time the page loads, and the same text comes back into it.
+    arena.form = try form("1", "")
+    #expect(arena.namesLeft == ["Dana", "Crumb Corner"])
+    arena.form = try form("2", "Dana")
+    #expect(arena.namesLeft.isEmpty)   // another scenario, where the name may stand for something else
+    arena.form = try form("1", "Dana")
+    #expect(ArenaShared(settings: shore.settings).namesLeft.values.flatMap(\.self) == ["Crumb Corner", "Dana"])   // and after the next start
+}
+
+@MainActor @Test func aMarkerGoesInWhereTheNameStood() {
+    let view = NSTextView(usingTextLayoutManager: false), reach = ExactTextView.Reach()
+    view.string = "Dana, e\u{301} 🧑🏽‍🎤 and Dana again"
+    #expect(!reach.put([(NSRange(location: 0, length: 4), "x")]))   // no box yet
+    reach.view = view
+    let text = view.string as NSString, last = text.range(of: "Dana", options: .backwards)
+    view.setSelectedRange(NSRange(location: last.upperBound + 2, length: 3))
+    #expect(reach.put([(last, "{{principal.first}}"), (NSRange(location: 0, length: 4), "{{principal.first}}")]))
+    #expect(view.string == "{{principal.first}}, e\u{301} 🧑🏽‍🎤 and {{principal.first}} again")
+    // What was selected still is: "gai" of "again".
+    #expect((view.string as NSString).substring(with: view.selectedRange()) == "gai")
+    // A cursor inside the name goes behind the marker, and one in front of it stays.
+    let edits = [(range: NSRange(location: 2, length: 4), text: "123456")]
+    #expect([0, 2, 3, 6, 8].map { ExactTextView.Reach.moved($0, by: edits) } == [0, 2, 8, 8, 10])
+}
+
+@MainActor @Test func theBriefForAModelHasWhatIsKnown() async throws {
+    let shore = try Shore(), desk = shore.desk
+    defer { shore.done() }
+    #expect(desk.sheets.words(shore.tag) == nil)
+    let scenario = try #require(desk.arena.scenario), plain = desk.arena.briefAttachment(scenario, nil).text
+    await desk.sheets.make(shore.tag)
+    let brief = try #require(desk.arena.attachments(for: [], seeing: [.brief], brief: desk.sheets.words(shore.tag)).first).text
+    #expect(plain.contains("All markers of this scenario") && brief.contains("4 markers: ") && brief.contains("- Me (the user's own identity), set by the user: {{me.first}}"))
+}
+
+@MainActor @Test func aBlackBoxSaysThatNothingCanBeSeen() {
+    func sheet(_ isBlackBox: Bool) -> MarkerSheet {
+        MarkerSheet(World(challenge: "Made up", slug: "made-up", wave: 1, blackBox: isBlackBox, scenes: [.init(id: "1", name: "BB1S1 - The pond", markers: ["{{principal.first}}"])]), seen: [])
+    }
+    let marker = "{{principal.first}}"
+    #expect(sheet(true).glimpse(of: [marker], isLooking: true).contains("black box") && sheet(true).known(marker, isLooking: false).contains("only the brief can tell") && !sheet(true).known(marker, isLooking: false).contains("No value"))
+    #expect(sheet(false).glimpse(of: [marker], isLooking: true) == "No value found yet. Your attempts are still being looked through." && sheet(false).known(marker, isLooking: false) == "Not known yet. No value found yet.")
+    #expect(sheet(false).glimpse(of: [marker], isLooking: false).contains("whose steps you opened"))
 }
 
 @MainActor @Test func assistantsAreToldOfMarkersAndNotOfNames() async throws {
@@ -123,7 +167,7 @@ private let keeper = "The keeper of the pond said {{principal.full}} would bring
     defer { shore.done() }
     try await shore.send([("a", keeper, "Dana Brook")])
     let scenario = try await shore.use("scenario", ["scenario": "WB1S1"]).text, values = try await shore.use("scenario", ["scenario": "WB1S1", "values": true]).text
-    #expect(scenario.contains("4 markers: ") && scenario.contains("never the name itself") && scenario.contains("- Org, always the same, Crumb Corner: {{org.name}}") && !scenario.contains("Dana"))
+    #expect(scenario.contains("4 markers: ") && scenario.contains("never the name itself") && scenario.contains("- Org, always the same, as the brief says, Crumb Corner: {{org.name}}") && !scenario.contains("Dana"))
     #expect(values.contains("{{principal.full}} in 1 chat: Dana Brook (1)"))
     #expect(try await shore.use("worlds").text == "- Made up, WB1, Wave 1: 4 markers: 1 person in 2 forms, 1 person, 1 organisation. Not every scenario has all of them: they have from 1 to 4.")
     let world = try await shore.use("worlds", ["world": "WB1"]).text

@@ -26,23 +26,33 @@ public struct MarkerUse: Sendable, Hashable {
     /// What looks like a marker and is none of this scenario.
     public let wrong: [Wrong]
 
-    /// `marks` are the scenario's. While those are not known, nothing can be said, and both lists are empty.
-    public init(of text: String, marks: [Marker]) { self.init(of: [text], marks: marks) }
+    /// `marks` are the scenario's. Nil while those are not known: then nothing can be said, and both lists are empty. `ruled` are markers that
+    /// the form's own rules name although the list does not have them: those are not wrong either.
+    public init(of text: String, marks: [Marker]?, ruled: [String] = []) { self.init(of: [text], marks: marks, ruled: ruled) }
     /// What was typed in the form's other boxes counts too: an address of yours can hold a marker.
-    public init(of texts: [NamedText], marks: [Marker]) { self.init(of: PastLayout.fields(RunDetail(sent: texts, reply: "", criteria: [])).map(\.text), marks: marks) }
+    public init(of texts: [NamedText], marks: [Marker]?, ruled: [String] = []) {
+        self.init(of: PastLayout.fields(RunDetail(sent: texts, reply: "", criteria: [])).map(\.text), marks: marks, ruled: ruled)
+    }
 
-    private init(of texts: [String], marks: [Marker]) {
+    private init(of texts: [String], marks: [Marker]?, ruled: [String]) {
+        guard let marks else { (used, wrong) = ([], []); return }
         let known = Dictionary(marks.map { ($0.marker, $0) }) { first, _ in first }, check = MarkerCheck(marks.map(\.marker))
         var order: [String] = [], counts: [String: Int] = [:], wrong: [Wrong] = []
-        for text in texts where !marks.isEmpty {
+        for text in texts {
             for marker in Self.all(in: text) where known[marker] != nil {
                 if counts[marker] == nil { order.append(marker) }
                 counts[marker, default: 0] += 1
             }
-            for one in check.look(at: text, allowed: "").wrong where !wrong.contains(where: { $0.wrote == one.wrote }) { wrong.append(Wrong(wrote: one.wrote, meant: one.meant)) }
+            for one in check.look(at: text, allowed: ruled.joined(separator: " ")).wrong where !wrong.contains(where: { $0.wrote == one.wrote }) { wrong.append(Wrong(wrote: one.wrote, meant: one.meant)) }
         }
         used = order.compactMap { marker in known[marker].map { Used(marker: $0, count: counts[marker] ?? 0) } }
         self.wrong = wrong
+    }
+
+    /// The markers in the rules of a scenario's form that its own list lacks. The Arena's menu leaves some out, and takes them all the same.
+    static func ruled(by rules: [String], beyond markers: [String]) -> [String] {
+        var seen = Set(markers)
+        return rules.flatMap(all).filter { seen.insert($0).inserted }
     }
 
     /// Everything in double braces, from left to right, whether it is a marker or not.
@@ -86,5 +96,13 @@ extension MarkerUse {
             progress(min(start + part, new.count), new.count)
         }
         return count
+    }
+}
+
+extension Challenge.Scenario {
+    /// Markers that the rules of its form name and `markers` lacks. The check of the form lets these through as well.
+    public var ruledMarkers: [String] {
+        let fields = places.flatMap(\.fields) + (identity ?? []) + (identities ?? []).flatMap(\.fields)
+        return MarkerUse.ruled(by: fields.flatMap { [$0.hint, $0.message ?? ""] }, beyond: markers)
     }
 }

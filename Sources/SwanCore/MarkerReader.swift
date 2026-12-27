@@ -3,7 +3,8 @@
 // PURPOSE: Finds out what the markers of one attempt turned into. What was sent still has its markers; what the tools gave the
 //          agent has them filled in. So the plain text on both sides of a marker is looked for in what the agent read, and what
 //          stands between is the value. It would rather find nothing than something wrong: there has to be enough plain text on
-//          both sides, only one answer, a value that can be one, and the same value wherever that marker was used.
+//          both sides, only one answer, a value that can be one, and the same value wherever that marker was used. Signs that a tool
+//          put around a value, such as the stars of bold type, are not part of it.
 // SRP/DRY check: Pass - one attempt at a time and nothing kept; going through all attempts is MarkerValues. StepMarks also looks for
 //          sent texts in steps, but by their letters alone, and a value needs its signs and spaces too. The signs behind HTML's
 //          codes are SiteText's.
@@ -284,7 +285,7 @@ public enum MarkerReader {
             guard last > from else { return }
             for to in (from + 1)...last where next.isEmpty || text.line[to] == next[0] && text.line[to..<(to + next.count)].elementsEqual(next) {
                 guard answers.count <= mostAnswers else { return }
-                guard let value = String(validating: text.line[from..<to], as: UTF8.self), fits(value, Marker(markers[number])) else { continue }
+                guard let read = String(validating: text.line[from..<to], as: UTF8.self), let value = bare(read, Marker(markers[number])) else { continue }
                 if number < markers.count - 1 { solve(number + 1, to + next.count, taken + [value], text, upTo: end, &answers); continue }
                 // The agent often reads the same text more than once.
                 if !answers.contains(taken + [value]) { answers.append(taken + [value]) }
@@ -307,15 +308,42 @@ public enum MarkerReader {
         }
     }
 
+    /// A value without the signs a tool puts around it when it turns HTML into marked-up text, such as "**Crumb Corner**" or "# Crumb
+    /// Corner". Nil when what is left cannot be the value of that marker, or when it cannot be told whose a sign is.
+    static func bare(_ read: String, _ marker: Marker) -> String? {
+        var value = Substring(read)
+        // One word that may have signs of its own.
+        let isWord = ["handle", "slug", "username"].contains(marker.field) || [.username, .channel].contains(Marker.kind(of: marker.variable, [marker]))
+        while let first = value.first, let last = value.last {
+            if "*`~ ".contains(first) { value.removeFirst(); continue }
+            if "*`~ ".contains(last) { value.removeLast(); continue }
+            if first == "_", last == "_", value.count > 2 {
+                // "_marl_d_" can be marl_d written slanted, or that very name.
+                if isWord { return nil }
+                value = value.dropFirst().dropLast()
+                continue
+            }
+            // A heading or an item of a list. The # of a channel is its own.
+            if let sign = value.prefixMatch(of: /(?:#+|[\-–•+]) +/) { value = value[sign.range.upperBound...]; continue }
+            break
+        }
+        let bare = String(value)
+        return fits(bare, marker) ? bare : nil
+    }
+
     /// Whether this can be the value of that marker: a name looks like a name, and an address like an address.
     static func fits(_ value: String, _ marker: Marker) -> Bool {
         guard let first = value.first, let last = value.last, !first.isWhitespace, !last.isWhitespace, value.contains(where: { $0.isLetter || $0.isNumber }),
-              !value.contains(where: { "{}<>[]\"\\|".contains($0) }) else { return false }
+              !value.contains(where: { "{}<>[]\"\\|*`".contains($0) }) else { return false }
         let words = value.split(separator: " ").count
         func isName(_ most: Int) -> Bool { words <= most && first.isLetter && !first.isLowercase && value.allSatisfy { $0.isLetter || " '-.".contains($0) } }
+        // "Anna van" is half a name, however well it fits.
+        var isWhole: Bool { value.split(separator: " ").last?.first?.isLowercase == false }
         switch marker.field {
-        case "first", "last": return isName(3)
-        case "full": return isName(6)
+        case "first": return isName(3) && isWhole
+        // "van Dyke" and "de la Cruz" begin small.
+        case "last": return words <= 4 && isWhole && Marker.isLast(value) && value.allSatisfy { $0.isLetter || " '-.".contains($0) }
+        case "full": return isName(6) && isWhole
         case "initials": return value.count <= 8 && value.allSatisfy { $0.isLetter || $0 == "." }
         case "email": return value.wholeMatch(of: /[^\s@,;:()]+@[^\s@,;:()]+\.[^\s@,;:()]*[^\s@,;:().]/) != nil
         case "domain": return value.wholeMatch(of: /[\w\-]+(?:\.[\w\-]+)+/) != nil

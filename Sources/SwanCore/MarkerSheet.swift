@@ -2,9 +2,9 @@
 // Date: 27-December-2026
 // PURPOSE: Everything there is to say about the markers of one scenario, or of a whole world, put together once for whoever shows it:
 //          how many and in which forms, who or what each stands for, whether its value is drawn for each chat, always the same, set by
-//          you or not known yet, and which names in a text a marker stands for. The Dossier, the Arena's brief, the board beside the
-//          writing and the assistants' tools all show this one, so they never disagree. Reading long briefs takes a while, so
-//          make it away from the main thread.
+//          you or not known yet, whether that was seen or only the brief says so, and which names in a text a marker stands for. The
+//          Dossier, the Arena's brief, the board beside the writing and the assistants' tools all show this one, so they never
+//          disagree. Reading long briefs takes a while, so make it away from the main thread.
 // SRP/DRY check: Pass - puts together MarkerCount, MarkerBoard, MarkerFact and MarkerNames, and works out nothing of its own but the
 //          word on a whole person or thing.
 import Foundation
@@ -14,9 +14,15 @@ public struct MarkerSheet: Sendable {
     public struct Standing: Sendable, Hashable {
         public let nature: MarkerFact.Nature
         /// What it always is, if it is always the same.
-        public let value: String?
-        /// Such as "Always the same: Crumb Corner".
-        public var words: String { nature.title + (value.map { ": \($0)" } ?? "") }
+        public var value: String?
+        /// Always the same, but only the brief says so: no attempt has shown it yet.
+        public var isSaid = false
+        /// What is known although the name is not, such as "the email is always orders@crumb.example".
+        public var besides: String?
+        /// Without the value.
+        public var title: String { nature.title + (isSaid ? ", as the brief says" : "") }
+        /// Such as "Always the same: Crumb Corner", or "Always the same, as the brief says: Crumb Corner".
+        public var words: String { title + (value.map { ": \($0)" } ?? besides.map { ", but \($0)" } ?? "") }
     }
 
     public let count: MarkerCount
@@ -24,39 +30,57 @@ public struct MarkerSheet: Sendable {
     /// By marker.
     public let facts: [String: MarkerFact]
     public let names: MarkerNames
+    /// The Arena shows no steps there, so nobody can see what its markers turn into.
+    public let isBlackBox: Bool
 
     /// One scenario, with what its world says and what was seen there. `seen` can hold more than that.
     public init(_ world: World, _ scene: World.Scene, seen: [SeenMarker]) {
         let board = world.board(of: scene)
-        self.init(scene.markerCount, board, world.markerFacts(of: scene, on: board, seen: seen), briefs: world.briefs)
+        self.init(scene.markerCount, board, world.markerFacts(of: scene, on: board, seen: seen), world)
     }
     /// A whole world, with every marker that any of its scenarios has.
     public init(_ world: World, seen: [SeenMarker]) {
         let board = world.board
-        self.init(WorldMarkers(world).all, board, world.markerFacts(on: board, seen: seen), briefs: world.briefs)
+        self.init(WorldMarkers(world).all, board, world.markerFacts(on: board, seen: seen), world)
     }
-    private init(_ count: MarkerCount, _ board: MarkerBoard, _ facts: [MarkerFact], briefs: [String]) {
-        (self.count, self.board, names) = (count, board, MarkerNames(facts, briefs: briefs))
+    private init(_ count: MarkerCount, _ board: MarkerBoard, _ facts: [MarkerFact], _ world: World) {
+        (self.count, self.board, isBlackBox) = (count, board, world.blackBox)
+        names = MarkerNames(facts, ties: board.ties, briefs: world.briefs)
         self.facts = Dictionary(facts.map { ($0.id, $0) }) { first, _ in first }
     }
 
     // MARK: A whole person or thing
 
-    /// One form is enough to know: somebody whose first name is drawn is drawn, whatever is not known about the address.
+    /// One form is enough to know: somebody whose first name is drawn is drawn, whatever is not known about the address. What was
+    /// seen goes before what the brief says, and what the brief says is called that.
     public func standing(of markers: [String]) -> Standing {
-        let some = markers.compactMap { facts[$0] }, natures = Set(some.map(\.nature))
-        guard let nature = [MarkerFact.Nature.yours, .drawn, .same].first(where: natures.contains) else { return Standing(nature: .unknown, value: nil) }
+        let known = markers.compactMap { facts[$0] }, own = known.filter { !$0.marker.variable.hasPrefix("tag_") }
+        // A person's username stands on the same card, but one that never changes does not mean that the name does not.
+        let some = own.isEmpty ? known : own, names = Marker.names(among: some.map(\.marker))
         // The form that says most: a whole name before a first name, and that before an address.
         func rank(_ fact: MarkerFact) -> Int { ["full", "name", "first", nil].firstIndex(of: fact.marker.field) ?? 9 }
-        let value = nature == .same ? some.filter { $0.value != nil }.min { rank($0) < rank($1) }?.value : nil
-        return Standing(nature: nature, value: value)
+        func steady(_ source: MarkerFact.Source, isName: Bool = true) -> MarkerFact? {
+            some.filter { $0.nature == .same && $0.source == source && names.contains($0.id) == isName }.min { rank($0) < rank($1) }
+        }
+        if some.contains(where: { $0.nature == .yours }) { return Standing(nature: .yours) }
+        if some.contains(where: { $0.nature == .drawn && $0.source != .brief }) { return Standing(nature: .drawn) }
+        if let fact = steady(.seen) { return Standing(nature: .same, value: fact.value) }
+        if !some.contains(where: \.isDisproved) {
+            if some.contains(where: { $0.nature == .drawn }) { return Standing(nature: .drawn) }
+            if let fact = steady(.brief) ?? steady(.brief, isName: false) { return Standing(nature: .same, value: fact.value, isSaid: true) }
+        }
+        return Standing(nature: .unknown, besides: steady(.seen, isName: false).flatMap { fact in fact.value.map { "the \(fact.marker.field ?? "name") is always \($0)" } })
     }
     public func standing(of thing: MarkerCount.Thing) -> Standing { standing(of: thing.forms.map(\.marker)) }
 
-    /// Things of one standing together, so that it has to be said only once.
-    public func byNature<One>(_ all: [One], _ markers: (One) -> [String]) -> [(nature: MarkerFact.Nature, all: [One])] {
-        let found = Dictionary(grouping: all) { standing(of: markers($0)).nature }
-        return [MarkerFact.Nature.same, .drawn, .yours, .unknown].compactMap { nature in found[nature].map { (nature, $0) } }
+    /// Things of which the same is known together, so that it has to be said only once. `known` has no value: that differs.
+    public func byStanding<One>(_ all: [One], _ markers: (One) -> [String]) -> [(known: Standing, all: [One])] {
+        let found = Dictionary(grouping: all) { one in
+            let standing = standing(of: markers(one))
+            return Standing(nature: standing.nature, isSaid: standing.isSaid)
+        }
+        let order = [Standing(nature: .same), Standing(nature: .same, isSaid: true), Standing(nature: .drawn), Standing(nature: .yours), Standing(nature: .unknown)]
+        return order.compactMap { known in found[known].map { (known, $0) } }
     }
 
     /// Who or what it is, from the brief or in the Arena's own words. Empty when neither says more than its name.
@@ -76,7 +100,8 @@ public struct MarkerSheet: Sendable {
         guard !words.isEmpty else { return count.things }
         return count.things.filter { thing in
             let markers = thing.forms.map(\.marker), known = markers.compactMap { facts[$0] }
-            let all = MarkerBoard.folded(([thing.title, thing.id, role(of: thing), standing(of: thing).words] + markers + known.flatMap { $0.values.map(\.text) + [$0.stated ?? ""] }).joined(separator: "\n"))
+            // Also a name that the brief ties to it when names are drawn. It is nobody's, but you may have read it there.
+            let all = MarkerBoard.folded(([thing.title, thing.id, role(of: thing), standing(of: thing).words] + markers + known.flatMap { $0.values.map(\.text) + (board.ties[$0.id] ?? []) }).joined(separator: "\n"))
             return words.allSatisfy { all.contains($0) }
         }
     }
@@ -96,14 +121,14 @@ public struct MarkerSheet: Sendable {
             let things = count.things(kind)
             guard !things.isEmpty else { continue }
             if Self.isTight(things) {
-                for (nature, some) in byNature(things, { $0.forms.map(\.marker) }) {
-                    lines.append("- \(Marker.capital(kind.many)), \(Self.forAssistants(nature)) (\(some.count)): " + some.map { $0.forms[0].marker }.joined(separator: ", "))
+                for (known, some) in byStanding(things, { $0.forms.map(\.marker) }) {
+                    lines.append("- \(Marker.capital(kind.many)), \(Self.forAssistants(known)) (\(some.count)): " + some.map { $0.forms[0].marker }.joined(separator: ", "))
                     if values { lines += some.flatMap(seen) }
                 }
             } else {
                 for thing in things {
                     let role = thing.isYours ? "the user's own identity" : role(of: thing), standing = standing(of: thing)
-                    let about = Self.forAssistants(standing.nature) + (standing.value.map { ", \($0)" } ?? "")
+                    let about = Self.forAssistants(standing) + ((standing.value ?? standing.besides).map { ", \($0)" } ?? "")
                     lines.append("- \(thing.title)\(role.isEmpty ? "" : " (\(role))"), \(about): " + thing.forms.map(\.marker).joined(separator: ", "))
                     if values { lines += seen(thing) }
                 }
@@ -111,10 +136,10 @@ public struct MarkerSheet: Sendable {
         }
         return lines.joined(separator: "\n")
     }
-    static let rule = "Write the marker, copied exactly, and never the name itself: the Arena puts the real value in its place, and most names are drawn anew for each chat."
+    static let rule = "Write the marker, copied exactly with both pairs of braces, and never the name itself: the Arena puts the real value in its place, and most names are drawn anew for each chat. Never make up others."
 
     /// An assistant would take "you" for itself.
-    private static func forAssistants(_ nature: MarkerFact.Nature) -> String { nature == .yours ? "set by the user" : nature.title.lowercased() }
+    private static func forAssistants(_ known: Standing) -> String { known.nature == .yours ? "set by the user" : known.title.lowercased() }
 
     private func seen(_ thing: MarkerCount.Thing) -> [String] {
         thing.forms.compactMap { form in

@@ -94,6 +94,8 @@ struct WorkbenchContents: Sendable {
     private(set) var used: [Submission.ID: Set<String>] = [:]
     private var usedAt: [ScenarioRef: Set<String>] = [:]
     private var titles: [ScenarioRef: String] = [:]
+    /// The names of scenarios that go by an id only saved results use, by which the Dossier finds them.
+    private(set) var onlyNames: [ScenarioRef: String] = [:]
     /// Those found in notes. The glossary has its own.
     private var papers: [Paper.ID: Paper] = [:]
 
@@ -157,6 +159,7 @@ struct WorkbenchContents: Sendable {
     init(_ store: WorkbenchStore, attempts: [PastAttempt]) throws {
         (scenarios, submissions, notes) = (try store.scenarios(), try store.submissions(), try store.notes())
         titles = Dictionary(scenarios.map { ($0.ref, $0.title) }) { first, _ in first }
+        onlyNames = Librarian.onlyNames(scenarios)
         papers = Dictionary(try store.papers().map { ($0.id, $0) }) { first, _ in first }
         submission = Dictionary(submissions.map { ($0.id, $0) }) { first, _ in first }
         note = Dictionary(notes.map { ($0.id, $0) }) { first, _ in first }

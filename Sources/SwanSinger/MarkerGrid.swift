@@ -17,14 +17,14 @@ struct MarkerGrid: View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 8) {
                 TextField("Find a name, a job or a value", text: $query).textFieldStyle(.roundedBorder).frame(minWidth: 90, maxWidth: 260).onExitCommand { query = "" }
-                if things.count < sheet.count.things.count {
-                    let some = things.reduce(0) { $0 + $1.forms.count }
-                    Text("\(some) of \(sheet.count.total)").monospacedDigit().foregroundStyle(Palette.quiet).fixedSize().accessibilityLabel("\(some) of \(sheet.count.total) markers")
-                }
                 Spacer(minLength: 0)
                 TableMenu(help: "The whole grid, with a line for each person and thing") { sheet.count.table($0) }
             }
             .controlSize(.small)
+            // On a line of its own: the narrowest panel has room for the box and the menu and no more.
+            if !things.isEmpty, things.count < sheet.count.things.count {
+                Text("\(things.reduce(0) { $0 + $1.forms.count }) of \(sheet.count.total) markers").font(.system(size: 11)).monospacedDigit().foregroundStyle(Palette.quiet)
+            }
             if things.isEmpty { Text("No marker has that in its name, its job or a value.").foregroundStyle(Palette.quiet) }
             ForEach(Marker.Kind.allCases, id: \.self) { kind in
                 let some = things.filter { $0.kind == kind }
@@ -33,7 +33,10 @@ struct MarkerGrid: View {
                         // Searching must not turn a table into names, so it goes by all of the kind.
                         let isTight = MarkerSheet.isTight(sheet.count.things(kind))
                         KindTitle(kind: kind, things: some, isTight: isTight)
-                        if isTight { NamesAndStanding(things: some, sheet: sheet, looks: looks) } else { ThingTable(things: some, sheet: sheet) }
+                        if isTight {
+                            NamesAndStanding(things: some, sheet: sheet, looks: looks)
+                            LookalikeNote(looks: looks, shown: some.map(\.id))
+                        } else { ThingTable(things: some, sheet: sheet) }
                     }
                 }
             }
@@ -150,11 +153,12 @@ private struct FormKey: View {
     let sheet: MarkerSheet
     /// Otherwise only ".first" of {{principal.first}}.
     let isWhole: Bool
+    @Environment(Desk.self) private var desk
 
     var body: some View {
         let isItself = form.name == MarkerCount.itself
         CopyMarker(marker: form.marker, text: Text(isWhole || isItself ? form.marker : ".\(form.name)"), spoken: "\(thing.title), \(isItself ? "by itself" : form.name)",
-                   known: sheet.known(form.marker))
+                   known: sheet.known(form.marker, isLooking: desk.sheets.isLooking))
     }
 }
 
@@ -165,17 +169,19 @@ private struct NamesAndStanding: View {
     let things: [MarkerCount.Thing]
     let sheet: MarkerSheet
     let looks: Lookalikes
+    @Environment(Desk.self) private var desk
 
     var body: some View {
-        ForEach(sheet.byNature(things) { $0.forms.map(\.marker) }, id: \.nature) { nature, some in
+        let isLooking = desk.sheets.isLooking
+        ForEach(sheet.byStanding(things) { $0.forms.map(\.marker) }, id: \.known) { known, some in
             VStack(alignment: .leading, spacing: 3) {
-                StandingLabel(nature: nature, text: "\(nature.title): \(some.count)")
+                StandingLabel(nature: known.nature, text: "\(known.title): \(some.count)")
                 Flow(spacing: 3) {
                     ForEach(some) { thing in
                         ForEach(thing.forms) { form in
                             let reasons = looks.reasons(for: thing.id)
                             CopyMarker(marker: form.marker, text: looks.name(thing.id, thing.title, in: form.marker), spoken: thing.title,
-                                       known: [sheet.known(form.marker), reasons].filter { !$0.isEmpty }.joined(separator: "\n"), isMarked: !reasons.isEmpty)
+                                       known: [sheet.known(form.marker, isLooking: isLooking), reasons].filter { !$0.isEmpty }.joined(separator: "\n"), isMarked: !reasons.isEmpty)
                         }
                     }
                 }

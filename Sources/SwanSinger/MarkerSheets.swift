@@ -2,7 +2,7 @@
 // Date: 27-December-2026
 // PURPOSE: The markers of every scenario and world somebody looks at, put together away from the main thread and kept until something
 //          about them changes: a new reading of the challenge, or more seen in your attempts. The Dossier, the brief, the board
-//          beside the writing, the hints under Write and the assistants all ask here, so they all say the same.
+//          beside the writing, the hints under Write, your own model in Chat and the assistants all ask here, so they all say the same.
 // SRP/DRY check: Pass - what a sheet holds is SwanCore's MarkerSheet, finding what markers turned into WorkbenchModel's round. Which
 //          worlds there are is DossierModel's.
 import SwanCore
@@ -14,7 +14,10 @@ final class MarkerSheets {
     private(set) var seen: [SeenMarker] = []
     /// Another number whenever that changes.
     private(set) var version = 0
-    private struct Made { let world: World; let version: Int; let sheet: MarkerSheet; let brief: MarkedBrief }
+    /// Your attempts are being looked through for the first time since the start, so it is too early to say that nothing was found.
+    var isLooking = false
+    /// `words` is the brief with everything about its markers, for a model. Nil while the challenge is not open.
+    private struct Made { let world: World; let version: Int; let sheet: MarkerSheet; let brief: MarkedBrief; let words: String? }
     /// By challenge and scenario.
     private var made: [String: Made] = [:]
     private var pages: [World.ID: DossierPage] = [:]
@@ -38,6 +41,9 @@ final class MarkerSheets {
     /// Its brief with markers behind the names, likewise.
     func brief(_ tag: ScenarioTag?) -> MarkedBrief? { tag.flatMap { made[Self.key($0)]?.brief } }
 
+    /// The whole brief with what is known about each marker, as a model or an assistant gets it, likewise.
+    func words(_ tag: ScenarioTag?) -> String? { tag.flatMap { made[Self.key($0)]?.words } }
+
     /// Makes it, or gives the one there is when nothing changed. Nil when neither the open challenge nor the Dossier has the scenario.
     /// Several who ask at once wait for the first, and then find it done.
     @discardableResult func make(_ tag: ScenarioTag) async -> MarkerSheet? {
@@ -50,19 +56,19 @@ final class MarkerSheets {
 
     private func makeNow(_ tag: ScenarioTag, _ key: String) async {
         let open = desk?.arena.challenge.flatMap { $0.slug == tag.challenge ? $0 : nil }, kept = desk?.dossier.worlds.filter { $0.slug == tag.challenge } ?? []
-        let old = made[key], seen = seen, version = version
+        let old = made[key], seen = seen, version = version, scenario = open?.scenarios.first { $0.id == tag.id }, brief = scenario?.brief ?? ""
         let new = await Task.detached(priority: .userInitiated) { () -> Made? in
             // The dossier also has scenarios that the Arena no longer lists.
             for world in (open.map(Dossier.worlds) ?? []) + kept {
                 guard let scene = world.scenes.first(where: { $0.id == tag.id }) else { continue }
                 let world = world.withoutYours
-                if let old, old.version == version, old.world == world { return old }
+                if let old, old.version == version, old.world == world, old.words != nil || scenario == nil { return old }
                 let sheet = MarkerSheet(world, scene, seen: seen)
-                return Made(world: world, version: version, sheet: sheet, brief: MarkedBrief(scene, sheet.names))
+                return Made(world: world, version: version, sheet: sheet, brief: MarkedBrief(scene, sheet.names), words: scenario?.briefText(brief, with: sheet))
             }
             return nil
         }.value
-        if new?.version != old?.version || new?.world != old?.world { made[key] = new }
+        if new?.version != old?.version || new?.world != old?.world || new?.words != old?.words { made[key] = new }
     }
 
     // MARK: A whole world, for its page
@@ -82,9 +88,20 @@ final class MarkerSheets {
 
 /// What a scenario's brief says, with the marker right behind every name that one stands for.
 struct MarkedBrief: Sendable {
-    let summary, objective, background: AttributedString
+    let summary, objective, background: MarkedText
+    var hasMarkers: Bool { [summary, objective, background].contains(where: \.hasMarkers) }
     init(_ scene: World.Scene, _ names: MarkerNames) {
-        (summary, objective, background) = (names.pieces(of: scene.summary).marked, names.pieces(of: scene.objective).marked, names.pieces(of: scene.background).marked)
+        (summary, objective, background) = (MarkedText(scene.summary, names), MarkedText(scene.objective, names), MarkedText(scene.background, names))
+    }
+}
+
+/// A text with the marker right behind every name that one stands for, and whether any was added: a brief can have markers of its own.
+struct MarkedText: Sendable {
+    let text: AttributedString
+    let hasMarkers: Bool
+    init(_ text: String, _ names: MarkerNames) {
+        let pieces = names.pieces(of: text)
+        (self.text, hasMarkers) = (pieces.marked, pieces.contains { $0.marker != nil })
     }
 }
 

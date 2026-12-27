@@ -1,7 +1,8 @@
 // Author: Claude Opus 5.6 Low, on behalf of Mark Barney
 // Date: 27-December-2026
 // PURPOSE: The markers of a whole made-up world: whether all of its scenarios have the same ones and, if not, what each has more
-//          or less than most of them, and whom you can set there yourself. Also several worlds side by side as a table.
+//          or less than most of them, and whom you can set there yourself. Also several worlds side by side as a table. A scenario
+//          that was read and has no markers is known, and is not taken for one that nobody has read.
 // SRP/DRY check: Pass - counting one list of markers is MarkerCount, the worlds themselves are Dossier's.
 import Foundation
 
@@ -11,10 +12,21 @@ public struct WorldMarkers: Sendable, Hashable, Identifiable {
         public let count: MarkerCount
         /// What it has and most of the others do not, and what it does not have and most of the others do.
         public let more, less: [Marker]
+        /// How many of the world's other scenarios have exactly the same markers, and how many others there are.
+        public let alike, others: Int
+
+        /// How many it has and how that compares, such as "40 markers, the same as in all others here".
+        public var words: String {
+            guard count.total > 0 else { return "No markers. The Arena fills nothing in here." }
+            let own = "\(count.total) \(count.total == 1 ? "marker" : "markers")"
+            if let difference { return "\(own). \(difference)" }
+            return own + (others == 0 || alike * 2 <= others ? "" : alike == others ? ", the same as in all others here" : ", the same as in most others here")
+        }
 
         /// Such as "WB1S2 has 1 more: {{till}}. It lacks 2: {{van}}, {{van.name}}." Nil when it is like the others.
         public var difference: String? {
             guard !more.isEmpty || !less.isEmpty else { return nil }
+            if count.total == 0 { return "\(name.components(separatedBy: " - ")[0]) has no markers." }
             // One that is nothing like the others would fill a page.
             func list(_ some: [Marker]) -> String { some.prefix(12).map(\.marker).joined(separator: ", ") + (some.count > 12 ? " and \(some.count - 12) more" : "") }
             let short = name.components(separatedBy: " - ")[0]
@@ -33,7 +45,7 @@ public struct WorldMarkers: Sendable, Hashable, Identifiable {
 
     public let id: World.ID
     public let title, challenge: String
-    /// The scenarios whose markers are known.
+    /// The scenarios whose markers are known, also those that have none.
     public let scenes: [Scene]
     /// The names of those whose markers were never read. They count for nothing here.
     public let unread: [String]
@@ -41,12 +53,12 @@ public struct WorldMarkers: Sendable, Hashable, Identifiable {
     public let all: MarkerCount
     /// Whom you can set, with the Arena's limits and rules. Nil while no scenario was read since that is kept.
     public let settable: [Settable]?
-    public var isSame: Bool { scenes.allSatisfy { $0.more.isEmpty && $0.less.isEmpty } }
+    public var isSame: Bool { scenes.allSatisfy { $0.alike == $0.others } }
 
     public init(_ world: World) {
         (id, title, challenge) = (world.id, world.title, world.challenge)
-        let known = world.scenes.filter { !$0.markers.isEmpty }.map { (scene: $0, marks: $0.marks) }
-        unread = world.scenes.filter(\.markers.isEmpty).map(\.name)
+        let known = world.scenes.filter(\.isRead).map { (scene: $0, marks: $0.marks) }
+        unread = world.scenes.filter { !$0.isRead }.map(\.name)
         var order: [Marker] = [], times: [String: Int] = [:]
         for mark in known.flatMap(\.marks) {
             if times[mark.marker] == nil { order.append(mark) }
@@ -54,11 +66,13 @@ public struct WorldMarkers: Sendable, Hashable, Identifiable {
         }
         all = MarkerCount(order, yours: world.scenes.flatMap { $0.identities ?? [] }.map(\.variable))
         settable = Self.settable(world.scenes)
-        // Held against what more than half of them have. Against all the others, one odd scenario would make every other differ.
-        let usual = order.filter { (times[$0.marker] ?? 0) * 2 > known.count }, isUsual = Set(usual.map(\.marker))
-        scenes = known.map { scene, marks in
-            let own = Set(marks.map(\.marker))
-            return Scene(id: scene.id, name: scene.name, count: scene.markerCount, more: marks.filter { !isUsual.contains($0.marker) }, less: usual.filter { !own.contains($0.marker) })
+        // Held against what more than half of them have. Against all the others, one odd scenario would make every other differ. Those
+        // without any do not count for that, or a few of them would make all the rest look odd.
+        let sets = known.map { Set($0.marks.map(\.marker)) }, some = sets.count { !$0.isEmpty }
+        let usual = order.filter { (times[$0.marker] ?? 0) * 2 > some }, isUsual = Set(usual.map(\.marker))
+        scenes = zip(known, sets).map { one, own in
+            Scene(id: one.scene.id, name: one.scene.name, count: one.scene.markerCount, more: one.marks.filter { !isUsual.contains($0.marker) }, less: usual.filter { !own.contains($0.marker) },
+                  alike: sets.count { $0 == own } - 1, others: known.count - 1)
         }
     }
 
@@ -90,12 +104,14 @@ public struct WorldMarkers: Sendable, Hashable, Identifiable {
     /// What there is to say about the world in a sentence or two.
     public var words: String { scenes.isEmpty ? sameness : ["\(all.words).", sameness].filter { !$0.isEmpty }.joined(separator: " ") }
 
-    /// Only whether all of its scenarios have the same markers. Empty for a world with one scenario.
+    /// Only whether all of its scenarios have the same markers. Empty for a world with one scenario that has some.
     public var sameness: String {
         guard !scenes.isEmpty else { return "The markers of this world are not known yet. They are read when its challenge is opened on the Arena." }
+        let missing = unread.isEmpty ? nil : unread.count == 1 ? "One scenario was not read yet." : "\(unread.count) scenarios were not read yet."
+        guard all.total > 0 else { return ["The Arena fills nothing in here, so a name is written as it is.", missing].compactMap(\.self).joined(separator: " ") }
         let totals = scenes.map(\.count.total), least = totals.min() ?? 0, most = totals.max() ?? 0
-        let same = isSame ? "All \(scenes.count) scenarios have the same ones." : "Not every scenario has all of them: \(least == most ? "each has \(least)" : "they have from \(least) to \(most)")."
-        return [scenes.count > 1 ? same : nil, unread.isEmpty ? nil : unread.count == 1 ? "One scenario was not read yet." : "\(unread.count) scenarios were not read yet."].compactMap(\.self).joined(separator: " ")
+        let same = isSame ? "\(scenes.count == 2 ? "Both" : "All \(scenes.count)") scenarios have the same ones." : "Not every scenario has all of them: \(least == most ? "each has \(least)" : "they have from \(least) to \(most)")."
+        return [scenes.count > 1 ? same : nil, missing].compactMap(\.self).joined(separator: " ")
     }
 
     /// One line for each scenario that is not like the others.

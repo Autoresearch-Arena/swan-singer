@@ -3,7 +3,7 @@
 // Date: 27-December-2026
 // PURPOSE: The Dossier screen and its state: one page for each made-up world of a competition, filled from the briefs of every
 //          challenge you open and kept on your Mac, the list of them with how many markers each has, all worlds of a challenge side
-//          by side, your own notes, and a summary by your own model when you ask for one. The file is
+//          by side, your own notes, which can be folded away, and a summary by your own model when you ask for one. The file is
 //          ~/Library/Application Support/Swan Singer/dossier.json.
 // SRP/DRY check: Pass - what a world is is SwanCore's Dossier; a world's page is DossierPage, the comparison WorldsTable; who answers is
 //          ModelRoles.
@@ -65,9 +65,9 @@ final class DossierModel {
         changed?(worlds)
     }
 
-    /// The markers of a scenario as the workbench names it, and nothing while they are not known.
-    func marks(at scenario: ScenarioRef) -> [Marker] {
-        worlds.lazy.filter { $0.slug == scenario.challenge }.flatMap(\.scenes).first { Librarian.scenario(named: $0.name, in: scenario.challenge).ref == scenario }?.marks ?? []
+    /// A scenario as the workbench names it: by its code, or by its name where it goes by another id there. `title` is that name.
+    func scene(at scenario: ScenarioRef, title: String? = nil) -> World.Scene? {
+        worlds.lazy.compactMap { $0.scene(at: scenario) }.first ?? title.flatMap { title in worlds.lazy.compactMap { $0.scene(at: scenario, title: title) }.first }
     }
 
     /// One answer from your main model, or the fallback. Only when you press the button. `seen` is what markers turned into in your
@@ -123,6 +123,10 @@ final class DossierModel {
 struct DossierView: View {
     let model: DossierModel
     @AppStorage("dossierWorld") private var picked = ""
+    @AppStorage(NotesColumn.isOpen) private var showsNotes = true
+    private static let usualList = 170.0
+    /// The list has room for a world's name and its number, and the rest goes to the markers.
+    @AppStorage("dossierListWidth") private var listWidth = DossierView.usualList
     @Environment(Desk.self) private var desk
 
     private var world: World? { Dossier.picked(picked, in: model.worlds) }
@@ -143,19 +147,21 @@ struct DossierView: View {
         Group {
             if let world {
                 let together = together
-                HSplitView {
+                // Not an HSplitView: that shares the width out by its own rules, and gave the notes a third of it.
+                HStack(spacing: 0) {
                     WorldList(worlds: model.worlds, picked: Binding { together.isEmpty ? world.id : picked } set: { picked = $0 ?? picked })
-                        .frame(minWidth: 150, idealWidth: 180, maxWidth: 260, maxHeight: .infinity)
+                        .frame(width: listWidth).frame(maxHeight: .infinity)
+                    PanelEdge(usual: Self.usualList, limits: 140...300, width: $listWidth)
                     if together.isEmpty {
                         DossierPageView(model: model, world: page(world))
                             .frame(minWidth: 360, maxWidth: .infinity, maxHeight: .infinity)
-                        WorldNotes(model: model, world: world.id)
-                            .frame(minWidth: 200, idealWidth: 260, maxWidth: 420, maxHeight: .infinity)
+                        if showsNotes { NotesColumn(model: model, world: world.id) }
                     } else {
                         WorldsTable(worlds: together.map(page)) { picked = $0 }
                             .frame(minWidth: 360, maxWidth: .infinity, maxHeight: .infinity)
                     }
                 }
+                .toolbar { if together.isEmpty { NotesToggle(model: model, world: world.id) } }
             } else {
                 EmptyPane(emoji: Section.dossier.emoji, title: "No worlds yet",
                           text: "Open a challenge on the Arena screen. Each made-up world in it is gathered here from its briefs and kept on your Mac.")
@@ -187,15 +193,42 @@ private struct WorldList: View {
                 SwiftUI.Section(challenge.worlds[0].challenge) {
                     NameLabel(emoji: Emoji.markers, text: "All worlds").tag(Self.all + challenge.slug as World.ID?).help("How many markers each world has, side by side")
                     ForEach(challenge.worlds) { world in
-                        let count = Set(world.scenes.flatMap(\.markers)).count
+                        let count = Set(world.scenes.flatMap(\.markers)).count, isKnown = world.scenes.contains(where: \.isRead)
                         NameLabel(emoji: world.blackBox ? Emoji.blackBox : Emoji.wave, text: world.title)
-                            .badge(count == 0 ? Text("?") : Text(count.formatted())).tag(world.id as World.ID?)
-                            .help(count == 0 ? "Its markers are not known yet" : "\(count) markers in \(world.scenes.count == 1 ? "one scenario" : "\(world.scenes.count) scenarios")")
-                            .accessibilityLabel(count == 0 ? "\(world.title), markers not known yet" : "\(world.title), \(count) markers")
+                            .badge(isKnown ? Text(count.formatted()) : Text("?")).tag(world.id as World.ID?)
+                            .help(!isKnown ? "Its markers are not known yet" : count == 0 ? "No markers" : "\(count) \(count == 1 ? "marker" : "markers") in \(world.scenes.count == 1 ? "one scenario" : "\(world.scenes.count) scenarios")")
+                            .accessibilityLabel("\(world.title), \(!isKnown ? "markers not known yet" : count == 0 ? "no markers" : count == 1 ? "1 marker" : "\(count) markers")")
                     }
                 }
             }
         }
+    }
+}
+
+/// Your notes with their edge, narrow until you drag it. How wide, and whether they show, is kept.
+private struct NotesColumn: View {
+    static let isOpen = "dossierNotesOpen"
+    private static let usual = 180.0
+    let model: DossierModel
+    let world: World.ID
+    @AppStorage("dossierNotesWidth") private var width = NotesColumn.usual
+
+    var body: some View {
+        PanelEdge(usual: Self.usual, limits: 160...480, isRight: true, width: $width)
+        WorldNotes(model: model, world: world).frame(width: width).frame(maxHeight: .infinity)
+    }
+}
+
+/// Folds the notes away and brings them back. It says whether there are any, so that none are forgotten behind it.
+private struct NotesToggle: View {
+    let model: DossierModel
+    let world: World.ID
+    @AppStorage(NotesColumn.isOpen) private var isOpen = true
+
+    var body: some View {
+        let words = model.notes(of: world).split(whereSeparator: \.isWhitespace).count
+        Toggle(isOn: $isOpen) { Label("My Notes: \(words == 0 ? "none" : words == 1 ? "1 word" : "\(words.formatted()) words")", systemImage: "note.text") }
+            .labelStyle(.titleAndIcon).help(isOpen ? "Fold your notes away, so that the markers get the room" : "Show your notes on this world")
     }
 }
 
@@ -211,8 +244,6 @@ private struct WorldNotes: View {
             Palette.line.frame(height: 1)
             TextEditor(text: text).font(.body).scrollContentBackground(.hidden).padding(4)
                 .background(Color(nsColor: .textBackgroundColor))
-            Palette.line.frame(height: 1)
-            TextCounts(text: text.wrappedValue)
         }
     }
 }

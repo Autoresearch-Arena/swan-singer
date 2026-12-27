@@ -14,8 +14,10 @@ public struct SeenMarker: Sendable, Hashable {
     /// The Arena's conversation, in which every marker keeps its value. The attempt's own id where that is not known.
     public let chat: String
     public let scenario: ScenarioRef
-    public init(marker: String, value: String, attempt: PastAttempt.ID, chat: String? = nil, scenario: ScenarioRef) {
-        (self.marker, self.value, self.attempt, self.chat, self.scenario) = (marker, value, attempt, chat ?? attempt, scenario)
+    /// The scenario's name, where the workbench has it under an id that only saved results use. See `Librarian.onlyNames`.
+    public let title: String?
+    public init(marker: String, value: String, attempt: PastAttempt.ID, chat: String? = nil, scenario: ScenarioRef, title: String? = nil) {
+        (self.marker, self.value, self.attempt, self.chat, self.scenario, self.title) = (marker, value, attempt, chat ?? attempt, scenario, title)
     }
 }
 
@@ -42,8 +44,9 @@ public enum MarkerValues {
         public var unread = 0
     }
 
-    /// A better way of reading gets the next number, and then every attempt is read once more.
-    private static let version = 1
+    /// A better way of reading gets the next number, and then every attempt is read once more. 2: signs around a value, and last names
+    /// that begin small.
+    private static let version = 2
     /// How many attempts are written at once.
     private static let part = 50
     /// One round at a time, so that two at once do not read the same.

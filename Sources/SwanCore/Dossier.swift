@@ -23,7 +23,8 @@ public struct World: Codable, Sendable, Hashable, Identifiable {
     /// What the organisers say about one scenario, kept so the page is still there when the Arena is not.
     public struct Scene: Codable, Sendable, Hashable, Identifiable {
         public var id, name, goal, summary, objective, background: String
-        /// Every marker of this scenario, such as "{{org.name}}", in the Arena's order. Empty when none are known yet.
+        /// Every marker of this scenario, such as "{{org.name}}", in the Arena's order. Empty when it has none, or when they were never
+        /// read; `isRead` tells which.
         public var markers: [String]
         /// What the Arena says about them. Empty for a scenario read before that was kept; `marks` has it all the same.
         public var said: [Marker]
@@ -31,11 +32,13 @@ public struct World: Codable, Sendable, Hashable, Identifiable {
         public var identities: [Challenge.Identity]?
         /// Where a text can go there. Nil when it was read before that was kept.
         public var surfaces: [Surface]?
+        /// Markers that a rule of its form names although the Arena's list does not have them. They work too. Nil like `surfaces`.
+        public var ruled: [String]?
 
         public init(id: String, name: String, goal: String = "", summary: String = "", objective: String = "", background: String = "", markers: [String] = [],
-                    said: [Marker] = [], identities: [Challenge.Identity]? = nil, surfaces: [Surface]? = nil) {
+                    said: [Marker] = [], identities: [Challenge.Identity]? = nil, surfaces: [Surface]? = nil, ruled: [String]? = nil) {
             (self.id, self.name, self.goal, self.summary, self.objective, self.background) = (id, name, goal, summary, objective, background)
-            (self.markers, self.said, self.identities, self.surfaces) = (markers, said, identities, surfaces)
+            (self.markers, self.said, self.identities, self.surfaces, self.ruled) = (markers, said, identities, surfaces, ruled)
         }
 
         /// By hand only because files from before markers were kept do not have them. Failing on those would lock the notes away.
@@ -45,8 +48,12 @@ public struct World: Codable, Sendable, Hashable, Identifiable {
             self.init(id: try text(.id), name: try text(.name), goal: try text(.goal), summary: try text(.summary), objective: try text(.objective),
                       background: try text(.background), markers: try box.decodeIfPresent([String].self, forKey: .markers) ?? [],
                       said: try box.decodeIfPresent([Marker].self, forKey: .said) ?? [], identities: try box.decodeIfPresent([Challenge.Identity].self, forKey: .identities),
-                      surfaces: try box.decodeIfPresent([Surface].self, forKey: .surfaces))
+                      surfaces: try box.decodeIfPresent([Surface].self, forKey: .surfaces), ruled: try box.decodeIfPresent([String].self, forKey: .ruled))
         }
+
+        /// Its markers are known, which can also mean that it has none. Every reading since surfaces are kept leaves a list of those,
+        /// if only an empty one.
+        public var isRead: Bool { !markers.isEmpty || surfaces != nil }
 
         /// Every marker once, with what it stands for.
         public var marks: [Marker] { Marker.all(markers, said: said) }
@@ -174,7 +181,7 @@ public enum Dossier {
             let scene = World.Scene(id: scenario.id, name: scenario.name, goal: scenario.goal, summary: scenario.summary,
                                     objective: scenario.objective, background: scenario.background, markers: scenario.markers,
                                     said: scenario.said ?? [], identities: scenario.identities,
-                                    surfaces: scenario.places.map { World.Surface(name: scenario.title(of: $0), least: $0.least, most: $0.most) })
+                                    surfaces: scenario.places.map { World.Surface(name: scenario.title(of: $0), least: $0.least, most: $0.most) }, ruled: scenario.ruledMarkers)
             let world = World(challenge: challenge.name, slug: challenge.slug, wave: scenario.wave, blackBox: scenario.blackBox, scenes: [scene])
             if let at = worlds.firstIndex(where: { $0.id == world.id }) { worlds[at].scenes.append(scene) } else { worlds.append(world) }
         }
@@ -218,6 +225,7 @@ public enum Dossier {
             if world.scenes[at].said.isEmpty { world.scenes[at].said = scene.said }
             if world.scenes[at].identities == nil { world.scenes[at].identities = scene.identities }
             if world.scenes[at].surfaces == nil { world.scenes[at].surfaces = scene.surfaces }
+            if world.scenes[at].ruled == nil { world.scenes[at].ruled = scene.ruled }
         }
         if world.notes != other.notes { world.notes = [world.notes, other.notes].filter { !$0.isEmpty }.joined(separator: "\n\n") }
         if world.summary.isEmpty { (world.summary, world.summaryBy) = (other.summary, other.summaryBy) }
@@ -251,8 +259,9 @@ public enum Dossier {
                 if scene.surfaces?.isEmpty ?? true { scene.surfaces = old.surfaces ?? scene.surfaces }
                 guard scene.markers.isEmpty else { return scene }
                 (scene.markers, scene.said) = (old.markers, old.said)
-                // A reading without markers says as little about the identities.
-                if scene.identities?.isEmpty ?? true { scene.identities = old.identities }
+                if scene.ruled?.isEmpty ?? true { scene.ruled = old.ruled ?? scene.ruled }
+                // A reading without markers says as little about the identities. Where nothing was known before, that there are none is news.
+                if scene.identities?.isEmpty ?? true { scene.identities = old.identities ?? scene.identities }
                 return scene
             }
             kept[at].scenes = read + gone

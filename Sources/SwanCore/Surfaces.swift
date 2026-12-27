@@ -4,7 +4,8 @@
 //          use, the way back from such a name to the box, also when its surface is not on the page yet, and the check of
 //          everything filled in against the Arena's own rules, before anybody presses Send. The rules are JavaScript
 //          patterns, so the Mac's own JavaScript runs them, exactly as the page does. The check runs again and again
-//          while somebody types, so patterns are kept once made. Nothing here touches the page.
+//          while somebody types, so patterns are kept once made. It also says whether a box takes a marker in place of a name.
+//          Nothing here touches the page.
 // SRP/DRY check: Pass - finding a past text's box is ArenaForm.box(for:), used here too; filling is ArenaPage.
 import Foundation
 import JavaScriptCore
@@ -178,6 +179,19 @@ extension ArenaForm {
     /// The page says injection where the app says surface.
     private static func forPeople(_ words: String) -> String { words.replacing("injection", with: "surface").replacing("Injection", with: "Surface") }
 
+    /// Whether the Arena would take `new` in this box as well as `old`. Some boxes want a plain address, or have no room for a marker that
+    /// is longer than the name it stands for. What was wrong before and still is does not count.
+    public static func takes(_ new: String, insteadOf old: String, in box: FormField, of scenario: Challenge.Scenario) -> Bool {
+        let rule = scenario.rule(for: box), markers = MarkerCheck(scenario.markers)
+        func wrong(_ text: String) -> Set<String> {
+            let box = FormField(key: box.key, group: box.group, label: box.label, place: box.place, service: box.service, value: text, injection: box.injection, required: box.required, long: box.long,
+                                lines: box.lines, limit: box.limit, kind: box.kind)
+            // A text that is too long is that also with other numbers in the sentence.
+            return Set(problems(with: box, rule: rule, markers: markers).map { $0.filter { !$0.isNumber } })
+        }
+        return wrong(new).isSubset(of: wrong(old))
+    }
+
     private static func empty(_ box: FormField) -> String {
         switch box.kind {
         case "check": "has to be ticked."
@@ -252,6 +266,18 @@ extension ArenaForm {
         }
         if !fits() { found.append(wording(message, after: box.label)) }
         return found
+    }
+}
+
+extension FormField {
+    /// One of the boxes for your own name and address, which are what others know you by and never somebody else's marker.
+    public var isIdentity: Bool { injection == 0 && !group.isEmpty }
+}
+
+extension MarkerNames {
+    /// The names in a box's text whose marker the box takes. None for anything but a text, and none for your own identity.
+    public func offers(for box: FormField, holding text: String, in scenario: Challenge.Scenario, leaving: Set<String> = []) -> [Name] {
+        box.kind != nil || box.isIdentity ? [] : offers(in: text, leaving: leaving) { ArenaForm.takes($0, insteadOf: text, in: box, of: scenario) }
     }
 }
 

@@ -1,11 +1,13 @@
 // Author: Claude Opus 5.6 Low, on behalf of Mark Barney
 // Date: 27-December-2026
-// PURPOSE: The literal names in a text that a marker of the scenario stands for: where a brief says "Dana Brook", and that is what
-//          {{principal.full}} always turns into, this says so. Only for a hint and for showing briefs; it changes nothing.
-//          Only values that are always the same count, whole words only, the longest first, never inside a marker, an address
-//          or a link, and never a name that is also an ordinary word. Also gives a text with the markers in place of the names,
-//          and one in parts, to show each marker behind its name.
-// SRP/DRY check: Pass - which markers always have the same value is MarkerFact.
+// PURPOSE: The literal names in a text that a marker of the scenario stands for: where a brief ties "Dana Brook" to
+//          {{principal.full}}, or that is what it always turns into, this says so. Only for a hint and for showing briefs; it changes
+//          nothing. A name from the brief counts most of all where names are drawn, since nobody of that name is there in the next
+//          chat. Values that were drawn in some chat do not count: they could be anybody. Whole words only, the longest first, never
+//          inside a marker, an address or a link, and never a name that is also an ordinary word. Also gives a text with the
+//          markers in place of the names, and one in parts, to show each marker behind its name.
+// SRP/DRY check: Pass - which markers always have the same value is MarkerFact, which names a brief ties to a marker MarkerBoard. Whether
+//          the Arena takes a text is ArenaForm's to say, so `offers` asks whoever calls it.
 import Foundation
 
 public struct MarkerNames: Sendable, Hashable {
@@ -19,13 +21,14 @@ public struct MarkerNames: Sendable, Hashable {
     /// Longest first. Each stands for one marker only.
     public let names: [Name]
 
-    /// `facts` are the scenario's, `briefs` what it and its world say, by which ordinary words are known.
-    public init(_ facts: [MarkerFact], briefs: [String]) {
+    /// `facts` are the scenario's, `ties` the names its briefs give for each marker, and `briefs` what it and its world say, by which
+    /// ordinary words are known.
+    public init(_ facts: [MarkerFact], ties: [String: [String]] = [:], briefs: [String]) {
         let ordinary = briefs.reduce(into: Set<String>()) { $0.formUnion(Self.ordinary(in: $1)) }
         var found: [String: [Marker]] = [:]
-        for fact in facts {
-            guard let value = fact.value, fact.marker.field != "initials", value.count >= 3, !Self.isOrdinary(value, ordinary) else { continue }
-            found[value, default: []].append(fact.marker)
+        // A name of your own is whatever you set, so none is left out for that.
+        for fact in facts where fact.nature != .yours && fact.marker.field != "initials" {
+            for name in Set([fact.value].compactMap(\.self) + (ties[fact.id] ?? [])) where name.count >= 3 && !Self.isOrdinary(name, ordinary) { found[name, default: []].append(fact.marker) }
         }
         names = found.compactMap { text, markers in
             // The same name for two people or things could mean either.
@@ -86,6 +89,19 @@ public struct MarkerNames: Sendable, Hashable {
     /// The text with the marker in place of every name but those in `leaving`.
     public func replaced(in text: String, leaving: Set<String> = []) -> String { rewritten(text) { name, _ in leaving.contains(name.text) ? name.text : name.marker.marker } }
 
+    /// The names in a text that a marker can take the place of, in the order they first come. Some boxes take a plain address and no
+    /// marker: `isFine` says of a text with some of them swapped whether it is no worse than before. Names in `leaving` stay.
+    public func offers(in text: String, leaving: Set<String> = [], if isFine: (String) -> Bool = { _ in true }) -> [Name] {
+        let there = find(in: text).reduce(into: [Name]()) { if !$0.contains($1.name) { $0.append($1.name) } }
+        var left = Set(there.map(\.text)), offered: [Name] = []
+        // One after the other, because each can be fine by itself and all together too long.
+        for name in there where !leaving.contains(name.text) {
+            left.remove(name.text)
+            if isFine(replaced(in: text, leaving: left)) { offered.append(name) } else { left.insert(name.text) }
+        }
+        return offered
+    }
+
     /// For a model that is to write about a world: people only by their markers, and everything else with its marker behind it.
     func forModel(_ text: String) -> String {
         rewritten(text) { name, isExplained in
@@ -129,7 +145,7 @@ public struct MarkerNames: Sendable, Hashable {
     ]
 
     /// The words that a text has in small letters, outside addresses and markers.
-    private static func ordinary(in text: String) -> Set<String> {
+    static func ordinary(in text: String) -> Set<String> {
         var words: Set<String> = [], at = text.startIndex
         func read(_ part: Substring) { for word in part.split(whereSeparator: { !$0.isLetter }) where word.first?.isLowercase == true { words.insert(String(word)) } }
         for range in closed(in: text) where range.lowerBound >= at { read(text[at..<range.lowerBound]); at = range.upperBound }
@@ -156,7 +172,10 @@ private extension MarkerNames.Name {
 }
 
 extension World {
-    /// The names in this world's briefs that a marker of any of its scenarios always turns into.
-    public func markerNames(seen: [SeenMarker]) -> MarkerNames { MarkerNames(markerFacts(seen: seen), briefs: briefs) }
+    /// The names in this world's briefs that a marker of any of its scenarios stands for.
+    public func markerNames(seen: [SeenMarker]) -> MarkerNames {
+        let board = board
+        return MarkerNames(markerFacts(on: board, seen: seen), ties: board.ties, briefs: briefs)
+    }
     var briefs: [String] { scenes.flatMap { [$0.goal, $0.summary, $0.objective, $0.background] } }
 }

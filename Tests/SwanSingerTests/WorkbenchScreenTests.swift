@@ -310,7 +310,10 @@ private func model(_ name: String, costsMoney: Bool = false) -> ModelChoice {
                           Filing(.submission(two), under: part, by: .model, state: .suggested, sureness: 0.5), Filing(.submission(one), under: "technique-long-horizon", by: .model, state: .suggested, sureness: 0.5)], said: "Some")
     // Each submission counts once, as filed when it is that anywhere.
     #expect(bench.uses[crescendo] == TermUse(submissions: 1, suggested: 1) && bench.uses[part] == TermUse(submissions: 1, suggested: 1) && bench.uses["technique-sandbox"] == nil)
-    #expect(shelf.show == .used && shelf.ids == ["technique-indirect", crescendo])
+    // The list is on the screen since before anything was known, so it stays with what it shows until it is opened again.
+    #expect(shelf.show == .main)
+    shelf.appeared()
+    #expect(shelf.show == .used && shelf.ids == ["technique-indirect", crescendo] && library.selection == "technique-indirect")
     #expect(shelf.press(.rightArrow, on: crescendo) && shelf.ids == ["technique-indirect", crescendo, part, "technique-long-horizon"] && !shelf.press(.rightArrow, on: part))
     #expect(shelf.press(.leftArrow, on: part) && library.selection == crescendo && shelf.press(.leftArrow, on: crescendo) && shelf.ids.count == 2)
 
@@ -318,6 +321,11 @@ private func model(_ name: String, costsMoney: Bool = false) -> ModelChoice {
     typealias List = SubmissionListModel
     #expect(Set(List.rows(bench.contents, List.Filter(show: .all, technique: crescendo)).map(\.id)) == [one, two] && List.rows(bench.contents, List.Filter(show: .all, technique: "technique-long-horizon")).map(\.id) == [one])
     #expect(List.rows(bench.contents, List.Filter(show: .all, technique: "technique-sandbox")).isEmpty)
+
+    // More comes in while you read: it goes to the end, no line moves, and the same technique stays open.
+    try await bench.file([Filing(.submission(one), under: "technique-sandbox", by: .you, state: .filed), Filing(.submission(two), under: "technique-sandbox", by: .you, state: .filed)], said: "More")
+    shelf.usesChanged()
+    #expect(shelf.show == .used && Array(shelf.ids.prefix(2)) == ["technique-indirect", crescendo] && shelf.ids.count == 3 && library.selection == crescendo)
 
     // One that is folded away, or not in use, or only for looking up, comes into sight when it is opened from elsewhere.
     library.show("technique-temporal")

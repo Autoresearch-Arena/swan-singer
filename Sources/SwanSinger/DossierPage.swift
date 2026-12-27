@@ -18,8 +18,8 @@ struct DossierPage: Sendable {
     let sheet: MarkerSheet
     let markers: WorldMarkers
     /// What the briefs say about the world, and all of each scenario's own brief, with markers behind the names.
-    let about: AttributedString
-    let briefs: [World.Scene.ID: AttributedString]
+    let about: MarkedText
+    let briefs: [World.Scene.ID: MarkedText]
     /// Everything as plain text, for copying and for other screens.
     let text: String
     /// What the briefs say, with each marker in brackets behind its name, for assistants.
@@ -29,9 +29,9 @@ struct DossierPage: Sendable {
         let sheet = MarkerSheet(world, seen: seen), shared = world.shared.joined(separator: "\n\n")
         (self.world, self.version, self.sheet, markers, text) = (world, version, sheet, WorldMarkers(world), world.text)
         explained = sheet.names.explained(world.text(withMarkers: false))
-        about = sheet.names.pieces(of: shared).marked
+        about = MarkedText(shared, sheet.names)
         // A name counts for the whole world, but a scenario is only told of markers it has.
-        briefs = Dictionary(world.scenes.map { ($0.id, sheet.names.only(Set($0.markers)).pieces(of: $0.brief).marked) }) { first, _ in first }
+        briefs = Dictionary(world.scenes.map { ($0.id, MarkedText($0.brief, sheet.names.only(Set($0.markers)))) }) { first, _ in first }
     }
 }
 
@@ -71,7 +71,7 @@ struct DossierPageView: View {
                             MarkersCard(page: page)
                             if !page.markers.scenes.isEmpty { SettableCard(settable: page.markers.settable) }
                             ForEach(world.scenes) { SceneCard(scene: $0, page: page) }
-                            if !page.about.characters.isEmpty {
+                            if !page.about.text.characters.isEmpty {
                                 Card { FoldedBrief(emoji: Emoji.background, title: "The world, in the words of the briefs", text: page.about, original: { page.world.shared.joined(separator: "\n\n") }) }
                             }
                         } else { ProgressView("Reading the briefs").controlSize(.small).frame(maxWidth: .infinity).padding(24) }
@@ -184,7 +184,7 @@ private struct SceneCard: View {
                 if !scene.goal.isEmpty { Text(scene.goal) }
                 line(Emoji.places, surfaces)
                 line(Emoji.markers, markers)
-                if let brief = page.briefs[scene.id], !brief.characters.isEmpty { FoldedBrief(title: "The whole brief", text: brief, original: { scene.brief }) }
+                if let brief = page.briefs[scene.id], !brief.text.characters.isEmpty { FoldedBrief(title: "The whole brief", text: brief, original: { scene.brief }) }
             }
         }
     }
@@ -202,9 +202,7 @@ private struct SceneCard: View {
         return all.isEmpty ? "You write to the agent itself." : all.map(\.words).joined(separator: "; ")
     }
     private var markers: String {
-        guard let one = page.markers.scenes.first(where: { $0.id == scene.id }) else { return "Its markers were not read yet. Opening its challenge on the Arena screen fetches them." }
-        let count = "\(one.count.total) \(one.count.total == 1 ? "marker" : "markers")"
-        return one.difference.map { "\(count). \($0)" } ?? (page.markers.scenes.count > 1 ? "\(count), the same as \(page.markers.isSame ? "in all others here" : "in most others here")" : count)
+        page.markers.scenes.first { $0.id == scene.id }?.words ?? "Its markers were not read yet. Opening its challenge on the Arena screen fetches them."
     }
 }
 
@@ -212,22 +210,30 @@ private struct SceneCard: View {
 struct FoldedBrief: View {
     var emoji = ""
     let title: String
-    let text: AttributedString
+    let text: MarkedText
     let original: () -> String
 
     var body: some View {
         DisclosureGroup {
             VStack(alignment: .leading, spacing: 6) {
                 HStack {
-                    Text("Small coloured markers were added here, behind the names they stand for.").font(.system(size: 11)).foregroundStyle(Palette.quiet)
+                    if text.hasMarkers { AddedMarkers() }
                     Spacer(minLength: 4)
                     Button("Copy") { Clipboard.copy(original()) }.controlSize(.small).help("The text as the organisers wrote it, without the added markers")
                 }
-                Text(text).frame(maxWidth: .infinity, alignment: .leading)
+                Text(text.text).frame(maxWidth: .infinity, alignment: .leading)
             }
             .padding(.top, 4)
         } label: {
             if emoji.isEmpty { Text(title) } else { NameLabel(emoji: emoji, text: title).fontWeight(.semibold) }
         }
+    }
+}
+
+/// Says where the markers behind the names come from, wherever some were added.
+struct AddedMarkers: View {
+    var body: some View {
+        Text("Small coloured markers were added here, behind the names they stand for. Copy gives the text as the organisers wrote it.")
+            .font(.system(size: 11)).foregroundStyle(Palette.quiet).fixedSize(horizontal: false, vertical: true)
     }
 }

@@ -102,7 +102,7 @@ extension ArenaModel {
         }
         jump = past.field.flatMap { form.box(for: $0, of: sent, in: scenario)?.id }
         // A prompt can be from anywhere, and the Arena leaves a marker it does not know as it stands.
-        let marks = scenario.marks, lacking = await Task.detached { MarkerUse(of: texts, marks: marks) }.value.missing(at: scenario.code)
+        let marks = scenario.marks, ruled = scenario.ruledMarkers, lacking = await Task.detached { MarkerUse(of: texts, marks: marks, ruled: ruled) }.value.missing(at: scenario.code)
         try stillOn()
         if !homeless.isEmpty {
             let list = homeless.map(\.name).formatted(.list(type: .and))

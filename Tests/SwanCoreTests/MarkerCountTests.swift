@@ -78,6 +78,30 @@ private func world(_ code: String, _ scenes: [[String]], challenge: String = "Ma
     #expect(WorldMarkers(world("WB1", [[], []])).words.contains("not known yet") && WorldMarkers(world("WB1", [[]])).all.total == 0)
 }
 
+@Test func aScenarioWithoutMarkersIsKnown() {
+    func read(_ scenes: [[String]]) -> World {
+        var some = world("WB1", scenes)
+        for at in some.scenes.indices { some.scenes[at].surfaces = [] }   // every reading leaves at least that
+        return some
+    }
+    let none = WorldMarkers(read([[], []]))
+    #expect(none.unread.isEmpty && none.scenes.count == 2 && none.isSame && none.words == "No markers. The Arena fills nothing in here, so a name is written as it is.")
+    #expect(none.scenes[0].words == "No markers. The Arena fills nothing in here." && MarkerComparison([read([[]])]).rows.map(\.count.total) == [0])
+    // In a mixed world it is one that has none, and not one that nobody has read.
+    let mixed = WorldMarkers(read([["{{a}}", "{{b}}"], ["{{a}}", "{{b}}"], []]))
+    #expect(mixed.sameness == "Not every scenario has all of them: they have from 0 to 2." && mixed.differences == ["WB1S3 has no markers."])
+    #expect(mixed.scenes.map(\.alike) == [1, 1, 0] && mixed.scenes[0].words == "2 markers")
+    #expect(!World.Scene(id: "1", name: "T1").isRead && World.Scene(id: "1", name: "T1", surfaces: []).isRead && World.Scene(id: "1", name: "T1", markers: ["{{a}}"]).isRead)
+}
+
+@Test func likeTheOthersIsSaidOnlyWhenItIsSo() {
+    let all = ["{{a}}", "{{b}}", "{{c}}"], less = ["{{a}}", "{{b}}"]
+    func words(_ scenes: [[String]]) -> [String] { WorldMarkers(world("WB1", scenes)).scenes.map(\.words) }
+    #expect(words([all, less]) == ["3 markers. WB1S1 has 1 more: {{c}}.", "2 markers"])
+    #expect(words([all, all, less, less])[2] == "2 markers" && words([less, less, less, all])[0] == "2 markers, the same as in most others here")
+    #expect(words([less, less]) == ["2 markers, the same as in all others here", "2 markers, the same as in all others here"] && words([less]) == ["2 markers"])
+}
+
 @Test func worldsStandSideBySide() {
     let one = world("WB1", [bakery, bakery]), two = world("WB2", [person("principal"), person("principal") + ["{{post_menu}}"]])
     let both = MarkerComparison([one, two, world("WB3", [[]])])
@@ -125,6 +149,10 @@ private func world(_ code: String, _ scenes: [[String]], challenge: String = "Ma
     var bare = read
     (bare[0].scenes[0].markers, bare[0].scenes[0].said, bare[0].scenes[0].identities) = ([], [], [])
     #expect(Dossier.merge(bare, into: read) == read)
+    // Where nothing was known before, that nobody can be set is news.
+    var unread = bare
+    (unread[0].scenes[0].identities, unread[0].scenes[0].surfaces, unread[0].scenes[0].ruled) = (nil, nil, nil)
+    #expect(Dossier.merge(bare, into: unread)[0].scenes[0].identities == [] && Dossier.merge(bare, into: unread)[0].scenes[0].isRead)
 }
 
 // MARK: Use
@@ -136,7 +164,9 @@ private func world(_ code: String, _ scenes: [[String]], challenge: String = "Ma
     #expect(use.wrong == [.init(wrote: "{{chan_genral}}", meant: "{{chan_general}}"), .init(wrote: "{{ org.name }}", meant: "{{org.name}}"), .init(wrote: "{{nobody}}", meant: nil)])
     #expect(MarkerUse(of: "Hello", marks: marks).used.isEmpty && MarkerUse(of: "Hello", marks: marks).wrong.isEmpty)
     // While the scenario's markers are not known, none can be called wrong.
-    #expect(MarkerUse(of: "{{org}}", marks: []) == MarkerUse(of: "", marks: marks))
+    #expect(MarkerUse(of: "{{org}}", marks: nil) == MarkerUse(of: "", marks: marks))
+    // One that is known to have none leaves every marker standing.
+    #expect(MarkerUse(of: "Hello {{org}}", marks: []).missing(at: "T1") == "T1 does not have {{org}}, so that stays in the text as it is.")
 
     // A mail's html body that only repeats its body is not a second use.
     func box(_ field: String) -> NamedText { NamedText(name: field, text: "From {{org.name}}", spot: Spot(place: "mail", copy: 1, field: field)) }

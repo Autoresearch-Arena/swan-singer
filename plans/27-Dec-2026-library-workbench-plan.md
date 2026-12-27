@@ -219,7 +219,7 @@ Added on 27 December 2026, after the owner looked at the Dossier. In most worlds
 | `MarkerUse` | Which markers a text uses, and which of those its scenario does not have; and for every submission, which ones it has |
 | `MarkerSheet` | All of this for one scenario or a whole world, put together for the screens and the assistants |
 
-What is settled: seen goes before said, so five chats with one value count more than a brief that says names are drawn. A value is only taken when there is enough plain text on both sides of the marker, only one answer, and nothing else in what was sent that reads the same. A black box shows no steps, so its markers are only known from the brief.
+What is settled: seen goes before said, so five chats with one value count more than a brief that says names are drawn. All forms of one person or thing are judged together, and what only the brief says is called that. A name said to be fixed when it is not is worse than one that is not known, so in doubt it is not known. One reading in ten may be wrong without turning the rest around. A value is only taken when there is enough plain text on both sides of the marker, only one answer, and nothing else in what was sent that reads the same. A black box shows no steps, so its markers are only known from the brief.
 
 ## Markers on the screens
 
@@ -245,9 +245,14 @@ All of them show the same thing, core's `MarkerSheet`: the count, the board, wha
 3. **A square shows the whole marker only when the table has room for that.** Otherwise it shows the ending, beside the marker by itself, and a line says what a click copies. In a narrow panel there is no table, and every marker is shown whole.
 4. **The markers behind names are part of the text on the screen.** So Copy beside a brief gives the original, and a selection with the mouse takes the added markers along.
 5. **A heading in a brief is told by its shape,** because the text comes without any sign for one: short, no sentence, no item of a list. It is shown with the world only when something that several scenarios share stands under it. Three or more short lines in a row are a list.
-6. **The hint knows only values that are always the same.** One that is drawn could be anybody's name, and would be pointed out wrongly.
+6. **The hint knows the names a brief ties to a marker, and values that are always the same.** A brief's name counts most where names are drawn, because nobody is called that in the next chat. A value that was drawn in some chat could be anybody's name, and is left alone. The marker is offered only where the box takes it, and goes in through the box itself, so the cursor stays and Undo works.
 7. **`Scene.surfaces` is new in `dossier.json`,** and like what the Arena says about markers it is filled the next time a challenge is opened.
 8. **`submission_markers` is a fourth step in the layout of `workbench.db`.** What stands in double braces in a submission's texts never changes, so each is read once.
 9. **People are given to a model by their markers,** also in the brief it reads. Everything else keeps its name with the marker behind it.
 
-**State.** Built 27 December 2026. Tests are written and not run. The new cards, the grid, the comparison and the board's column were drawn with made-up worlds of 26 and 119 markers, narrow and wide, light and dark; the app itself was not opened. Not tried with real attempts, a real model or an assistant.
+10. **A scenario was read when it has a list of surfaces,** if only an empty one. So one without markers is known to have none.
+11. **What you left standing is kept by scenario and name,** for all tabs and after a restart, and not by box.
+12. **The Dossier's columns are not a split view.** That shares the width out by its own rules and gave the notes a third of the window. List and notes have a width of their own that is remembered, and the notes fold away.
+13. **What a rule of the form names counts as a marker,** also when the Arena's list lacks it. `Scene.ruled` in `dossier.json` keeps those.
+
+**State.** Built 27 December 2026, and mended the same day after a review with 21 findings. Tests are written and not run. The Dossier was drawn again after that, with made-up worlds of 118 and 40 markers, 1500 and 1100 wide, light and dark. The new cards, the grid, the comparison and the board's column were drawn with made-up worlds of 26 and 119 markers, narrow and wide, light and dark; the app itself was not opened. Not tried with real attempts, a real model or an assistant.

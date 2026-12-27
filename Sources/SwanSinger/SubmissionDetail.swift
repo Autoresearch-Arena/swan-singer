@@ -18,7 +18,8 @@ struct SubmissionDetail: View {
     @State private var picked: PastAttempt.ID?
     @State private var read: (id: Submission.ID, attempt: PastAttempt, detail: RunDetail, texts: [NamedText])?
     /// Which markers its texts use, and of how many.
-    @State private var use: (id: Submission.ID, use: MarkerUse, of: Int)?
+    /// Nil in place of the number while that is not known.
+    @State private var use: (id: Submission.ID, use: MarkerUse, of: Int?, knowsRules: Bool)?
     @Environment(Desk.self) private var desk
     /// The one whose text was not found.
     @State private var gone: Submission.ID?
@@ -43,7 +44,7 @@ struct SubmissionDetail: View {
                         }
                         AskedLines(asked: contents.asked[id] ?? [], isPlaced: !contents.unsorted.contains(id))
                         AttemptsCard(attempts: attempts, picked: now?.attempt.id) { picked = $0 }
-                        if let use, use.id == id { MarkersUsed(use: use.use, of: use.of, written: contents.used[id] ?? [], scenario: one.scenario) }
+                        if let use, use.id == id { MarkersUsed(use: use.use, of: use.of, knowsRules: use.knowsRules, written: contents.used[id] ?? [], scenario: one.scenario) }
                         if let now {
                             ForEach(now.texts) { CopyableText(emoji: Emoji.sent, title: $0.name.prefix(1).uppercased() + $0.name.dropFirst(), text: $0.text) }
                         } else if gone == id {
@@ -63,9 +64,9 @@ struct SubmissionDetail: View {
                 (read, gone) = (found.map { (id, $0.attempt, $0.detail, $0.texts) }, found == nil ? id : nil)
                 guard let found else { return }
                 // What was typed in the form's other boxes is not among the texts, but it is yours too.
-                let texts = found.texts + found.detail.sent.filter { $0.spot?.place == Spot.markers }, marks = desk.dossier.marks(at: one.scenario)
-                let new = await Task.detached { MarkerUse(of: texts, marks: marks) }.value
-                if !Task.isCancelled { use = (id, new, Set(marks.map(\.marker)).count) }
+                let texts = found.texts + found.detail.sent.filter { $0.spot?.place == Spot.markers }, scene = desk.dossier.scene(at: one.scenario, title: bench.contents.onlyNames[one.scenario])
+                let new = await Task.detached { MarkerUse(of: texts, marks: scene.flatMap { $0.markers.isEmpty ? nil : $0.marks }, ruled: scene?.ruled ?? []) }.value
+                if !Task.isCancelled { use = (id, new, scene.flatMap { $0.isRead ? $0.markerCount.total : nil }, scene?.ruled != nil) }
             }
         }
     }
@@ -176,18 +177,22 @@ private struct AskedLines: View {
 /// The markers in its texts, how many of the scenario's those are, and what looks like one and is none.
 private struct MarkersUsed: View {
     let use: MarkerUse
-    /// How many the scenario has. None while they are not known.
-    let of: Int
+    /// How many the scenario has. Nil while they are not known.
+    let of: Int?
+    /// Whether it is known which markers the rules of its form name beyond the Arena's list. Until then nothing can be called wrong.
+    let knowsRules: Bool
     /// All that stands in double braces, for when they are not.
     let written: Set<String>
     let scenario: ScenarioRef
 
     var body: some View {
+        let of = of ?? 0, isKnown = self.of != nil
         Card {
             VStack(alignment: .leading, spacing: 5) {
                 NameLabel(emoji: Emoji.markers, text: of > 0 ? "Uses \(use.used.count) of \(of) markers" : written.isEmpty ? "Uses no marker" : "Uses \(written.count) \(written.count == 1 ? "marker" : "markers")").fontWeight(.semibold)
                 if of == 0, !written.isEmpty {
-                    Text("How many \(scenario.code) has is not known yet. That is read when its challenge is opened on the Arena.").foregroundStyle(Palette.quiet).fixedSize(horizontal: false, vertical: true)
+                    Text(isKnown ? "The Arena lists no markers for \(scenario.code), so \(written.count == 1 ? "it" : "they") stayed in the text as \(written.count == 1 ? "it is" : "they are")."
+                         : "How many \(scenario.code) has is not known yet. That is read when its challenge is opened on the Arena.").foregroundStyle(Palette.quiet).fixedSize(horizontal: false, vertical: true)
                 }
                 let shown = of > 0 ? use.used.map { ($0.marker.marker, $0.count) } : written.sorted().map { ($0, 1) }
                 if !shown.isEmpty {
@@ -198,7 +203,8 @@ private struct MarkersUsed: View {
                     }
                 }
                 ForEach(use.wrong) { one in
-                    Text("\(one.wrote) is not one of \(scenario.code)\(one.meant.map { "; perhaps \($0) was meant" } ?? ""). It stayed in the text as it is.")
+                    Text(knowsRules ? "\(one.wrote) is not one of \(scenario.code)\(one.meant.map { "; perhaps \($0) was meant" } ?? ""). It stayed in the text as it is."
+                         : "\(one.wrote) is not on the Arena's list for \(scenario.code). Some that are not on it work all the same; opening the challenge tells.")
                         .foregroundStyle(Palette.pending).fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
                 }
             }

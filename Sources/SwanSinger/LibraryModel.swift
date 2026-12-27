@@ -147,6 +147,9 @@ final class LibraryModel {
         }
     }
 
+    /// What is open stays open from here on, also when it was only the first of its list and something else comes to stand there.
+    func holdSelection() { if !isSearching, let open = selection { selection = open } }
+
     /// Makes a change without another item opening because of it. The open one may only be the first of its list, and a new
     /// title, or something an assistant adds, can put another in that place while you type.
     private func staying(_ change: () -> Void) {
@@ -587,7 +590,7 @@ extension Desk {
     /// One text in a box you picked, for a prompt that names none.
     func put(_ text: String, inBox field: FormField) {
         arena.replace(text, in: field)
-        if let scenario = arena.formScenario, let lacking = MarkerUse(of: text, marks: scenario.marks).missing(at: scenario.code) { arena.note = lacking }
+        if let scenario = arena.formScenario, let lacking = MarkerUse(of: text, marks: scenario.marks, ruled: scenario.ruledMarkers).missing(at: scenario.code) { arena.note = lacking }
         (arena.pane, arena.jump) = (.write, field.id)
         screen = .arena
     }

@@ -131,6 +131,7 @@ final class Desk {
         workbench.librarian.librarian = { [weak roles] in roles?.librarian }
         workbench.librarian.ask = { [roles] in try await roles.askLibrarian($0) }
         workbench.saw = { [weak sheets] in sheets?.learn($0) }
+        workbench.looking = { [weak sheets] in sheets?.isLooking = $0 }
         // Whichever way new attempts came in, the list is read again, and what is new in it gets sorted.
         past.arrived = { [weak workbench] in workbench?.arrived($0) }
         chat.answered = { [weak self] in self?.fill(from: $1, in: $0) }
@@ -251,8 +252,9 @@ final class Desk {
         Task {
             defer { isAsking = false }
             if isOnScenario { await arena.readBoxes() }
+            if isOnScenario, let scenario { await sheets.make(scenario) }   // next to free when it is there already
             guard chat.selection == id else { return }
-            let seen = isOnScenario && arena.tag == scenario ? arena.attachments(for: chat.current?.messages ?? [], seeing: chat.sees) : []
+            let seen = isOnScenario && arena.tag == scenario ? arena.attachments(for: chat.current?.messages ?? [], seeing: chat.sees, brief: sheets.words(scenario)) : []
             chat.send(from: origin(for: .chat), with: seen, on: scenario)
         }
     }
@@ -280,7 +282,7 @@ final class Desk {
                 let tries = messages.reversed().filter { $0.role == .user }.prefix { $0.text.hasPrefix(Self.checked) }.count
                 // Asking again by itself must never cost money. The list beside the page has a button for it.
                 guard !wrong.isEmpty, tries < 2, chat.busy == nil, chat.conversation(id).flatMap(chat.choice)?.costsMoney == false else { return }
-                chat.send(Self.request(for: wrong), in: id, with: arena.attachments(for: messages, seeing: chat.sees))
+                chat.send(Self.request(for: wrong), in: id, with: arena.attachments(for: messages, seeing: chat.sees, brief: sheets.words(arena.tag)))
             }
         }
     }

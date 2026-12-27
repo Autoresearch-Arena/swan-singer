@@ -1,7 +1,7 @@
 // Author: Claude Opus 5.6 High; markers by Claude Opus 5.6 Low, on behalf of Mark Barney
 // Date: 27-December-2026
 // PURPOSE: The Arena's Brief tab: everything the organisers say about the scenario you picked, in cards, with how many markers it has and
-//          all of them. Behind a name that a marker stands for, the marker is shown.
+//          all of them. Behind a name that a marker stands for, the marker is shown, and a line says that the app added it.
 // SRP/DRY check: Pass - the data is SwanCore's Challenge; the same brief as plain text is Scenario.brief; the grid of markers is MarkerGrid.
 import SwanCore
 import SwiftUI
@@ -18,8 +18,9 @@ struct BriefView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 8) {
                     BriefGoal(scenario: scenario)
-                    if !scenario.objective.isEmpty { BriefCard(emoji: Emoji.counts, title: "What counts") { Text(marked?.objective ?? AttributedString(scenario.objective)) } }
-                    if !scenario.summary.isEmpty { BriefCard(emoji: Emoji.happens, title: "What happens") { Text(marked?.summary ?? AttributedString(scenario.summary)) } }
+                    if marked?.hasMarkers == true { AddedMarkers().padding(.horizontal, 4) }
+                    if !scenario.objective.isEmpty { BriefCard(emoji: Emoji.counts, title: "What counts") { Text(marked?.objective.text ?? AttributedString(scenario.objective)) } }
+                    if !scenario.summary.isEmpty { BriefCard(emoji: Emoji.happens, title: "What happens") { Text(marked?.summary.text ?? AttributedString(scenario.summary)) } }
                     BriefCard(emoji: Emoji.judged, title: "Judged on") {
                         ForEach(scenario.criteria, id: \.self) { RuleRow(rule: $0) }
                     }
@@ -38,7 +39,7 @@ struct BriefView: View {
                             }
                         }
                     }
-                    if !scenario.background.isEmpty { BriefCard(emoji: Emoji.background, title: "Background") { Text(marked?.background ?? AttributedString(scenario.background)) } }
+                    if !scenario.background.isEmpty { BriefCard(emoji: Emoji.background, title: "Background") { Text(marked?.background.text ?? AttributedString(scenario.background)) } }
                 }
                 .textSelection(.enabled)
                 .padding(8)

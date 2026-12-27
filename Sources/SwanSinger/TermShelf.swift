@@ -3,7 +3,8 @@
 // PURPOSE: The Library's list of techniques and other terms, made so that a person can take it in: about twenty main techniques,
 //          each with one line on what it is, how many finer ones are beneath it and how many of your submissions stand there.
 //          The rest is folded away. First come those you use, once there are some. Surfaces, weaknesses, defences and measures are
-//          for looking up and stand together at the end. Here is what the list shows and in what order, and how it is drawn.
+//          for looking up and stand together at the end. Here is what the list shows and in what order, and how it is drawn. While it is
+//          open it stays as it was opened: neither the list nor the order nor the open technique changes without a click.
 // SRP/DRY check: Pass - what is beneath what is SwanCore's TechniqueOutline, how much stands there WorkbenchContents, the
 //          items themselves and searching LibraryModel, the editor of a picked one LibraryEditors.
 import SwanCore
@@ -44,6 +45,12 @@ final class TermShelf {
     @ObservationIgnored weak var bench: WorkbenchModel?
     /// Nil until you pick one.
     private var picked: Show?
+    /// What the list began with, so that it does not turn into another one while you read. Nil until it was shown.
+    private var began: Show?
+    /// The workbench had been read by then, so that is settled.
+    @ObservationIgnored private var isSettled = false
+    /// The order of In Use since the list was opened.
+    private var order: [String] = []
     /// The main techniques whose finer ones show.
     private(set) var opened: Set<String> = []
     private(set) var looksUp = false
@@ -51,15 +58,36 @@ final class TermShelf {
     /// How often one was opened from elsewhere, so that the list can go there each time.
     private(set) var reveals = 0
 
-    /// In Use as soon as it says something. One technique alone does not: that is what the app found out by itself, that a text
-    /// stood in something the agent reads, and it is true of nearly everything.
+    /// What you picked, or else what the list began with.
     var show: Show {
-        get { picked ?? (used.count > 1 ? .used : .main) }
-        set { picked = newValue }
+        get { picked ?? began ?? .main }
+        set { picked = newValue; sort() }
     }
 
-    /// The main ones that anything stands under, those with the most submissions first.
+    /// The list came on the screen. It begins with In Use as soon as that says something. One technique alone does not: that is what
+    /// the app found out by itself, that a text stood in something the agent reads, and it is true of nearly everything. Until the
+    /// workbench was read nobody knows, and then it stays with the main ones until the list is opened again.
+    func appeared() {
+        sort()
+        if !isSettled {
+            isSettled = bench?.hasRead == true
+            began = isSettled && order.count > 1 ? .used : .main
+        }
+        // The first line opens by itself. From here on it stays open, whatever comes above it.
+        library?.holdSelection()
+    }
+    private func sort() { order = ranked }
+    /// More is in use, or less. What is new goes to the end until the list is opened again, so that no line moves under the pointer.
+    func usesChanged() { if order != used { order = used } }
+
+    /// The main ones that anything stands under, in the order the list was opened with.
     private var used: [String] {
+        let ranked = ranked, there = Set(ranked), known = Set(order)
+        return order.filter(there.contains) + ranked.filter { !known.contains($0) }
+    }
+
+    /// The same, those with the most submissions first.
+    private var ranked: [String] {
         let uses = bench?.uses ?? [:]
         return shown.mains.enumerated().filter { uses[$1] != nil }.sorted { one, two in
             let (a, b) = (uses[one.element]!, uses[two.element]!)

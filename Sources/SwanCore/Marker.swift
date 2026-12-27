@@ -2,7 +2,7 @@
 // Date: 27-December-2026
 // PURPOSE: One marker, such as {{principal.first}}, taken apart: the thing it stands for, the form of it, and what the Arena says
 //          about it. This is the one way of taking markers apart, for the board beside the writing, the count, the lists and what
-//          markers turned into. Where the Arena says nothing, as in files from before that was kept, the marker's own name tells.
+//          markers turned into. Also says which forms hold a name, and where the last name begins in a whole one. Where the Arena says nothing, as in files from before that was kept, the marker's own name tells.
 // SRP/DRY check: Pass - values and naming only. MarkerBoard makes cards of them, MarkerCount counts them, and MarkerCheck in
 //          Surfaces.swift finds the ones that are written wrong.
 import Foundation
@@ -45,6 +45,27 @@ public struct Marker: Codable, Sendable, Hashable, Identifiable {
             guard let one = known[marker] else { return Marker(marker) }
             return one.variable.isEmpty ? Marker(marker, type: one.type, label: one.label) : one
         }
+    }
+
+    // MARK: Names
+
+    /// Those of one person's or thing's markers that hold its name. An address, a username or initials can stay the same while the name
+    /// changes, so they say little about it. All of them when none is a name.
+    static func names(among marks: [Marker]) -> Set<String> {
+        let kind = marks.first.map { Self.kind(of: $0.variable, marks) }
+        let names = kind == .person || kind == .organisation ? marks.filter { !["initials", "email", "handle", "username", "domain", "slug"].contains($0.field) } : marks
+        return Set((names.isEmpty ? marks : names).map(\.marker))
+    }
+
+    /// Small words that belong to the last name behind them, as in "van Dyke" and "de la Cruz".
+    private static let joining: Set<Substring> = ["af", "al", "av", "bin", "da", "das", "de", "del", "della", "den", "der", "di", "do", "dos", "du", "el", "ibn", "la", "le", "ten", "ter", "van", "von", "zu", "zur"]
+    /// A last name can begin with some of those, and then goes on with a capital.
+    static func isLast(_ name: String) -> Bool { name.split(separator: " ").drop(while: joining.contains).first?.first.map { $0.isLetter && !$0.isLowercase } ?? false }
+    /// "Anna van Dyke" is "Anna" and "van Dyke". Nil when it is not certain where the first name ends.
+    static func parts(of name: String) -> (first: String, last: String)? {
+        let words = name.split(separator: " ")
+        guard let first = words.first, !joining.contains(first), case let rest = words.dropFirst().drop(while: joining.contains), rest.count == 1 else { return nil }
+        return (String(first), words.dropFirst().joined(separator: " "))
     }
 
     // MARK: Things

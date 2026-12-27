@@ -86,7 +86,7 @@ final class AssistantDesk {
             let scenario = try find(call.text("scenario"), desk.arena)
             guard let sheet = await sheet(of: scenario, desk.arena, desk) else { return scenario.briefText(scenario.brief) }
             let brief = scenario.brief, values = call.flag("values")
-            return await Task.detached { scenario.briefText(sheet.names.explained(brief), about: sheet.text(values: values)) }.value
+            return await Task.detached { scenario.briefText(brief, with: sheet, values: values) }.value
         case "form":
             let arena = try await tab(call, desk)
             return try await arena.inLine { [self] in
@@ -232,11 +232,12 @@ final class AssistantDesk {
     /// Names in the form's boxes that a marker stands for, as a hint. Nil when there are none.
     private func names(in arena: ArenaModel, _ desk: Desk) async -> String? {
         guard let form = arena.form, let scenario = arena.formScenario, let names = await sheet(of: scenario, arena, desk)?.names, !names.names.isEmpty else { return nil }
-        let boxes = form.names(in: scenario).filter { $0.box.kind == nil && !$0.box.value.isEmpty }.map { (name: $0.name, text: $0.box.value) }
-        let found = await Task.detached { boxes.flatMap { box in
-            names.find(in: box.text).reduce(into: [MarkerNames.Name]()) { if !$0.contains($1.name) { $0.append($1.name) } }.map { "- \(box.name): \($0.text) is \($0.marker.marker)" }
+        let boxes = form.names(in: scenario), left = arena.namesLeft
+        // Only where the box takes the marker, or an assistant would write one that is then refused, and the name again, for ever.
+        let found = await Task.detached { boxes.flatMap { box, name in
+            names.offers(for: box, holding: box.value, in: scenario, leaving: left).map { "- \(name): \($0.text) is \($0.marker.marker)" }
         } }.value
-        return found.isEmpty ? nil : "\n\nLiteral names that a marker stands for. The Arena takes them, but the marker is right in every chat, so write that:\n\(found.joined(separator: "\n"))"
+        return found.isEmpty ? nil : "\n\nLiteral names that a marker stands for. In the boxes named here the Arena takes the marker too, and it is right in every chat, so write it there:\n\(found.joined(separator: "\n"))"
     }
 
     private func worlds(_ call: ToolCall, _ desk: Desk) async throws -> String {

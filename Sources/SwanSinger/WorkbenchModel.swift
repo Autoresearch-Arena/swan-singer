@@ -77,6 +77,8 @@ final class WorkbenchModel {
     @ObservationIgnored var results: () -> URL? = { nil }
     /// Told what markers turned into in all of your attempts, once after every start and whenever more was found.
     @ObservationIgnored var saw: ([SeenMarker]) -> Void = { _ in }
+    /// Told when it begins to look through your attempts for the first time since the start, and when that is over.
+    @ObservationIgnored var looking: (Bool) -> Void = { _ in }
     @ObservationIgnored private var hasSeen = false
     /// Your past attempts as they were read last.
     @ObservationIgnored private(set) var attempts: [PastAttempt] = []
@@ -195,7 +197,8 @@ final class WorkbenchModel {
     }
 
     private func sortAndRead() async {
-        defer { work = nil }
+        defer { work = nil; looking(false) }
+        looking(!hasSeen && !attempts.isEmpty)
         do {
             let store = try await store(), attempts = attempts, past = past, repository = results()
             work = .sorting(done: 0, of: 0)
@@ -227,10 +230,12 @@ final class WorkbenchModel {
         // A round that is stopped half way may have written some, and the next one does not find those new.
         let isKnown = hasSeen
         hasSeen = false
+        // What was found before the last quit does not have to wait until the new attempts were read.
+        if !isKnown, case let known = try await Self.away(.utility, { try store.seenMarkers() }), !known.isEmpty { saw(known) }
         let read = try await Self.away(.utility) { try MarkerValues.read(attempts, from: past, steps: steps, savedIn: repository, into: store, progress: report) }
         if read.attempts > 0 || !isKnown { saw(try await Self.away(.utility) { try store.seenMarkers() }) }
-        hasSeen = true
-        isBehind = false
+        (hasSeen, isBehind) = (true, false)
+        looking(false)   // the notes come next, and have nothing to do with markers
     }
 
     private func readNotes(into store: WorkbenchStore) async throws {

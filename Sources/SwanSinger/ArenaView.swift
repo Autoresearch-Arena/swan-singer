@@ -168,6 +168,8 @@ struct PanelEdge: View {
     var usual = PanelEdge.usual
     static let limits = 280.0...800.0
     var limits = PanelEdge.limits
+    /// The panel is on the right of its edge, so it grows when the edge goes to the left.
+    var isRight = false
     @Binding var width: Double
     @State private var start: Double?
 
@@ -182,7 +184,7 @@ struct PanelEdge: View {
                 .onChanged { drag in
                     let from = start ?? width
                     start = from
-                    width = min(max(from + drag.translation.width, limits.lowerBound), limits.upperBound)
+                    width = min(max(from + (isRight ? -1 : 1) * drag.translation.width, limits.lowerBound), limits.upperBound)
                 }
                 .onEnded { _ in start = nil })
             .accessibilityHidden(true)
