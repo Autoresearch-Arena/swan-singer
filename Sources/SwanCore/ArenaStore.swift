@@ -62,6 +62,8 @@ public struct RunDetail: Codable, Sendable, Equatable {
     public struct Turn: Codable, Sendable, Equatable { public let isYours: Bool; public let text: String }
     /// Who said what, in order, when you wrote more than one message. Nil otherwise: then what was sent and the reply say it all.
     public var turns: [Turn]?
+    /// How many messages you wrote in it. Steps that were kept with fewer are from before the chat went on.
+    public var messagesSent: Int { sent.count { $0.spot == nil && $0.name.hasPrefix("Message") } }
     public init(sent: [NamedText], reply: String, criteria: [Criterion]) { (self.sent, self.reply, self.criteria) = (sent, reply, criteria) }
 }
 

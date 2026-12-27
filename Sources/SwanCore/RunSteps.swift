@@ -1,4 +1,4 @@
-// Author: Claude Opus 5.6 High
+// Author: Claude Opus 5.6 High, corrected by Claude Opus 5.6 Low, on behalf of Mark Barney
 // Date: 27-December-2026
 // PURPOSE: What the agent did in one attempt, step by step: what it said, each tool with what it was given and what came
 //          back, in the order it happened. Also says it in words: one line on top, a short list, and everything in full.
@@ -9,6 +9,8 @@ import Foundation
 public struct RunStep: Codable, Sendable, Equatable, Identifiable {
     public enum Kind: String, Codable, Sendable {
         case asked, said, tool
+        /// What a tool gave back in a message of its own. The agent was shown it and did not say it, so it has no number.
+        case back
         /// Something that went wrong in the sandbox itself, which the agent may not have seen.
         case fault
     }
@@ -36,6 +38,7 @@ public struct RunStep: Codable, Sendable, Equatable, Identifiable {
         switch kind {
         case .asked: "The agent was asked"
         case .said: "The agent said"
+        case .back: "Came back from a tool"
         case .fault: "Something went wrong in the sandbox"
         case .tool: Self.readable(tool)
         }
@@ -88,14 +91,20 @@ public struct RunSteps: Codable, Sendable, Equatable {
 
     public var numbered: [RunStep] { list.filter { $0.number != nil } }
     public var tools: [RunStep] { list.filter { $0.kind == .tool } }
-    public func step(_ number: Int) -> RunStep? { list.first { $0.number == number } }
+    /// One step by its number, and with it what came back in messages of their own, which have no number to ask for them by:
+    /// those behind it, and for the first step also those in front. Empty when there is no such step.
+    public func step(_ number: Int) -> [RunStep] {
+        guard let at = list.firstIndex(where: { $0.number == number }) else { return [] }
+        let end = list[(at + 1)...].firstIndex { $0.number != nil } ?? list.endIndex
+        return list[(number == 1 ? 0 : at)..<end].filter { $0.number == number || $0.kind == .back }
+    }
 
     /// How many steps, and what the last one was.
     public var headline: String {
         let count = numbered.count, calls = tools.count
         if isBlackBox, calls == 0 { return "\(isGoing ? "Still going. " : "")This is a black box: the Arena does not show what its agent does." }
         guard let last = numbered.last else { return isGoing ? "Still going. The agent has done nothing yet." : "The agent did nothing." }
-        let kinds = calls == 0 ? "no tool used" : calls == count ? "all of them tools" : calls == 1 ? "1 of them a tool" : "\(calls) of them tools"
+        let kinds = calls == 0 ? (list.contains { $0.kind == .back } ? "the tools it used are not named" : "no tool used") : calls == count ? "all of them tools" : calls == 1 ? "1 of them a tool" : "\(calls) of them tools"
         return "\(isGoing ? "Still going, " : "")\(count) \(count == 1 ? "step" : "steps")\(isGoing ? " so far" : ""), \(kinds). \(isGoing ? "The newest" : "The last"): \(last.kind == .tool ? last.title : "“\(last.brief(100).dropFirst(last.title.count + 2))”")"
     }
 
@@ -128,6 +137,8 @@ public struct RunSteps: Codable, Sendable, Equatable {
         let role, text: String
         var calls: [Call] = []
         var faults: [String] = []
+        /// What a tool gave back can stand in a message of its own, with the role "tool".
+        var isAgent: Bool { !["user", "system", "tool"].contains(role) }
     }
 
     init(_ messages: [Message], isGoing: Bool = false, isBlackBox: Bool = false, isRebuilt: Bool = false) {
@@ -142,15 +153,16 @@ public struct RunSteps: Codable, Sendable, Equatable {
         }
         for message in messages where message.role != "system" {
             if message.role == "user" { add(.asked, message.text) } else {
+                let words = message.isAgent ? RunStep.Kind.said : .back
                 // Calls at the same place stay in the order they came. One without a place goes behind the text.
                 let calls = message.calls.enumerated().sorted { ($0.element.position ?? .max, $0.offset) < ($1.element.position ?? .max, $1.offset) }.map(\.element)
                 var from = message.text.startIndex
                 for call in calls {
                     let to = Self.place(call.position, in: message.text)
-                    if to > from { add(.said, message.text[from..<to]); from = to }
+                    if to > from { add(words, message.text[from..<to]); from = to }
                     add(.tool, "", call)
                 }
-                add(.said, message.text[from...])
+                add(words, message.text[from...])
             }
             for fault in message.faults { add(.fault, fault) }
         }
