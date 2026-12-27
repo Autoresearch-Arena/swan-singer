@@ -724,6 +724,10 @@
     return { cost: cost === null ? null : Number(cost.replaceAll(',', '')), off: button.disabled || button.getAttribute('aria-disabled') === 'true' };
   };
 
+  /** The page's own New button. It writes both of its labels, "New Chat" and "New", and hides one. Nothing else may stand on it, or it is another button. */
+  const newButton = () => [...document.querySelectorAll('button')].find((item) => /^(new ?(chat)? ?){1,2}$/i.test(squash(item.textContent))
+    && !item.disabled && !item.form && !item.closest('form, [role=dialog], [role=menu]') && isSeen(item));
+
   // ---- The live copy of a scenario's world ----
 
   /** The page's window with the copy. It begins with the words of the button that opens it. */
@@ -1067,19 +1071,17 @@
         attempt: !!currentScenario() && !now.length && !injections().length, model: modelText(), site: siteNow(), send: sendNow(),
         // A chat has one box and nothing else, and shows what was said so far.
         told: now.length === 1 && !injections().length ? clean(document.querySelector('main')?.innerText).split('\n').map(squash).filter(Boolean).join('\n').slice(-20000) : '',
+        new: !!newButton(),
       };
     },
     /** An empty form in place of an attempt, with the page's own New button, which costs nothing. Only ever a button that says
         just that, outside any form, and never while a run is going. Without one the form stays as it is. */
     async fresh() {
-      // The page writes both of its labels, "New Chat" and "New", and hides one. Nothing else may stand on it, or it is another button.
-      const find = () => [...document.querySelectorAll('button')].find((item) => /^(new ?(chat)? ?){1,2}$/i.test(squash(item.textContent))
-        && !item.disabled && !item.form && !item.closest('form, [role=dialog], [role=menu]') && isSeen(item));
       const isEmpty = () => !boxes().length && !injections().length;
       await unguarded();
       // A second time only when nothing came of the first: a page that was just loaded lets a click pass.
       for (let round = 0; round < 2 && isEmpty() && !asking(); round += 1) {
-        const button = await until(find, 1500);
+        const button = await until(newButton, 1500);
         if (!button || (await actions.glance()).running) break;
         button.click();
         await until(() => !isEmpty(), 6000);

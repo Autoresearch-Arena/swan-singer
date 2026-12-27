@@ -15,7 +15,8 @@ import SwiftUI
 struct SendNews {
     var words: String
     let cost: Int?
-    /// The named try it was written down with, for its results. Nil when that could not be done, or it was a message in a chat.
+    /// The named try it was written down with, for its results. Nil when that could not be done, it was a message in a chat, or
+    /// nobody knows to which models it went.
     var one: Try.ID?
 
     func costWords(left: Int?) -> String {
@@ -106,6 +107,8 @@ extension Desk {
         if let series {
             guard followed == nil else { throw EngineError(message: "This is a chat that goes on in the same box, so sending the same text again would only be its next message.") }
             try series.accept(KeptForm(form, in: scenario, of: challenge.slug), models: models, site: site)
+            // Stop can come while this waited for its turn. From here on nothing waits until Send is pressed.
+            if series.isStopping || !series.isGoing { throw CancellationError() }
         }
         // Until it is known what came of it, a page that is loaded again must not read as if nothing was sent.
         tab.isSendPressed = true
@@ -136,8 +139,10 @@ extension Desk {
                 if let one = try name(texts, site: site, at: scenario, of: challenge.slug, in: tab) {
                     news.words += " This is \(one.code), \(one.title)."
                     let version = one.version(holding: texts, site: site) ?? one.versions.count
-                    try tries.note(sent: version, of: one.id, to: models, in: series?.id ?? UUID(), wanted: series?.wanted ?? 1)
-                    news.one = one.id
+                    let id = series?.id ?? UUID()
+                    try tries.note(sent: version, of: one.id, to: models, in: id, wanted: series?.wanted ?? 1)
+                    tab.lastSeries = id
+                    news.one = models.isEmpty ? nil : one.id
                     tab.chat = before.told?.isEmpty == false ? try tries.begin(chat: version, of: one.id) : nil
                 }
             }
@@ -148,7 +153,9 @@ extension Desk {
     /// Every try that was sent has a name, so its results can find it. A changed text is the next version of the one the tab holds.
     private func name(_ texts: [NamedText], site: String?, at scenario: Challenge.Scenario, of challenge: String, in tab: ArenaModel) throws -> Try? {
         guard TryList.canName(texts) else { return nil }
-        if let known = tries.holding(texts, site: site, at: scenario, of: challenge)?.one {
+        if let (found, version) = tries.holding(texts, site: site, at: scenario, of: challenge) {
+            // One from before sites were kept gets the site now. Once it has attempts it would no longer fit, and the next send would be another version.
+            let known = site != nil && found.versions[version - 1].site == nil ? try tries.keep(texts, site: site, at: scenario, of: challenge, id: found.id).one : found
             tries.hold(known, in: tab)
             return known
         }

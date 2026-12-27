@@ -8,6 +8,11 @@ SRP/DRY check: Pass - the only file of its kind here.
 
 ## Not yet in a download - 27-December-2026 (Claude Opus 5.6 High, on behalf of Mark Barney)
 
+- What: about fifty faults found in review were mended before any of this went out, each with a test where one was possible.
+- How it helps: unsent text is never dropped, never put back after it was sent, and never sent when only part of it came back. An End before its Start is named and stops Send. Stop really stops a series, and each result counts only for its own send. Steps come from what the agent did and not from a fixed list of tools. Forget This World asks first.
+
+## Not yet in a download - 27-December-2026 (Claude Opus 5.6 High, on behalf of Mark Barney)
+
 - What: send the same try several times. Beside Send there is a small number, up to 25. The form goes that often from its tab, to all the models it is set up for, and a bar says how far it is, with Stop.
 - Why: one attempt does not say how often a text works. Finding out meant pressing New, putting everything back and sending again by hand.
 - How it helps: when a run is over, exactly the same texts, days, menus, models and site go back in a new form, and are checked against the first time before they are sent. It can stop at the first break, and put the text back in the form at the end.

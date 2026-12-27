@@ -285,7 +285,7 @@ struct ArenaCommands: Commands {
             Button("Read the Challenge Again") { desk.screen = .arena; desk.arena.refresh() }.disabled(desk.arena.slug == nil)
             Button("Get Result") { desk.screen = .arena; desk.arena.getResult() }
                 .keyboardShortcut("r", modifiers: [.command, .shift]).disabled(desk.arena.challenge == nil || desk.arena.busy)
-            Button("Send") { desk.screen = .arena; desk.arena.pane = .write; desk.send(from: desk.arena) }
+            Button(desk.arena.wish.times > 1 ? "Send \(desk.arena.wish.times) Times" : "Send") { desk.screen = .arena; desk.arena.pane = .write; desk.send(from: desk.arena) }
                 .disabled(desk.arena.busy || !desk.arena.pageMatches || desk.arena.glance?.send == nil || desk.arena.series?.isGoing == true)
             Divider()
             Button("Ask a Model") {

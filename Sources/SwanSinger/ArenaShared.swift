@@ -50,7 +50,8 @@ final class ArenaShared {
     }
     @ObservationIgnored let drawer: DrawerMemory
     /// The Arena said there were too many requests. Only a button asks it for anything again.
-    @ObservationIgnored var slowed = false
+    @ObservationIgnored var slowed = false { didSet { if slowed { slowedAt = .now } } }
+    @ObservationIgnored private(set) var slowedAt = Date.distantPast
     /// Told about every batch of attempts read from the page, with the challenge's short name, so they can be kept.
     @ObservationIgnored var learned: ([Attempt], String) -> Void = { _, _ in }
     /// Opens an address in a tab's page. The tests put a made-up page there instead.

@@ -169,6 +169,7 @@ final class ArenaTabs {
         let scenario = source.pageMatches ? source.scenarioID : source.form?.scenario ?? source.scenarioID
         var text = source.textNow
         if let waiting = source.arrival, waiting.needsForm, waiting.scenario == scenario, text?.boxes.isEmpty != false { text = waiting.kept.flatMap(source.keeping.find) }   // a copy of a copy
+        if let run = source.series, run.isGoing, let whole = run.text { text = whole }   // between two sends the page may show an attempt
         let arrival = Arrival(model: source.modelName ?? "", models: source.batch, scenario: scenario, texts: text?.texts ?? [], isCopy: true)
         let copies = (1...min(max(times, 1), room)).compactMap { number -> ArenaModel? in
             let name = source.tabName.isEmpty ? nil : unused(source.tabName)

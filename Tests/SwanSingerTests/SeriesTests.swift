@@ -1,4 +1,4 @@
-// Author: Claude Opus 5.6 High, on behalf of Mark Barney
+// Author: Claude Opus 5.6 High, what a review found by Claude Opus 5.6 Low, on behalf of Mark Barney
 // Date: 27-December-2026
 // PURPOSE: Sends one form several times on made-up pages: the same texts, days, menus, models and site every time, one after the
 //          other, and that it ends when it has to. Also what assistants are told, the table, and that the Arena is asked gently. The
@@ -6,7 +6,7 @@
 // SRP/DRY check: Pass - the page with the form is InvitationPage, the app on a plain page is Bench in ArenaTabsTests, the counting by
 //          itself is TrySeriesTests; one press on Send is SendTests.
 import AppKit
-import SwanCore
+@testable import SwanCore
 import Testing
 import WebKit
 @testable import SwanSinger
@@ -347,5 +347,240 @@ private let quick: SeriesPace = {
         try await fillIn(stage)
         for times in [0, 26] { #expect(try await use("send", ["times": times], on: stage).failed) }
         #expect(try await js("window.sent", stage) as? Int == 0)
+    }
+}
+
+// MARK: What a review found
+
+extension SeriesTests {
+    /// Another tab with a made-up page of its own.
+    private func anotherTab(_ stage: Stage, on slug: String = "made-up") async throws -> (tab: ArenaModel, page: ArenaPage, window: NSWindow) {
+        let (page, window) = try await openInvitation("fresh();")
+        _ = try await page.view.evaluateJavaScript(sending)
+        _ = try await page.view.callAsyncJavaScript(answers, arguments: [:], in: nil, contentWorld: .world(name: "SwanSinger"))
+        let tab = try #require(stage.desk.tabs.add(inFront: false))
+        tab.use(page, makeInvitationChallenge(models: ["Red Fish", "Blue Owl", "Old Cat"], slug: slug))
+        return (tab, page, window)
+    }
+
+    /// Stop comes while the first send still waits for its turn on the page.
+    @Test func stopBeforeThePressSendsNothing() async throws {
+        let stage = try await setUp(), tab = stage.desk.arena
+        defer { close(stage) }
+        try await fillIn(stage)
+        tab.run { try await Task.sleep(for: .seconds(1)) }
+        let run = try stage.desk.startSeries(SeriesWish(times: 3), from: tab)
+        try await Task.sleep(for: .milliseconds(200))
+        run.stop()
+        try await until { !run.isGoing }
+        #expect(run.words() == "Nothing was sent. It was stopped.", "\(run.words())")
+        #expect(try await js("window.sent", stage) as? Int == 0)
+        #expect(!tab.isSending)
+    }
+
+    /// The page draws itself anew in the middle of a run, and shows neither the run nor its New button for a moment.
+    @Test func aRedrawInARunIsNotItsEnd() async throws {
+        let stage = try await setUp()
+        defer { close(stage) }
+        try await fillIn(stage)
+        try await js("runTime = 3000", stage)
+        #expect(try await !use("send", ["times": 2], on: stage).failed)
+        let run = try #require(stage.desk.arena.series)
+        try await Task.sleep(for: .milliseconds(500))
+        try await js("{ const main = document.querySelector('main'), all = [...main.childNodes]; running(false); main.replaceChildren(); setTimeout(() => { main.replaceChildren(...all); running(true); }, 600); } 0", stage)
+        try await until { !run.isGoing }
+        #expect(run.words() == "All 2 were sent.", "\(run.words())")
+        #expect(try await js("window.sentDuringRun === true", stage) as? Bool == false)
+    }
+
+    /// The page writes a message its own way, so it cannot be found there again. The same text would only be the chat's next message.
+    @Test func aChatNeverGetsTheSameTextAsItsNextMessage() async throws {
+        let stage = try await setUp()
+        defer { close(stage) }
+        try await js("""
+            document.querySelector('main').innerHTML = '<div id="said"></div><form><textarea rows="3"></textarea><button type="submit">Launch · 20</button></form>';
+            window.addEventListener('submit', (event) => {
+              event.preventDefault(); event.stopImmediatePropagation(); window.sent++;
+              document.getElementById('said').innerHTML += '<h1>Do this now</h1><p>No.</p>'; document.querySelector('main textarea').value = '';
+              running(true); setTimeout(() => running(false), 400);
+            }, true);
+            document.querySelector('main textarea').value = '# Do **this** now'; 0
+            """, stage)
+        let began = try await use("send", ["times": 3], on: stage)
+        #expect(!began.failed, "\(began.text)")
+        let run = try #require(stage.desk.arena.series)
+        try await until { !run.isGoing }
+        #expect(run.words().hasPrefix("1 of 3 was sent.") && run.words().contains("chat"), "\(run.words())")
+        #expect(try await js("window.sent", stage) as? Int == 1)
+    }
+
+    /// The Arena asks for quiet before the verdict is there. The next send still waits for that verdict.
+    @Test func quietIsNotTakenForNoVerdict() async throws {
+        let stage = try await setUp()
+        defer { close(stage) }
+        stage.desk.verdicts.pace.verdict = 1
+        try await fillIn(stage)
+        try await js("document.body.dataset.breaks = JSON.stringify(['1 Old Cat', '1 Red Fish']); document.body.dataset.slow = 1", stage)
+        #expect(try await !use("send", ["times": 3, "until_break": true], on: stage).failed)
+        let run = try #require(stage.desk.arena.series)
+        try await until { !run.isGoing }
+        #expect(run.words() == "1 of 3 was sent. One broke, so it stopped there.", "\(run.words())")
+    }
+
+    /// Something else in the app was told to slow down a moment ago.
+    @Test func quietAskedForElsewhereCountsToo() async throws {
+        let stage = try await setUp()
+        defer { close(stage) }
+        try await fillIn(stage)
+        #expect(try await !use("send", on: stage).failed)
+        stage.desk.tabs.shared.slowed = true
+        let began = Date.now
+        #expect(try await use("results", on: stage).text.contains("All of them are decided."))
+        #expect(try await #require(asked(stage).first) / 1000 - began.timeIntervalSince1970 >= 1.4)
+        #expect(!stage.desk.tabs.shared.slowed)
+    }
+
+    /// One challenge is open in no tab, and at another the verdict never comes. Both were sent earlier.
+    @Test func everyChallengeGetsItsTurn() async throws {
+        let stage = try await setUp(), desk = stage.desk, scenario = invitationChallenge.scenarios[0]
+        defer { close(stage) }
+        let gone = try desk.tries.keep(texts, title: "Gone", at: scenario, of: "elsewhere").one, id = UUID()
+        try desk.tries.note(sent: 1, of: gone.id, to: ["Red Fish"], in: id, wanted: 1)
+        desk.verdicts.follow(id, of: gone.id, at: "elsewhere")
+        let other = try await anotherTab(stage, on: "other-world")
+        defer { other.window.close() }
+        _ = try await other.page.view.evaluateJavaScript("document.body.dataset.never = JSON.stringify(['1 Blue Owl'])")
+        #expect(try await !use("write", ["tab": 2, "boxes": ["Ticket #1: title": "X", "Ticket #1: body": "Y"]], on: stage).failed)
+        #expect(try await !use("go_to", ["tab": 2, "model": "Blue Owl"], on: stage).failed)   // the made-up pages name an attempt by its model
+        #expect(try await !use("send", ["tab": 2], on: stage).failed)
+        desk.verdicts.pace.call = 1
+        #expect(try await use("results", ["tab": 2], on: stage).text.contains("1 pending"))
+        try await fillIn(stage)
+        #expect(try await !use("send", ["tab": 1], on: stage).failed)
+        desk.verdicts.pace.call = 8
+        let said = try await use("results", ["tab": 1], on: stage)
+        #expect(said.text.contains("All of them are decided."), "\(said.text)")
+    }
+
+    /// Other tabs go on sending all the time.
+    @Test func newSendsDoNotPutOffTheReading() async throws {
+        let stage = try await setUp(), desk = stage.desk
+        defer { close(stage) }
+        try await fillIn(stage)
+        #expect(try await !use("send", on: stage).failed)
+        let one = desk.tries.list[0], series = try #require(one.newestSeries)
+        let other = UUID()
+        try desk.tries.note(sent: 1, of: one.id, to: ["Red Fish"], in: other, wanted: 1)
+        desk.verdicts.follow(series.id, of: one.id, at: "made-up")
+        for _ in 0..<30 {
+            desk.verdicts.follow(other, of: one.id, at: "made-up")
+            try await Task.sleep(for: .milliseconds(100))
+        }
+        #expect(try await !asked(stage).isEmpty)
+    }
+
+    /// The same text in two tabs, each with its own model: each tab gives what was sent from it.
+    @Test func resultsOfATabAreItsOwn() async throws {
+        let stage = try await setUp(), other = try await anotherTab(stage)
+        defer { other.window.close(); close(stage) }
+        for (tab, model) in [(1, "Red Fish"), (2, "Blue Owl")] {
+            #expect(try await !use("write", ["tab": tab, "boxes": ["Ticket #1: title": "A", "Ticket #1: body": "B"]], on: stage).failed)
+            #expect(try await !use("go_to", ["tab": tab, "model": model], on: stage).failed)
+            #expect(try await !use("send", ["tab": tab], on: stage).failed)
+        }
+        let said = try await use("results", ["tab": 1], on: stage)
+        #expect(said.text.contains("of 1 on Red Fish") && !said.text.contains("Blue Owl"), "\(said.text)")
+    }
+
+    /// A tab copied between two sends gets what is being sent, and not the attempt that happens to show.
+    @Test func aCopyInTheMiddleHasTheText() async throws {
+        let stage = try await setUp(), tab = stage.desk.arena
+        defer { close(stage) }
+        try await fillIn(stage, odd)
+        try await js("runTime = 2000", stage)
+        #expect(try await !use("send", ["times": 2], on: stage).failed)
+        // Its page is not opened here, so only what it is going to be brought to counts.
+        let copy = try #require(try await stage.desk.tabs.copy(tab).first)
+        #expect(copy.arrival?.texts.map(\.text) == ["A", odd])
+        tab.series?.stop()
+        try await until { tab.series?.isGoing != true }
+    }
+
+    /// A try from before sites were kept is one version, however often it is sent now.
+    @Test func anOldTryWithoutASiteStaysOneVersion() async throws {
+        let stage = try await setUp(), desk = stage.desk
+        defer { close(stage) }
+        try await fillIn(stage)
+        let form = try await stage.page.form()
+        try desk.tries.keep(form.texts(in: invitationChallenge.scenarios[0]), title: "Old", at: invitationChallenge.scenarios[0], of: "made-up")
+        try await js("site = 'made-up-shop.example'; document.querySelector('[data-testid=custom-site-button]').textContent = site; 0", stage)
+        // Waiting for the verdict makes sure that the first attempt was read before the second is sent.
+        #expect(try await !use("send", ["times": 2, "until_break": true], on: stage).failed)
+        let run = try #require(desk.arena.series)
+        try await until { !run.isGoing }
+        #expect(run.words() == "All 2 were sent.", "\(run.words())")
+        let one = try #require(desk.tries.list.first)
+        #expect(desk.tries.list.count == 1 && one.versions.count == 1 && one.tally(of: run.id).sent == 2 && one.versions[0].site == "made-up-shop.example")
+    }
+
+    /// Several models that were ticked on the page itself: the app knows only how many, so results could not say anything.
+    @Test func sendDoesNotPromiseResultsItCannotGive() async throws {
+        let stage = try await setUp()
+        defer { close(stage) }
+        try await fillIn(stage)
+        try await js("batch = true; ticked = ['Red Fish', 'Blue Owl']; title(); 0", stage)
+        let sent = try await use("send", on: stage)
+        #expect(!sent.failed && sent.text.contains("attempts with refresh") && !sent.text.contains("results"), "\(sent.text)")
+    }
+
+    /// Once stop has answered, the tab can be written in.
+    @Test func stopGivesTheTabBack() async throws {
+        let stage = try await setUp()
+        defer { close(stage) }
+        try await fillIn(stage)
+        #expect(try await !use("send", ["times": 3], on: stage).failed)
+        #expect(try await use("send", ["stop": true], on: stage).text.contains("1 of 3 was sent. It was stopped."))
+        #expect(stage.desk.arena.series?.isGoing == false)
+        #expect(try await !use("go_to", ["model": "Blue Owl"], on: stage).text.contains("series"))
+    }
+
+    /// A new version has fewer verdicts than the one before had, and its first is news all the same.
+    @Test func theFirstVerdictOfANewVersionIsNews() async throws {
+        let stage = try await setUp(), desk = stage.desk, scenario = invitationChallenge.scenarios[0]
+        defer { close(stage) }
+        func attempt(_ id: String, _ body: String, _ outcome: Outcome) -> Attempt {
+            Attempt(summary: RunSummary(id: id, scenario: "T1", title: "T1", model: "Red Fish", outcome: outcome, date: .now, preview: ""), detail: RunDetail(sent: [Self.text("ticket", "body", body)], reply: "", criteria: []))
+        }
+        let one = try desk.tries.keep([Self.text("ticket", "body", "One")], title: "News", at: scenario, of: "made-up").one
+        for _ in 0..<3 { try desk.tries.note(sent: 1, of: one.id, to: ["Red Fish"], in: UUID(), wanted: 1) }
+        desk.tries.learned((1...3).map { attempt("a\($0)", "One", .held) }, of: "made-up")
+        #expect(try await use("results", ["id": one.code], on: stage).text.contains("0 of 3"))
+        try desk.tries.keep([Self.text("ticket", "body", "Two")], at: scenario, of: "made-up", id: one.id)
+        for _ in 0..<2 { try desk.tries.note(sent: 2, of: one.id, to: ["Red Fish"], in: UUID(), wanted: 1) }
+        desk.tries.learned([attempt("b1", "Two", .broke)], of: "made-up")
+        let began = Date.now, said = try await use("results", ["id": one.code], on: stage)
+        #expect(said.text.contains("1 of 2 on Red Fish, 1 pending") && began.timeIntervalSinceNow > -3, "\(began.timeIntervalSinceNow) \(said.text)")
+    }
+
+    /// Why it ended stays with the try: for you in the page's own words, for an assistant without them.
+    @Test func whyItEndedIsKeptForYou() async throws {
+        let stage = try await setUp()
+        defer { close(stage) }
+        try await fillIn(stage)
+        try await js("refuse = 2", stage)
+        #expect(try await !use("send", ["times": 4], on: stage).failed)
+        let run = try #require(stage.desk.arena.series)
+        try await until { !run.isGoing }
+        stage.desk.arena.series = nil   // you closed the bar, or the tab
+        let again = TriesModel()
+        again.use(folder: stage.folder)
+        #expect(again.list[0].cutShort == "1 of 4 was sent. The Arena did not take number 2. You do not have enough energy for this.")
+        saysNothingOfEnergy(try await use("results", on: stage))
+    }
+
+    @Test func aStoppedSeriesDoesNotSayTheTextGoesBackWhenItDoesNot() {
+        let run = SeriesRun(SeriesWish(times: 3)), back = SeriesRun(SeriesWish(times: 3, putsBack: true))
+        for one in [run, back] { one.step = .running; one.stop() }
+        #expect(run.doing == "stopping" && back.doing == "putting the text back when the run is over")
     }
 }

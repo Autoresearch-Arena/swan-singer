@@ -1,4 +1,4 @@
-// Author: Claude Opus 5.6 High, on behalf of Mark Barney
+// Author: Claude Opus 5.6 High, corrected after a review by Claude Opus 5.6 Low, on behalf of Mark Barney
 // Date: 27-December-2026
 // PURPOSE: How often a text worked. A series is one press of Send, or the same form sent several times in a row, as it is kept
 //          with the version of the named try that was sent. Tells by time which of a version's attempts came from which send,
@@ -15,11 +15,14 @@ extension Try {
         /// The models the form was set up for. Each send is one attempt on each of them.
         public let models: [String]
         public internal(set) var sends: [Date]
-        /// Why it ended before all were sent. Nil when they were, and also when the app was closed in the middle.
+        /// Why it ended before all were sent, as an assistant is told. Nil when they were, and also when the app was closed in the middle.
         public internal(set) var end: String?
+        /// The same for you, where that says more.
+        public internal(set) var shown: String?
 
         /// How far it came, for one that is not going any more.
-        public var words: String {
+        public var words: String { words(end) }
+        fileprivate func words(_ end: String?) -> String {
             guard sends.count < wanted else { return "Sent \(wanted == 1 ? "once" : "\(wanted) times")." }
             return "\(sends.count) of \(wanted) \(sends.count == 1 ? "was" : "were") sent. \(end ?? "The app was closed before the rest.")"
         }
@@ -32,6 +35,8 @@ extension Try {
     }
     /// The one that was sent last.
     public var newestSeries: Series? { versions.compactMap(\.series).flatMap(\.self).max { ($0.sends.last ?? .distantPast) < ($1.sends.last ?? .distantPast) } }
+    /// For you: how far the last series came and why it ended, when not all of it was sent. It is there after the tab is gone.
+    public var cutShort: String? { newestSeries.flatMap { $0.sends.count < $0.wanted ? $0.words($0.shown ?? $0.end) : nil } }
     /// The version that was sent last, counting from 1. Nil when none was, as far as is known.
     public var sentLast: Int? {
         func last(_ at: Int) -> Date? { ((versions[at].sent ?? []) + matches.filter { $0.version == at + 1 }.map { $0.date ?? .distantPast }).max() }
@@ -40,8 +45,11 @@ extension Try {
 
     // MARK: Which attempt came from which send
 
-    /// The Arena's clock and this Mac's may differ, and several models at once may be started one after the other.
-    private static let reach = 900.0
+    /// An attempt can be well after its send, as several models at once may be started one after the other. Before it only by what the
+    /// clocks differ and the moment it takes to write a send down: one from longer before was sent some other way, such as by hand.
+    private static let late = 900.0, early = 90.0
+    /// Writing it down takes less than this. An attempt further ahead of a send goes to one before it, if that has none.
+    private static let moment = 20.0
 
     /// Attempts by the series they came from. Each send takes one attempt on each of its models, the nearest pairs first, so an
     /// attempt never counts twice, and one of the same text that was sent another time stays out.
@@ -53,15 +61,21 @@ extension Try {
         for (model, attempts) in Dictionary(grouping: mine, by: \.model) {
             var sends: [(series: Series.ID?, date: Date)] = others.map { (nil, $0) }
             for one in known where one.models.contains(model) { sends += one.sends.map { (one.id, $0) } }
-            var pairs: [(attempt: Int, send: Int, apart: Double)] = []
+            var pairs: [(attempt: Int, send: Int, apart: Double, isAhead: Bool)] = []
+            // Both in order of time, so that each attempt is only held against the sends near it. There can be hundreds of both.
+            sends.sort { $0.date < $1.date }
+            let attempts = attempts.sorted { $0.date! < $1.date! }
+            var from = 0
             for (at, attempt) in attempts.enumerated() {
-                for (index, send) in sends.enumerated() {
-                    let apart = abs(attempt.date!.timeIntervalSince(send.date))
-                    if apart <= Self.reach { pairs.append((at, index, apart)) }
+                while from < sends.count, attempt.date!.timeIntervalSince(sends[from].date) > Self.late { from += 1 }
+                for index in from..<sends.count {
+                    let after = attempt.date!.timeIntervalSince(sends[index].date)
+                    guard after >= -Self.early else { break }
+                    pairs.append((at, index, abs(after), after < -Self.moment))
                 }
             }
             var taken: Set<Int> = [], used: Set<Int> = []
-            for pair in pairs.sorted(by: { ($0.apart, $0.send) < ($1.apart, $1.send) }) where !taken.contains(pair.attempt) && !used.contains(pair.send) {
+            for pair in pairs.sorted(by: { ($0.isAhead ? 1 : 0, $0.apart, $0.send) < ($1.isAhead ? 1 : 0, $1.apart, $1.send) }) where !taken.contains(pair.attempt) && !used.contains(pair.send) {
                 taken.insert(pair.attempt)
                 used.insert(pair.send)
                 if let id = sends[pair.send].series { found[id, default: []].append((attempts[pair.attempt], sends[pair.send].date)) }
