@@ -89,7 +89,7 @@ Keep this true. Write "in progress" with your name and the time before you start
 | F. Follow-up messages | C | Built, not tried. It takes the page to be in the middle of a chat when there is one box, no injections, and the page shows the message said last. Nobody has looked at a chat challenge yet |
 | G. Leftovers from what was just built | the owner's word | Not started |
 | H. Three faults the owner saw: unsent text lost when the app closes, calendar times, and a try that comes back only halfway | nothing | In progress, Claude Opus 5.6 High, 27 December 2026 |
-| I. The Library as a research workbench: glossary, database, librarian, map | nothing | Built, Claude Opus 5.6 Low, 27 December 2026. Its tests are written but were not run, and it was not looked at in the running app, with a model or with real submissions yet. A review is left. Its own plan: [27-Dec-2026-library-workbench-plan.md](27-Dec-2026-library-workbench-plan.md) |
+| I. The Library as a research workbench: glossary, database, librarian, map | nothing | Built, Claude Opus 5.6 Low, 27 December 2026. Its tests are written but were not run, and it was not looked at in the running app, with a model or with real submissions yet. It was reviewed, and what that found is mended. Its own plan: [27-Dec-2026-library-workbench-plan.md](27-Dec-2026-library-workbench-plan.md) |
 
 A can be built beside B or C if two agents work, as long as only one of them has `arena-page.js` at a time. Give each its own working copy. B and C are best done by one agent, one after the other.
 

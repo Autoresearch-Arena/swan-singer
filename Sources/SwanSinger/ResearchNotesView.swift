@@ -157,7 +157,7 @@ struct NotesFolder: View {
                     }
                 }
                 HStack {
-                    Words(bench.leavingOut.isEmpty ? "Everything in it is read." : "Everything else in it is read.")
+                    Words(bench.leavingOut.isEmpty ? "Everything in it is read." : bench.leavingOut.contains { WorkbenchModel.place($0, in: folder) == "" } ? "So nothing in it is read." : "Everything else in it is read.")
                     Spacer(minLength: 8)
                     Button("Leave Out…") { bench.chooseWhatToLeaveOut() }.help("Folders and files that are not read")
                 }

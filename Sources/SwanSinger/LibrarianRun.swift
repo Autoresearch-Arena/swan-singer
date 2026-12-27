@@ -62,6 +62,8 @@ final class LibrarianRun {
     @ObservationIgnored var librarian: () -> ModelChoice? = { nil }
     @ObservationIgnored var ask: ([ChatMessage]) async throws -> String = { _ in throw LibrarianProblem.notPicked }
     @ObservationIgnored private var running: Task<Void, Never>?
+    /// What the question under way is about, when it went out by itself.
+    @ObservationIgnored private var alone: (ids: [Submission.ID], one: ModelChoice)?
     /// The app is about to go, so nothing new is begun.
     @ObservationIgnored private var isQuitting = false
 
@@ -115,7 +117,18 @@ final class LibrarianRun {
     func quit() async {
         isQuitting = true
         running?.cancel()
+        await letGo()   // first, as stopping a session elsewhere can take longer than there is time
         await running?.value
+    }
+
+    /// A question that went out by itself and gets no answer any more is written down as failed, so that it does not go out by
+    /// itself again. The button still has it.
+    private func letGo() async {
+        guard let (ids, one) = alone, let bench else { return }
+        alone = nil
+        // In a task of its own, because the one that asked has been stopped.
+        let noting = Task { @MainActor in try await note(.failed, ids, one, try await bench.store(), counted: false); try await bench.readFilings() }
+        _ = try? await noting.value
     }
     func forget() { if !isRunning { (count, ended) = (nil, nil) } }
 
@@ -133,7 +146,7 @@ final class LibrarianRun {
             catch { ended = error.localizedDescription }
             // The whole run can be taken back in one go.
             if !changes.isEmpty, let count { bench.did("\(one.name): \(count.words).", [.changes(WorkbenchChanges(filings: changes))]) }
-            (isRunning, running) = (false, nil)
+            (isRunning, running, alone) = (false, nil, nil)
         }
     }
 
@@ -175,8 +188,10 @@ final class LibrarianRun {
                     return failed >= Self.patience.failed ? reason : nil
                 }
                 try Task.checkCancellation()   // nothing has gone out yet
+                if byItself { alone = (ids, one) }
                 do {
                     let answer = try await ask(messages)
+                    alone = nil
                     // The techniques as they are now: you may have accepted a proposed name while the model was at work, and then
                     // it is not proposed again.
                     let known = terms()
@@ -199,16 +214,13 @@ final class LibrarianRun {
                     let answer: Asked.Answer = switch unread.kind { case .refused: .refused; case .unclear: .unclear; case .empty: .empty }
                     if let reason = try await nothing(answer, unread.localizedDescription) { ended = reason; return try await through() }
                 } catch let problem as LibrarianProblem {
+                    alone = nil
                     // Nothing was sent, or nobody was there: that says nothing about the texts, and the next would go the same way.
                     guard let answer = problem.answer else { count?.failed += ids.count; ended = problem.localizedDescription; return try await through() }
                     if let reason = try await nothing(answer, problem.localizedDescription) { ended = reason; return try await through() }
                 } catch where Task.isCancelled {
-                    // It was sent, and you stopped it or the app quits. The button begins with it the next time, but by itself it
-                    // must not go out again. In a task of its own, because this one has ended.
-                    if byItself {
-                        let noting = Task { @MainActor in try await note(.failed, ids, one, store, counted: false); try await bench.readFilings() }
-                        _ = try? await noting.value
-                    }
+                    // You stopped it, or the app quits. The button begins with it the next time.
+                    await letGo()
                     throw error
                 }
             }
