@@ -2,7 +2,7 @@
 // Date: 26-December-2026, changed 27-December-2026
 // PURPOSE: The Notes screen: one plain-text file that saves itself, beside the technique names as a memory
 //          jogger. The file is ~/Library/Application Support/Swan Singer/notes.txt.
-// SRP/DRY check: Pass - the names are the techniques among the Library's built-in terms, in SwanCore.
+// SRP/DRY check: Pass - the names are the techniques among the Library's built-in terms, and what is beneath what is TechniqueOutline, both in SwanCore.
 import SwanCore
 import SwiftUI
 
@@ -108,18 +108,33 @@ struct NotesView: View {
     }
 }
 
+/// The main techniques, each with the finer ones folded beneath it. What nobody can use on the Arena is left to the Library.
 struct TechniqueList: View {
+    @State private var opened: Set<String> = []
+
     var body: some View {
+        let outline = TechniqueOutline.builtIn, glossary = Glossary.shared
         VStack(spacing: 0) {
             PaneHeader(title: "Techniques") {}
             Palette.line.frame(height: 1)
             ScrollView {
                 VStack(alignment: .leading, spacing: 7) {
-                    ForEach(Library.builtIn.filter { $0.group == .technique }.map(\.name), id: \.self) { name in
+                    ForEach(outline.mains.compactMap(glossary.term).filter { !$0.isOutOfReach }) { main in
+                        let parts = outline.parts(of: main.id).compactMap(glossary.term), isOpen = opened.contains(main.id)
                         // Two texts, so selecting a name to copy it leaves the emoji behind.
                         HStack(alignment: .firstTextBaseline, spacing: 4) {
-                            Text(Emoji.technique(name)).frame(width: 18).accessibilityHidden(true)
-                            Text(name).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+                            Text(Emoji.term(main)).frame(width: 18).accessibilityHidden(true)
+                            Text(main.name).textSelection(.enabled).fixedSize(horizontal: false, vertical: true).help(main.about)
+                            Spacer(minLength: 4)
+                            if !parts.isEmpty {
+                                Button { if opened.remove(main.id) == nil { opened.insert(main.id) } } label: {
+                                    HStack(spacing: 2) { Text("+\(parts.count)").monospacedDigit().foregroundStyle(Palette.quiet); FoldMark(isOpen: isOpen) }.contentShape(.rect)
+                                }
+                                .buttonStyle(.plain).help("The finer ones beneath it").accessibilityLabel("\(parts.count) beneath \(main.name)")
+                            }
+                        }
+                        if isOpen {
+                            ForEach(parts) { Text($0.name).textSelection(.enabled).fixedSize(horizontal: false, vertical: true).help($0.about).padding(.leading, 34) }
                         }
                     }
                 }

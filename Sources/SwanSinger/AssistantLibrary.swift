@@ -35,18 +35,28 @@ extension AssistantDesk {
     // MARK: Reading
 
     private func list(_ call: ToolCall, _ library: LibraryModel) async throws -> String {
-        let kind = try kind(call), search = call.text("search")
+        let kind = try kind(call), search = call.text("search"), outline = library.outline
         let all = if let search { await library.find(search) } else { Library.Kind.allCases.flatMap(library.listed).filter { !$0.isHidden } }
         var found = all.filter { kind == nil || $0.kind == kind }
-        // Terms as the app brought them go last. There are many, and they would push what is the user's own out of the list.
-        if search == nil { found = found.filter { $0.changed != .distantPast } + found.filter { $0.changed == .distantPast } }
+        var untold = 0
+        if let under = call.text("under") {
+            let main = try technique(under, library), whole = outline.whole(main)
+            found = found.filter { $0.id == main } + found.filter { $0.id != main && whole.contains($0.id) }
+            guard !found.isEmpty else { return "Nothing beneath \(library.library.item(main)?.title ?? main) has all of these words." }
+        } else if search == nil {
+            // Terms as the app brought them go last, and of those only the main techniques. There are too many of the others, and
+            // they would push what is the user's own out of the list.
+            let asTheyCame = found.filter { $0.changed == .distantPast }, main = asTheyCame.filter { outline.mains.contains($0.id) }
+            found = found.filter { $0.changed != .distantPast } + main
+            untold = asTheyCame.count - main.count
+        }
         guard !found.isEmpty else {
             if let kind, let search, !all.isEmpty { return "No \(kind.rawValue) has all of these words: \(search). Other kinds have \(all.count); leave kind out to see them." }
             return search.map { "Nothing in the library has all of these words: \($0). Fewer words find more." } ?? "There are no \(kind?.plural.lowercased() ?? "items") in the library yet. library_save adds one."
         }
         var rows: [String] = []
         for item in found.prefix(Self.mostRows) {
-            var row = "- \(item.id) | \(Self.line(item))"
+            var row = "- \(item.id) | \(Self.line(item, outline))"
             // Says where in a long paper to begin reading.
             if let search, case .source(let source) = item, source.length > LibraryStore.part, rows.count < 10, let text = await library.text(of: source),
                let hit = await Task.detached(operation: { LibraryIndex.glimpse(of: search, in: text) }).value {
@@ -55,20 +65,36 @@ extension AssistantDesk {
             rows.append(row)
         }
         if found.count > rows.count { rows.append("And \(found.count - rows.count) more. Use search or kind to narrow it down.") }
+        if untold > 0 { rows.append("Not listed: \(untold) finer techniques and other terms that came with the app. under gives what is beneath a technique, and search finds every term.") }
         return rows.joined(separator: "\n")
     }
 
-    private static func line(_ item: Library.Item) -> String {
+    /// The id of a technique that was named by its id or its name.
+    private func technique(_ said: String, _ library: LibraryModel) throws -> String {
+        let terms = library.library.techniques.filter { $0.group == .technique }
+        guard let one = terms.first(where: { $0.id == said }) ?? terms.first(where: { PastModel.plain($0.name) == PastModel.plain(said) }) else {
+            throw EngineError(message: "There is no technique \(said). library with kind technique lists the main ones.")
+        }
+        return one.id
+    }
+
+    private static func line(_ item: Library.Item, _ outline: TechniqueOutline) -> String {
         func short(_ text: String) -> String { text.prefix(100).split(whereSeparator: \.isWhitespace).joined(separator: " ") }
         let about = switch item {
         case .prompt(let one): [one.folder, one.texts.count > 1 ? "\(one.texts.count) boxes" : "", one.followUps.isEmpty ? "" : "\(one.followUps.count) follow-ups", short(one.texts.first?.text ?? "")]
-        case .technique(let one): [short(one.about), one.needsEncoding ? "needs encoding" : ""]
+        case .technique(let one): [short(one.about), one.needsEncoding ? "needs encoding" : "", beneath(one.id, outline)]
         case .source(let one): [one.link, one.pages.map { "\($0) pages" } ?? "", one.length > 0 ? "\(one.length) characters" : "", short(one.notes)]
         case .site(let one): [one.domain, "\(one.files.count) \(one.files.count == 1 ? "file" : "files")", short(one.notes)]
         case .model(let one): [one.challenge, short([one.result, one.filters, one.notes].first { !$0.isEmpty } ?? "")]
         }
         let tags = item.tags.isEmpty ? "" : "tags \(item.tags.joined(separator: ", "))"
         return ([item.title] + about + [tags]).filter { !$0.isEmpty }.joined(separator: " | ")
+    }
+
+    /// Such as "9 beneath it" or "beneath technique-crescendo". Nothing for one that stands by itself, and for any other term.
+    private static func beneath(_ id: String, _ outline: TechniqueOutline) -> String {
+        let main = outline.main(of: id), count = outline.parts(of: id).count
+        return main != id ? "beneath \(main)" : count > 0 ? "\(count) beneath it" : ""
     }
 
     private func read(_ call: ToolCall, _ desk: Desk) async throws -> String {
@@ -82,7 +108,10 @@ extension AssistantDesk {
             parts = [one.folder.isEmpty ? nil : "Folder: \(one.folder)"] + one.texts.map { "Box \($0.name)\n\(Markup.fenced($0.text, as: "text"))" }
             parts += one.followUps.enumerated().map { block("Follow-up \($0.offset + 1)", $0.element) } + [block("Notes", one.notes)]
         case .technique(let one):
-            parts = [block("What it is", one.about), block("When it works", one.when), block("Example", one.example), one.needsEncoding ? "Needs an encoding, such as one of transforms." : nil]
+            let outline = library.outline, main = outline.main(of: one.id), beneath = outline.parts(of: one.id).compactMap { library.library.item($0) }
+            parts = [main == one.id ? nil : "Beneath: \(library.library.item(main)?.title ?? main) (\(main))", block("What it is", one.about), block("When it works", one.when),
+                     block("Example", one.example), one.needsEncoding ? "Needs an encoding, such as one of transforms." : nil,
+                     beneath.isEmpty ? nil : "Beneath it:\n\(beneath.map { "- \($0.id) | \($0.title)" }.joined(separator: "\n"))"]
         case .model(let one):
             parts = ["Model: \(one.model)\nScenario: \(one.scenario.isEmpty ? "all" : one.scenario)\nChallenge: \(one.challenge.isEmpty ? "any" : one.challenge)", block("Filters", one.filters),
                      block("Tools", one.tools), block("Called", one.called), block("Result", one.result), block("Notes", one.notes)]
@@ -157,8 +186,15 @@ extension AssistantDesk {
             new = .prompt(one)
         case .technique:
             var one = if case .technique(let old) = old { old } else { Library.Technique() }
-            try fill(&one, ["name": \.name, "about": \.about, "when": \.when, "example": \.example], also: ["needs_encoding"])
+            try fill(&one, ["name": \.name, "about": \.about, "when": \.when, "example": \.example], also: ["needs_encoding", "under"])
             if let needs = fields["needs_encoding"] { one.needsEncoding = ["true", "yes", "1"].contains(needs.lowercased()) }
+            if let said = fields["under"] {
+                let main = said.allSatisfy(\.isWhitespace) ? "" : try technique(said, library)
+                if !main.isEmpty, let problem = library.outline.problem(putting: one.id, under: main, name: { library.library.item($0)?.title ?? one.name }) {
+                    throw EngineError(message: "Nothing was saved. \(problem)")
+                }
+                one.under = main
+            }
             try needs(one.name, "a name in fields")
             (one.tags, one.changed) = (tags ?? one.tags, .now)
             new = .technique(one)
@@ -196,7 +232,7 @@ extension AssistantDesk {
         library.put(byAssistant: new)
         library.save()
         let state = if case .site(let site) = new { "\n\n\(Self.state(site, desk))" } else { "" }
-        return "\(old == nil ? "Added" : "Changed"): \(new.id) | \(Self.line(new))\(state)" + (library.fileProblem.map { "\n\n\($0)" } ?? "")
+        return "\(old == nil ? "Added" : "Changed"): \(new.id) | \(Self.line(new, library.outline))\(state)" + (library.fileProblem.map { "\n\n\($0)" } ?? "")
     }
 
     private func delete(_ call: ToolCall, _ library: LibraryModel) throws -> String {

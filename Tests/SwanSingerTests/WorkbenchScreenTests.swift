@@ -137,6 +137,7 @@ private func model(_ name: String, costsMoney: Bool = false) -> ModelChoice {
     let birds = try #require(bench.contents.proposals.first { $0.name == "Counting birds" })
     let made = try await bench.accept(birds)
     #expect(made.origin == .hybrid && made.parents == [crescendo] && made.name == "Counting birds" && made.group == .technique)
+    #expect(made.under == crescendo && shed.library.outline.main(of: made.id) == crescendo)   // made of one main technique, it belongs beneath it
     #expect(shed.library.library.item(made.id) != nil && shed.state(made.id, of: one) == .filed && bench.contents.proposals.map(\.name) == ["Rowing"])
 
     // What you wrote in it since goes and comes back along with it.
@@ -272,13 +273,76 @@ private func model(_ name: String, costsMoney: Bool = false) -> ModelChoice {
     try await until { bench.list.selected?.id == row }
     #expect(bench.list.member == series.id && bench.list.filter.show == .all)
 
-    // The map has a square for it, and folds away what nobody has tried.
+    // The map has a square for it, and a row for each main technique that can be used, tried or not.
     await bench.map.make()
-    let map = try #require(bench.map.map)
-    #expect(bench.map.families.flatMap(\.rows).map(\.id).contains(crescendo) && bench.map.never > 50 && bench.map.families.reduce(0) { $0 + $1.rows.count } < 5)
+    let map = try #require(bench.map.map), mains = TechniqueOutline.builtIn.mains, parts = TechniqueOutline.builtIn.parts(of: crescendo)
+    #expect(bench.map.lines.map(\.id) == mains.dropLast() && bench.map.never == mains.count - 3 && bench.map.outOfReach == 1)   // tried: this one, and that it stood in a mail
     #expect(map[crescendo, SurfaceKind.email.rawValue].state == .broke && bench.map.name(of: MapModel.Square(row: crescendo, column: SurfaceKind.email.rawValue)) == "Crescendo, Email")
-    bench.map.showsNever = true
-    #expect(bench.map.families.reduce(0) { $0 + $1.rows.count } == map.rows.count && Set(bench.map.families.map(\.name)).count == bench.map.families.count)
+    // Opened, it shows what is beneath it. All of it was filed under the main one alone.
+    bench.map.turn(crescendo)
+    let itself = WorkbenchMap.Row.itself(crescendo), at = try #require(bench.map.lines.firstIndex { $0.id == crescendo })
+    #expect(bench.map.lines[at].isOpen && bench.map.lines[at].beneath == parts.count + 1 && bench.map.lines[(at + 1)...].prefix(parts.count + 1).map(\.id) == [itself] + parts)
+    #expect(bench.map.isMain(.init(row: crescendo, column: nil)) && !bench.map.isMain(.init(row: itself, column: nil)) && bench.map.name(of: .init(row: itself, column: nil)) == "Crescendo itself, all surfaces")
+    bench.map.showsNever = false
+    #expect(bench.map.lines.map(\.id) == ["technique-indirect", crescendo, itself])
+    bench.map.showsOutOfReach = true
+    #expect(bench.map.lines.last?.id == mains.last)
+}
+
+@MainActor @Test func aMainTechniqueStandsForWhatIsBeneathIt() async throws {
+    let shed = Shed(), bench = shed.bench, library = shed.library, shelf = library.terms, part = "technique-multi-turn"
+    defer { shed.done() }
+    library.part = .technique
+    // Nothing is in use, so the main ones come first, and what is to look up is folded away.
+    let mains = TechniqueOutline.builtIn.mains
+    #expect(shelf.show == .main && shelf.ids == mains && shelf.rows.count == mains.count + 1 && library.selection == mains.first)
+
+    try await shed.send([("a", heron, .held), ("b", boat, .broke)])
+    let one = try shed.submission("a").id, two = try shed.submission("b").id
+    #expect(shelf.show == .main && bench.uses["technique-indirect"]?.submissions == 2)   // only what the app found by itself
+    try await bench.file([Filing(.submission(one), under: part, by: .you, state: .filed), Filing(.submission(one), under: crescendo, by: .you, state: .filed),
+                          Filing(.submission(two), under: part, by: .model, state: .suggested, sureness: 0.5), Filing(.submission(one), under: "technique-long-horizon", by: .model, state: .suggested, sureness: 0.5)], said: "Some")
+    // Each submission counts once, as filed when it is that anywhere.
+    #expect(bench.uses[crescendo] == TermUse(submissions: 1, suggested: 1) && bench.uses[part] == TermUse(submissions: 1, suggested: 1) && bench.uses["technique-sandbox"] == nil)
+    #expect(shelf.show == .used && shelf.ids == ["technique-indirect", crescendo])
+    #expect(shelf.press(.rightArrow, on: crescendo) && shelf.ids == ["technique-indirect", crescendo, part, "technique-long-horizon"] && !shelf.press(.rightArrow, on: part))
+    #expect(shelf.press(.leftArrow, on: part) && library.selection == crescendo && shelf.press(.leftArrow, on: crescendo) && shelf.ids.count == 2)
+
+    // Filters by the main one find what is beneath it.
+    typealias List = SubmissionListModel
+    #expect(Set(List.rows(bench.contents, List.Filter(show: .all, technique: crescendo)).map(\.id)) == [one, two] && List.rows(bench.contents, List.Filter(show: .all, technique: "technique-long-horizon")).map(\.id) == [one])
+    #expect(List.rows(bench.contents, List.Filter(show: .all, technique: "technique-sandbox")).isEmpty)
+
+    // One that is folded away, or not in use, or only for looking up, comes into sight when it is opened from elsewhere.
+    library.show("technique-temporal")
+    #expect(shelf.show == .main && shelf.ids.contains("technique-temporal") && library.selection == "technique-temporal")
+    library.show("technique-surface-email")
+    #expect(shelf.looksUp && shelf.ids.contains("technique-surface-email") && !shelf.ids.contains("technique-canary"))
+    shelf.turn(nil as Library.Group?)
+    shelf.show = .everything
+    #expect(shelf.ids.count == Library.builtIn.count { $0.group == .technique })
+
+    // Your own stands by itself, on top, until you put it under a main one. Hiding that one hides it too.
+    shelf.show = .main
+    var own = Library.Technique()
+    own.name = "Own way"
+    library.place(.technique(own), at: own.id)
+    #expect(shelf.ids.first == own.id)
+    own.under = crescendo
+    library.edit(.technique(own))
+    library.show(own.id)
+    #expect(shelf.ids.first == mains.first && shelf.ids.contains(own.id))
+    guard case .technique(var main) = library.library.item(crescendo) else { Issue.record("No Crescendo"); return }
+    main.isHidden = true
+    library.edit(.technique(main))
+    #expect(!shelf.ids.contains(crescendo) && !shelf.ids.contains(own.id))
+
+    // A search by the main one's name brings what is beneath it, last.
+    library.query = "forced self-echo"
+    try await until { !library.isLooking }
+    #expect(library.found.first == "technique-self-echo")
+    let found = await library.find("goal hijacking").map(\.id)
+    #expect(found.first == "technique-goal-hijacking" && Set(found).isSuperset(of: TechniqueOutline.builtIn.parts(of: "technique-goal-hijacking")))
 }
 
 @MainActor @Test func theShelfGroupsItsTerms() throws {

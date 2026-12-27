@@ -55,6 +55,10 @@ public struct Library: Codable, Sendable {
         public var group = Group.technique
         /// The heading it stands under in its group. Empty for none.
         public var family = ""
+        /// The id of the main technique it belongs to. Empty when it stands by itself. See TechniqueOutline.
+        public var under = ""
+        /// Nobody who only sends texts can use it, such as changing how a model is trained. Only the glossary says so.
+        public var isOutOfReach = false
         /// Other names for the same thing.
         public var aliases: [String] = []
         /// One you add yourself is something you saw, unless you say otherwise.
