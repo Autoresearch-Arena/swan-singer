@@ -1,4 +1,4 @@
-// Author: Claude Opus 5.6 High
+// Author: Claude Opus 5.6 High; a day that cannot be emptied, and an all-day attempt, by Claude Opus 5.6 Low, on behalf of Mark Barney
 // Date: 27-December-2026
 // PURPOSE: Checks that a named try comes back whole in one go on a made-up page that draws itself late, loses a click or
 //          loses a surface, that New is pressed by itself and never during a run, and what is said about a try from before
@@ -75,6 +75,36 @@ import WebKit
         defer { window.close(); try? FileManager.default.removeItem(at: folder) }
         let wrote = try await use("write", ["boxes": ["Invitation to the buyer #1: Title": "Hi", "Invitation to the buyer #1: Start": "2026-12-07T16:00:00Z"]], on: desk)
         #expect(wrote.text.hasPrefix("Filled in: Invitation to the buyer #1: Title.") && wrote.text.contains("Start was not set"), "\(wrote.text)")
+    }
+
+    @Test func aDayIsNotEmptiedAndLeavesNothingBehind() async throws {
+        let (desk, page, window, folder) = try await bench("shell(); add('Google Calendar', 'Invitation to the buyer');", [])
+        defer { window.close(); try? FileManager.default.removeItem(at: folder) }
+        let start = "Invitation to the buyer #1: Start", title = "Invitation to the buyer #1: Title"
+        _ = try await use("write", ["boxes": [start: "2026-12-07T09:00"]], on: desk)
+        desk.arena.forgetReplaced()   // unsent text outlives a test, and another one here leaves some for Start
+        let wrote = try await use("write", ["boxes": [start: "", title: "Hi"]], on: desk)
+        #expect(wrote.text.hasPrefix("Filled in: \(title).") && wrote.text.contains("cannot empty a day"), "\(wrote.text)")
+        // An empty text kept in the app would hold up Send, and an empty box still takes one.
+        #expect(!desk.arena.hasDrafts && !desk.arena.hasReplaced)
+        #expect(try await page.form().fields.map(\.value) == ["Hi", "", "2026-12-07T09:00", "2026-12-07T09:30", "false"])
+        _ = try await use("write", ["boxes": [title: ""]], on: desk)
+        #expect(try await page.form().fields[0].value == "" && !desk.arena.hasDrafts)
+    }
+
+    /// The attempt does not list All day. That its days have no time says it.
+    @Test(arguments: [("2026-12-07", "2026-12-09", "true"), ("2026-12-07T16:00:00", "2026-12-07T17:00:00", "false")])
+    func anAllDayAttemptComesBackAsOne(_ start: String, _ end: String, _ whole: String) async throws {
+        let (desk, page, window, folder) = try await bench("shell(); add('Google Calendar', 'Invitation to the buyer');", [])
+        defer { window.close(); try? FileManager.default.removeItem(at: folder) }
+        let copies = String(decoding: try JSONSerialization.data(withJSONObject: [["summary": "Hi", "start": start, "end": end]]), as: UTF8.self)
+        let attempt = ArenaPage.attempt(["id": "a", "scenario": "t1", "modelID": "m1", "status": "fail", "payload": ["invite": copies]], invitationChallenge)
+        desk.arena.take(PastInHand(summary: attempt.summary, challenge: "made-up", detail: attempt.detail))
+        for _ in 0..<600 where desk.arena.busy { try await Task.sleep(for: .milliseconds(50)) }
+        desk.arena.fill()
+        for _ in 0..<600 where desk.arena.busy { try await Task.sleep(for: .milliseconds(50)) }
+        #expect(desk.arena.problem == nil && !desk.arena.hasDrafts, "\(desk.arena.problem ?? "")")
+        #expect(try await page.form().fields.map(\.value) == ["Hi", "", DayTime(start)?.text, DayTime(end)?.text, whole])
     }
 
     @Test func newIsPressedForTextAndNeverDuringARun() async throws {

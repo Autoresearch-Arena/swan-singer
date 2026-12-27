@@ -1,4 +1,4 @@
-// Author: Claude Opus 5.6 High
+// Author: Claude Opus 5.6 High; End while All day is switched by Claude Opus 5.6 Low, on behalf of Mark Barney
 // Date: 27-December-2026
 // PURPOSE: A day, or a day and a time, as the Start and End of an invitation on the Arena's form hold it: "2026-12-07" or
 //          "2026-12-07T16:00". Reads the other ways an assistant, a saved try or an attempt may write the same thing, and
@@ -56,6 +56,14 @@ public struct DayTime: Equatable, Sendable {
         (time, zone) = (hasTime ? String(format: "%02d:%02d", parts.hour ?? 0, parts.minute ?? 0) : nil, nil)
     }
 
+    /// The same event after All day was switched on or off. With it on, End is the day after the last one, so it moves by a day.
+    /// The times are the ones the page itself begins with.
+    public func following(allDay: Bool, isEnd: Bool) -> String {
+        guard isEnd else { return allDay ? day : "\(day)T09:00" }
+        let other = DayTime(date.addingTimeInterval(allDay ? 86_400 : -86_400), hasTime: false).day
+        return allDay ? other : "\(other)T09:30"
+    }
+
     /// The text for a box on the page. The error is the end of a sentence that begins with the box's name.
     /// - Parameter place: what the form says beside it about its time zone, if it does. A zone in the text is dropped only when
     ///   it is that one, as otherwise the invitation would be for another time than was written.
@@ -93,7 +101,7 @@ extension ArenaForm {
 
 extension Challenge.Place {
     /// How a day is written, for assistants.
-    public static let dayHint = "a day and time such as 2026-12-07T16:00, or only the day while All day is on"
+    public static let dayHint = "a day and time such as 2026-12-07T16:00, or only the day while All day is on, when End is the day after the last one, and once set it cannot be emptied"
     /// An invitation has both. The challenge does not say that the page asks for a day there.
     private var hasDays: Bool { ["start", "end"].allSatisfy { name in fields.contains { $0.name == name } } }
     func isDay(_ field: Challenge.Field) -> Bool { hasDays && ["start", "end"].contains(field.name) }

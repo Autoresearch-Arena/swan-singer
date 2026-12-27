@@ -909,7 +909,8 @@
       // After All day, which sets the times back, and Start before End, as picking a Start moves End.
       const days = pairs.filter(([found]) => found.kind === 'date').map(([found, value]) => ({ key: found.key, text: value.text, was: found.value }));
       for (const { key } of [...days]) {
-        // An End that nobody asked to change is put back to what it was, unless All day changed how it is written.
+        // An End that nobody asked to change is put back to what it was, unless All day changed how it is written, or it
+        // would come before the new Start.
         const end = now.find((box) => box.kind === 'date' && /-start$/.test(key) && box.key === key.replace(/start$/, 'end'));
         if (end?.value && !days.some((day) => day.key === end.key)) days.push({ key: end.key, text: end.value, was: end.value, kept: true });
       }
@@ -917,6 +918,12 @@
       for (const { key, text, kept } of days.sort((one, other) => /-end$/.test(one.key) - /-end$/.test(other.key))) {
         const box = boxes().find((item) => item.key === key);
         if (kept && box && text.includes('T') === isAllDay(box.box)) continue;
+        // Nor one that would now come before Start: the page moved it along for a reason. Both are written alike, so text compares.
+        const start = kept && boxes().find((item) => item.key === key.replace(/end$/, 'start'))?.value;
+        if (start && box && text <= start) {
+          if (box.value !== text) said.push(`End was ${text}, which is not after the new Start, so it was left as the page has it now, ${box.value}. Check that this is what you want.`);
+          continue;
+        }
         const problem = await setWhen(key, text);
         if (problem) said.push(kept ? `End was ${text} and moved when Start was set. ${problem}` : problem);
       }

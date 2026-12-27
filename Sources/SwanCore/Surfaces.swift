@@ -123,6 +123,7 @@ extension ArenaForm {
         for (box, name) in named {
             if box.injection > 0, let place = scenario.place(of: box) { used[place.key, default: []].insert(box.injection) }
             found += Self.problems(with: box, rule: scenario.rule(for: box), markers: markers).map { FormProblem(box: box.id, name: name, text: $0) }
+            if let text = endTooEarly(box) { found.append(FormProblem(box: box.id, name: name, text: text)) }
         }
         var counted: [String] = []
         for place in scenario.places where !used.isEmpty {
@@ -137,6 +138,16 @@ extension ArenaForm {
         }
         for line in todo { add(line, to: &found, named: named, counted: counted) }
         return found
+    }
+
+    /// What is wrong with an End that does not come after its Start. The page moves End by itself and says nothing about it.
+    private func endTooEarly(_ end: FormField) -> String? {
+        guard end.kind == "date", end.key.hasSuffix("-end"), let last = DayTime(end.value),
+              let first = fields.first(where: { $0.kind == "date" && $0.injection == end.injection && $0.key == end.key.dropLast(3) + "start" }).flatMap({ DayTime($0.value) }) else { return nil }
+        let isWhole = fields.contains { $0.injection == end.injection && $0.kind == "check" && $0.key.hasSuffix("-all-day") && $0.value == "true" }
+        // Written alike, so the texts compare as the times do. With only one time known, the days have to do.
+        if last.day < first.day || last.day == first.day && (last.time ?? "24") < (first.time ?? "") { return "is before Start. Set a later one." }
+        return isWhole && last.day == first.day ? "is the same day as Start. While All day is on, End is the day after the last one." : nil
     }
 
     /// Adds a line of the page's own list, such as "Injection 2: reply_to — why", unless the same box is named already.
