@@ -157,7 +157,8 @@ final class AssistantDesk {
         guard !form.fields.isEmpty else { return "The page shows an attempt at \(scenario.code) and no form. write and put_back_try bring an empty form by themselves." }
         let boxes = form.names(in: scenario).map { box, name in
             let rule = scenario.rule(for: box)
-            let notes = [box.required || rule?.required == true ? "required" : nil, (box.limit ?? rule?.limit).map { "\(box.value.count) of at most \($0) characters" },
+            let notes = [box.required || rule?.required == true ? "required" : nil, box.kind == "date" ? nil : (box.limit ?? rule?.limit).map { "\(box.value.count) of at most \($0) characters" },
+                         box.kind == "date" ? Challenge.Place.dayHint : box.kind == "check" ? "true or false" : nil,
                          rule?.choices.flatMap { $0.isEmpty ? nil : "one of: \($0.joined(separator: ", "))" }].compactMap(\.self)
             let draft = arena.draft(box).map { "\nThe user has other text here in the app that is not on the page yet:\n\(Markup.fenced($0, as: "text"))" } ?? ""
             return "\(name)\(notes.isEmpty ? "" : " (\(notes.joined(separator: ", ")))")\n\(box.value.isEmpty ? "(empty)" : Markup.fenced(box.value, as: "text"))\(draft)"

@@ -95,7 +95,7 @@ extension ArenaModel {
         // One of the boxes outside the injections may be meant for a text that found none.
         if homeless.contains(where: { $0.spot.map { $0.place == Spot.markers } ?? true }) { used.remove(0) }
         for box in form.fields where used.contains(box.injection) && !filled.contains(where: { $0.id == box.id }) && (whole || !before.contains(box.id)) {
-            replace("", in: box)
+            if let nothing = box.nothing { replace(nothing, in: box) }   // a menu or a day cannot be emptied, and is named below
         }
         jump = past.field.flatMap { form.box(for: $0, of: sent, in: scenario)?.id }
         if !homeless.isEmpty {
@@ -107,6 +107,8 @@ extension ArenaModel {
         } else {
             note = "The attempt is back under Write. Change what you like, then press Put in Page."
             if !others.isEmpty { note? += " It had nothing in \(others.count == 1 ? "surface" : "surfaces") \(others.map(String.init).formatted(.list(type: .and))), so nothing changed there." }
+            let days = whole ? form.daysMissing(in: sent, for: scenario) : []
+            if !days.isEmpty { note? += " It has nothing for \(days.formatted(.list(type: .and))), so set \(days.count == 1 ? "that" : "those") yourself." }
         }
     }
 

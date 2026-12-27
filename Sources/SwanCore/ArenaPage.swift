@@ -1,4 +1,4 @@
-// Author: Claude Opus 5.6 (Low, later Max, later High, then Low; big forms and inserting at the cursor by Low)
+// Author: Claude Opus 5.6 (Low, later Max, later High, then Low; big forms and inserting at the cursor by Low; New and days by High, 27-December-2026)
 // Date: 23-December-2026
 // PURPOSE: The Arena page, open inside the app. Asks arena-page.js for the challenge, the form's fields and past
 //          attempts, and hands Swift plain values. Can fill fields, or insert at the cursor,
@@ -81,7 +81,8 @@ public struct FormField: Decodable, Sendable, Hashable, Identifiable {
     /// False for a box that holds a single line.
     public let lines: Bool
     public let limit: Int?
-    /// Nil for a text box. "check" is a tick box, with "true" or "false" as its text; "choice" is a menu.
+    /// Nil for a text box. "check" is a tick box, with "true" or "false" as its text; "choice" is a menu; "date" is a day and
+    /// time, such as "2026-12-07T16:00", or only the day while All day is on. DayTime reads those.
     public var kind: String?
     /// The place is part of it, because the page can give a removed injection's number to a new one somewhere else.
     public var id: String { "\(key)|\(label)|\(service)|\(place)" }
@@ -114,6 +115,7 @@ extension ArenaForm {
         let inside = fields.filter { $0.injection == copies[spot.copy - 1] }
         // The box's id holds the field's own name too, in case the page shows a prettier label.
         return inside.first { $0.label == spot.field } ?? inside.first { $0.key.hasSuffix("-field-\(spot.field)") }
+            ?? inside.first { plain($0.label) == plain(spot.field) }   // "All day" for all_day
     }
 
     /// The injections still to add on the page before every spot has a box, one entry for each, in the order to add them.
@@ -160,6 +162,11 @@ public final class ArenaPage {
         settings.websiteDataStore = .default()
         // The Mac puts a page to sleep when it is not in a window. A run in a tab behind has to go on.
         settings.preferences.inactiveSchedulingPolicy = .none
+        // Nor does it let a page behind another window count its short waits: each takes half a second or more there, so the
+        // page draws late, and menus come up without their options. WebKit has a switch for that, but only under this name.
+        for name in ["HiddenPageDOMTimerThrottlingEnabled", "HiddenPageDOMTimerThrottlingAutoIncreases"] where settings.preferences.responds(to: Selector(("_set\(name):"))) {
+            settings.preferences.setValue(false, forKey: name.prefix(1).lowercased() + name.dropFirst())
+        }
         let script = try String(contentsOf: DashEngine.resource("arena-page"), encoding: .utf8)
         settings.userContentController.addUserScript(
             WKUserScript(source: script, injectionTime: .atDocumentStart, forMainFrameOnly: true, in: world))
@@ -236,7 +243,7 @@ public final class ArenaPage {
         /// The form was read since, and says more.
         public mutating func note(_ form: ArenaForm) {
             (scenario, attempt) = (form.scenario, form.fields.isEmpty)
-            filled = form.fields.contains { $0.kind == nil && !$0.value.isEmpty }
+            filled = form.fields.contains { $0.isWritten && !$0.value.isEmpty }
         }
     }
     public func glance() async throws -> Glance { try await ask("glance") }
@@ -247,21 +254,48 @@ public final class ArenaPage {
     public func simplify(_ on: Bool) async throws { _ = try await reply("simplify", [on]) }
 
     /// Puts text in the given fields. The problem is set when the page did not keep the text exactly.
-    public func fill(_ fields: [(FormField, String)], in scenario: String) async throws -> (form: ArenaForm, problem: String?) {
+    /// `refused` are the boxes for a day whose text the page cannot hold. They stay as they were, and the others are filled.
+    public func fill(_ wanted: [(FormField, String)], in scenario: String) async throws -> (form: ArenaForm, problem: String?, refused: Set<FormField.ID>) {
+        var fields: [(FormField, String)] = [], refused: Set<FormField.ID> = [], said: [String] = []
+        for (field, text) in wanted {
+            guard field.kind == "date" else { fields.append((field, text)); continue }
+            let place = DayTime(text)?.zone == nil ? nil : try await zone(beside: field, wanted)
+            do { fields.append((field, try DayTime.forPage(text, in: place))) } catch {
+                refused.insert(field.id)
+                said.append("\(field.label) \(error.localizedDescription)")
+            }
+        }
         let values = fields.map { field, text in
             ["key": field.key, "label": field.label, "place": field.place, "service": field.service, "was": field.value, "text": text]
         }
         let data = try await reply("fill", [scenario, values])
-        var problem = try JSONDecoder().decode(Problem.self, from: data).problem
-        guard let form = try? JSONDecoder().decode(ArenaForm.self, from: data) else {
+        let problem = try JSONDecoder().decode(Problem.self, from: data).problem
+        guard var form = try? JSONDecoder().decode(ArenaForm.self, from: data) else {
             throw EngineError(message: problem ?? "The page did not answer.")
         }
+        if let problem { said.append(problem) }
         // A menu takes only real clicks, one after the other.
         let choices = fields.filter { $0.0.kind == "choice" && $0.0.value != $0.1 }
         for (field, text) in choices {
-            do { try await pick(text, in: field) } catch { problem = [problem, error.localizedDescription].compactMap(\.self).joined(separator: " ") }
+            do { try await pick(text, in: field) } catch { said.append(error.localizedDescription) }
         }
-        return (choices.isEmpty ? form : try await self.form(), problem)
+        if !choices.isEmpty {
+            let before = form
+            form = try await self.form()
+            // Another time zone, for one, could move a time that was right a moment ago.
+            for (field, text) in fields where field.kind == "date" && before.fields.contains(where: { $0.id == field.id && $0.value == text }) {
+                guard let now = form.fields.first(where: { $0.id == field.id }), now.value != text else { continue }
+                said.append("The page changed \(field.label) to \(now.value.isEmpty ? "nothing" : now.value) when a menu was set. Check it there.")
+            }
+        }
+        return (form, said.isEmpty ? nil : said.joined(separator: " "), refused)
+    }
+
+    /// What the same surface has for its time zone, or is about to get.
+    private func zone(beside field: FormField, _ wanted: [(FormField, String)]) async throws -> String? {
+        func isZone(_ box: FormField) -> Bool { box.injection == field.injection && box.key.contains(/-field-(time[-_ ]?zone|tz)$/.ignoresCase()) }
+        if let coming = wanted.first(where: { isZone($0.0) }) { return coming.1 }
+        return try await form().fields.first(where: isZone)?.value
     }
 
     private struct Used: Decodable { let field: FormField?; var used: Double? }

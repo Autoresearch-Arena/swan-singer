@@ -141,7 +141,7 @@ private func temporaryFolder() -> URL { FileManager.default.temporaryDirectory.a
     var list = TryList()
     _ = try list.keep(held, title: "Hi", scenario: "T2", challenge: "w")
     list.match([chatted("other", "Hi there!"), chatted("longer", "Hi there", "And more"), chatted("same", "Hi there")], of: "w")
-    #expect(list.tries[0].matches.map(\.attempt) == ["same"])
+    #expect(list.tries[0].matches.map(\.attempt) == ["longer", "same"])   // a chat that went on still began with it
 }
 
 @MainActor @Test func aPendingAttemptGetsItsResultAndNeverLosesIt() throws {

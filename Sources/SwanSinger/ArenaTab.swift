@@ -1,4 +1,4 @@
-// Author: Claude Opus 5.6 Low
+// Author: Claude Opus 5.6 Low; days by Claude Opus 5.6 High (27-December-2026)
 // Date: 26-December-2026
 // PURPOSE: What makes an ArenaModel a tab among others: what is kept of it between launches, its title and mark, whether
 //          closing it would lose anything, and bringing a page that has just been opened to its scenario, model and text.
@@ -95,7 +95,7 @@ extension ArenaModel {
 
     /// Text in a folded surface is not in the page, so then what was read before counts too.
     private var pageHoldsText: Bool {
-        let typed = form?.fields.contains { $0.kind == nil && !$0.value.isEmpty } == true
+        let typed = form?.fields.contains { $0.isWritten && !$0.value.isEmpty } == true
         return glance.map { $0.filled || $0.folded && typed } ?? typed
     }
 
@@ -138,7 +138,7 @@ extension ArenaModel {
     /// Every box with what it holds, unsent text of yours first, for a copy.
     var texts: [(name: String, text: String)] {
         guard let form, let formScenario else { return [] }
-        return form.names(in: formScenario).filter { $0.box.kind != "choice" || !text($0.box).isEmpty }.map { ($0.name, text($0.box)) }
+        return form.ownNames(in: formScenario).filter { !["choice", "date"].contains($0.box.kind) || !text($0.box).isEmpty }.map { ($0.name, text($0.box)) }
     }
 
     /// Brings the page to the tab's scenario, model and text, once. For use inside `run`.

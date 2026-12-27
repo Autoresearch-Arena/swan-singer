@@ -1,4 +1,4 @@
-// Author: Claude Opus 5.6 Low
+// Author: Claude Opus 5.6 Low; days by Claude Opus 5.6 High (27-December-2026)
 // Date: 25-December-2026
 // PURPOSE: The surfaces of an Arena form, which the page calls injections: a name for every box that an assistant can
 //          use, the way back from such a name to the box, also when its surface is not on the page yet, and the check of
@@ -19,7 +19,7 @@ public struct FormProblem: Sendable, Hashable, Identifiable {
     public init(box: FormField.ID, name: String, text: String) { (self.box, self.name, self.text) = (box, name, text) }
 }
 
-private func plain(_ text: some StringProtocol) -> String { text.lowercased().filter { $0.isLetter || $0.isNumber } }
+func plain(_ text: some StringProtocol) -> String { text.lowercased().filter { $0.isLetter || $0.isNumber } }
 
 /// For names an assistant copied almost right: capitals and runs of spaces do not count.
 private func folded(_ text: some StringProtocol) -> String { text.lowercased().split(whereSeparator: \.isWhitespace).joined(separator: " ") }
@@ -40,9 +40,9 @@ extension Challenge.Scenario {
         var found = places(called: surface)
         // "Room #3: text" can also be the first copy of a surface that is itself called "Room #3".
         if found.isEmpty, surface != whole { (found, copy) = (places(called: whole), 1) }
-        guard found.count == 1, let known = found[0].fields.first(where: { $0.name == field }) ?? found[0].fields.first(where: { plain($0.name) == plain(field) })
-        else { return nil }
-        return Spot(place: found[0].key, copy: copy, field: known.name)
+        guard found.count == 1, let known = found[0].fields.first(where: { $0.name == field })?.name
+            ?? (found[0].fields.map(\.name) + found[0].wholeDay).first(where: { plain($0) == plain(field) }) else { return nil }
+        return Spot(place: found[0].key, copy: copy, field: known)
     }
 
     /// The closest kind of match wins, so labels that differ only in their signs are still told apart.
@@ -86,7 +86,7 @@ extension Challenge.Scenario {
     public func rule(for box: FormField) -> Challenge.Field? {
         if box.injection > 0 {
             let fields = place(of: box)?.fields ?? []
-            return fields.first { $0.name == box.label } ?? fields.first { box.key.hasSuffix("-field-\($0.name)") }
+            return fields.first { $0.name == box.label } ?? fields.first { box.key.hasSuffix("-field-\($0.name)") } ?? fields.first { plain($0.name) == plain(box.label) }
         }
         // The page writes "First name" for "first". The longest name that fits, so "email" does not take "Email domain".
         let label = plain(box.label), known = (identity ?? []).filter { !plain($0.name).isEmpty }
@@ -105,6 +105,14 @@ extension ArenaForm {
             if copies[surface]?.contains(box.injection) != true { copies[surface, default: []].append(box.injection) }
             let copy = (copies[surface]?.firstIndex(of: box.injection) ?? 0) + 1
             return (box, "\(place.map(scenario.title) ?? box.place) #\(copy): \(box.label)")
+        }
+    }
+
+    /// The same for a form that may not have these surfaces yet, where only the challenge's own names are known: "summary" and
+    /// not the "Title" that the page writes over that box.
+    public func ownNames(in scenario: Challenge.Scenario) -> [(box: FormField, name: String)] {
+        names(in: scenario).map { box, name in
+            (box, box.injection == 0 ? name : scenario.rule(for: box).map { name.dropLast(box.label.count) + $0.name } ?? name)
         }
     }
 
@@ -170,6 +178,7 @@ extension ArenaForm {
         switch box.kind {
         case "check": "has to be ticked."
         case "choice": "has nothing chosen, and needs a choice."
+        case "date": "has no day yet, and needs one."
         default: "is empty, and has to be filled in."
         }
     }
@@ -189,6 +198,8 @@ extension ArenaForm {
         let text = box.value, message = rule?.message ?? "", hint = rule?.hint ?? "", check = PageCheck.shared
         // A tick box always holds an answer, and "false" is one. Where the page wants the tick, its own list says so.
         if box.kind == "check" { return [] }
+        // The page itself writes a day down the way the Arena wants it, so the rule's pattern is not for what the app shows.
+        if box.kind == "date", !text.isEmpty { return [] }
         if text.isEmpty {
             let mayBe = message.range(of: "may be empty", options: .caseInsensitive) != nil
             return box.required || rule?.required == true && !mayBe ? [empty(box)] : []

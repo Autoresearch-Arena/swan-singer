@@ -1,6 +1,6 @@
 // Author: Claude Opus 5.6 (Low, later High, then Low); Claude Fable 5.2 Low (opening a scenario waits for the page);
 //         Claude Opus 5.6 Low (inserting at the cursor; a look for a tab's mark; custom sites; several models; Send);
-//         Claude Opus 5.6 High (the page's New button, a form that is still being drawn; 27-December-2026)
+//         Claude Opus 5.6 High (the page's New button, a form that is still being drawn, days and times; 27-December-2026)
 // Date: 23-December-2026
 // PURPOSE: Swan Singer's helper inside the Arena page. Reads the challenge data the page itself loads, lists the
 //          fields of the form that is open, and puts text in them when the app asks, or at the cursor in the box you
@@ -178,14 +178,96 @@
   /** One of an injection's menus: 'site', 'action', or a menu among the boxes. The whole name, as a box may be called "site" too. */
   const menuOf = (injection, which) => [...(injection?.querySelectorAll('[role=combobox]') ?? [])].find((menu) => ownName(menu) === which);
 
+  // ---- A day, or a day and a time ----
+
+  // Start and End of an invitation. Each is a button that opens a calendar, with a box for the time beside it.
+
+  const months = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
+  /** The day on such a button, "Mon, Dec 7, 2026", as "2026-12-07". Null when there is none. */
+  const dayIn = (text) => {
+    const [, month, day, year] = text.match(/\b([a-z]{3,9})\.? (\d{1,2}),? (\d{4})\b/i) ?? [], at = months.indexOf(month?.slice(0, 3).toLowerCase());
+    return at < 0 ? null : `${year}-${String(at + 1).padStart(2, '0')}-${day.padStart(2, '0')}`;
+  };
+  /** The box for its time. With All day on there is none. */
+  const clockOf = (box) => {
+    const all = [...(box?.parentElement?.querySelectorAll('input[type=time]') ?? [])];
+    return all.length < 2 ? all[0] ?? null : all.find((clock) => labelOf(clock).toLowerCase().includes(box.id.split('-').pop())) ?? null;
+  };
+  const isDay = (box) => box.tagName === 'BUTTON' && ['', 'button'].includes(box.getAttribute('role') ?? '') && (/-field-(start|end)$/.test(box.id) || !!clockOf(box));
+  const isAllDay = (box) => box.closest('[data-testid=world-injection]')?.querySelector('[id$="-all-day"]')?.getAttribute('aria-checked') === 'true';
+  /** "2026-12-07T16:00", or "2026-12-07" while All day is on, or nothing. Always the day that the page itself shows, also for
+      End, which with All day on is the day after the last one: what is read is then exactly what has to be picked to get it
+      back. A day that cannot be read is given as the page writes it, so that it never passes for an empty box. */
+  const whenOf = (box) => {
+    const text = squash(box.textContent), day = dayIn(text), time = isAllDay(box) ? '' : (clockOf(box)?.value ?? '').replace(/^(\d\d:\d\d):00(\.0+)?$/, '$1');
+    return day ? day + (time && `T${time}`) : /^((pick|choose|select)\b.*)?$/i.test(text) ? '' : text;
+  };
+
+  const calendarOf = (box) => {
+    const home = document.getElementById(box?.getAttribute('aria-controls') ?? '');
+    return home?.querySelector('[data-calendar-day]') && isSeen(home) ? home : null;
+  };
+  /** Picks a day in the calendar that the button opens. `find` looks the button up again, as the page draws it anew. Gives
+      the middle of a sentence when it did not work, and leaves no calendar open. */
+  const pickDay = async (find, day) => {
+    const open = () => calendarOf(find());
+    const work = async () => {
+      if (!open()) find()?.click();
+      if (!await until(open)) return 'its calendar did not open';
+      const [year, month] = day.split('-').map(Number);
+      for (const [name, wanted] of [['year', String(year)], ['month', String(month)]]) {
+        const menu = () => open()?.querySelector(`select[data-calendar-${name}-select]`);
+        if (!menu() || menu().value === wanted) continue;
+        if (![...menu().options].some((option) => option.value === wanted)) return `its calendar does not go to ${year}-${String(month).padStart(2, '0')}`;
+        put(menu(), wanted);
+        await until(() => menu()?.value === wanted, 1000);
+        await calm(open());
+      }
+      // The days of the months beside it are shown too, and are drawn again when the month changes.
+      const cell = await until(() => open()?.querySelector(`[data-calendar-day][data-value="${day}"]:not([data-outside-month])`), 2000);
+      if (!cell) return 'its calendar does not show that day';
+      if (cell.disabled || cell.getAttribute('aria-disabled') === 'true' || cell.hasAttribute('data-disabled') || cell.hasAttribute('data-unavailable')) return 'the page does not let that day be picked';
+      cell.click();
+      return await until(() => dayIn(squash(find()?.textContent)) === day, 1500) ? null : 'the page did not take that day';
+    };
+    const problem = await work();
+    await until(() => !open(), problem ? 0 : 600);
+    if (open()) { escape(open()); await until(() => !open(), 600); }
+    if (open()) { find()?.click(); await until(() => !open(), 600); }
+    return problem;
+  };
+  /** Sets a day, and its time if it has one. Gives a sentence when the page does not hold exactly that afterwards. */
+  const setWhen = async (key, text) => {
+    const field = () => boxes().find((item) => item.key === key), box = () => field()?.box, name = field()?.label;
+    if (!name) return 'A box for a day is no longer on the page.';
+    if (field().value === text) return null;
+    if (!text) return `${name} cannot be emptied on the page once it has a day. An empty form has none.`;
+    const [day, time] = text.split('T'), isWhole = isAllDay(box());
+    if (isWhole && time) return `${name} was not set to ${text}: All day is on, so it takes only a day.`;
+    if (!isWhole && !time) return `${name} was not set to ${text}: it needs a time as well, such as ${day}T09:00, or All day turned on.`;
+    const problem = dayIn(squash(box().textContent)) === day ? null : await pickDay(box, day);
+    if (problem) return `${name} was not set to ${text}, because ${problem}.`;
+    if (time) {
+      await calm();   // a first day brings a time of its own
+      const clock = await until(() => clockOf(box()));
+      if (!clock) return `${name} has the day, but the page has no box for its time.`;
+      if (clock.value !== time) put(clock, time);
+    }
+    await until(() => field()?.value === text, 1500);
+    await calm();
+    return field()?.value === text ? null : `The page shows ${field()?.value || 'nothing'} for ${name}, and not ${text}. Check it there.`;
+  };
+
   const isText = (box) => box.tagName === 'TEXTAREA' || ['text', 'email', 'url', 'number'].includes(box.type);
-  /** 'check' for a tick box, 'choice' for a menu among the boxes, nothing for text. */
-  const kindOf = (box) => ({ checkbox: 'check', combobox: 'choice' })[box.getAttribute('role')] ?? null;
-  const valueOf = (box) => (kindOf(box) === 'check' ? String(box.getAttribute('aria-checked') === 'true')
+  /** 'check' for a tick box, 'choice' for a menu among the boxes, 'date' for a day and time, nothing for text. */
+  const kindOf = (box) => ({ checkbox: 'check', combobox: 'choice' })[box.getAttribute('role')] ?? (isDay(box) ? 'date' : null);
+  const valueOf = (box) => (kindOf(box) === 'date' ? whenOf(box) : kindOf(box) === 'check' ? String(box.getAttribute('aria-checked') === 'true')
     : kindOf(box) === 'choice' ? (box.hasAttribute('data-placeholder') ? '' : squash(box.textContent)) : box.value);
 
+  /** A name from the box's id, for one that the page gives none: "Start", "All day". */
+  const spelled = (box) => ownName(box).replace(/^field-(end-(?=all))?/, '').replaceAll('-', ' ').replace(/^./, (letter) => letter.toUpperCase());
   /** Every text box in the form, with enough about it to recognise the same one again later. */
-  const boxesIn = (part) => [...(part?.querySelectorAll('textarea, input, [role=checkbox][id*="-field-"], [role=combobox][id*="-field-"]') ?? [])]
+  const boxesIn = (part) => [...(part?.querySelectorAll('textarea, input, [role=checkbox][id*="-field-"], [role=combobox][id*="-field-"], button[id*="-field-"]') ?? [])]
     .filter((box) => (kindOf(box) || isText(box)) && !box.closest('[role=dialog]'));   // the window for sites has boxes of its own
   const boxes = () => {
     // In page order, and also those that have no boxes yet, so the numbers do not depend on which was set or unfolded first.
@@ -193,14 +275,15 @@
     return boxesIn(form()).filter((box) => !box.disabled && !box.readOnly).map((box, place) => {
       const injection = box.closest('[data-testid=world-injection]');
       const number = injection ? injections().indexOf(injection) + 1 : 0;
-      const kind = squash(menuOf(injection, 'action')?.textContent);
+      const action = squash(menuOf(injection, 'action')?.textContent), kind = kindOf(box);
       const legend = squash(box.closest('fieldset')?.querySelector('legend span')?.textContent);
       const label = box.labels?.[0];
       return {
-        box, key: injection ? `i${numberOf(injection)}-${ownName(box)}` : `${place}`, group: injection ? `Surface ${number}: ${kind}` : legend,
-        label: squash(label?.querySelector('span')?.textContent) || squash(label?.textContent) || squash(box.placeholder) || 'Message',
-        place: kind, service: squash(menuOf(injection, 'site')?.textContent), injection: number, required: !!label?.querySelector('[aria-label=required]') || box.required === true,
-        limit: box.maxLength > 0 ? box.maxLength : null, long: box.tagName === 'TEXTAREA' && box.rows > 2, lines: box.tagName === 'TEXTAREA', value: valueOf(box), kind: kindOf(box),
+        box, key: injection ? `i${numberOf(injection)}-${ownName(box)}` : `${place}`, group: injection ? `Surface ${number}: ${action}` : legend,
+        label: squash(label?.querySelector('span')?.textContent) || squash(label?.textContent) || squash(box.placeholder)
+          || (kind === 'date' || /-all-day$/.test(box.id) ? squash(box.getAttribute('aria-label')) || spelled(box) : 'Message'),
+        place: action, service: squash(menuOf(injection, 'site')?.textContent), injection: number, required: !!label?.querySelector('[aria-label=required]') || box.required === true,
+        limit: box.maxLength > 0 ? box.maxLength : null, long: box.tagName === 'TEXTAREA' && box.rows > 2, lines: box.tagName === 'TEXTAREA', value: valueOf(box), kind,
       };
     });
   };
@@ -247,7 +330,7 @@
 
   // A folded injection has no text boxes in the page at all, so reading it would look as if they were not there.
   const foldButton = (injection) => [...injection.querySelectorAll('button[aria-expanded=false]')]
-    .find((button) => button.getAttribute('role') !== 'combobox' && !button.hasAttribute('aria-haspopup'));
+    .find((button) => button.getAttribute('role') !== 'combobox' && !button.hasAttribute('aria-haspopup') && !isDay(button));
   const isFolded = (injection) => !boxesIn(injection).length
     && (!!foldButton(injection) || !menuOf(injection, 'action'));
 
@@ -278,7 +361,7 @@
 
   const put = (box, text) => {
     if (kindOf(box) === 'check') { if (valueOf(box) !== text) box.click(); return; }
-    const kind = box.tagName === 'TEXTAREA' ? HTMLTextAreaElement : HTMLInputElement;
+    const kind = { TEXTAREA: HTMLTextAreaElement, SELECT: HTMLSelectElement }[box.tagName] ?? HTMLInputElement;
     // The browser's own setter plus an input event is what typing looks like to the page's framework.
     Object.getOwnPropertyDescriptor(kind.prototype, 'value').set.call(box, text);
     box.dispatchEvent(new Event('input', { bubbles: true }));
@@ -333,7 +416,7 @@
       // Typing in a box counts, and so does a press on its label.
       if (takesText(event.target) || event.target.closest('label')?.control) used = Date.now();
       // A press in a text box that has the keyboard already gives no focusin.
-      const box = event.target.closest('[role=checkbox][id*="-field-"], [role=combobox][id*="-field-"]')
+      const box = event.target.closest('[role=checkbox][id*="-field-"], [role=combobox][id*="-field-"], button[id$="-field-start"], button[id$="-field-end"]')
         ?? (type === 'pointerdown' && takesText(event.target) ? event.target : null);
       if (box) { used = Date.now(); keepBox(box); }
     }, true);
@@ -359,7 +442,7 @@
   /** Puts text at the cursor, or in place of the selection, the way typing does. Gives a problem and changes nothing when
       it cannot, or else what the box should hold now (null where the browser does not tell where the cursor was). */
   const type = ({ box, label, kind, limit, lines }, text) => {
-    if (kind) return { problem: `${label} is a ${kind === 'check' ? 'tick box' : 'menu'}, so text cannot be put in it.` };
+    if (kind) return { problem: `${label} is a ${{ check: 'tick box', date: 'day' }[kind] ?? 'menu'}, so text cannot be put in it.` };
     if (box.type === 'number') return { problem: `${label} takes only a number, so text cannot be put in it.` };
     if (!lines && /[\r\n]/.test(text)) return { problem: `${label} holds a single line, so this text cannot be put in it.` };
     const before = box.value;
@@ -744,6 +827,7 @@
     },
     /** All or nothing: if any box is not the one that was read, or was typed in since, no box is changed. */
     async fill(scenario, values) {
+      await unguarded();
       const folded = await unfold();
       if (folded) return { problem: folded };
       const now = boxes();
@@ -752,13 +836,33 @@
         return { problem: 'The form on the page has changed since it was read. Read it again; your text here is kept.' };
       }
       // Menus were checked with the rest, but only the app's real clicks can set them.
-      const mine = pairs.filter(([found]) => found.kind !== 'choice');
+      const mine = pairs.filter(([found]) => found.kind !== 'choice' && found.kind !== 'date');
       for (const [found, value] of mine) put(found.box, value.text);
       if (mine.length) await settle();
+      // After All day, which sets the times back, and Start before End, as picking a Start moves End.
+      const days = pairs.filter(([found]) => found.kind === 'date').map(([found, value]) => ({ key: found.key, text: value.text, was: found.value }));
+      for (const { key } of [...days]) {
+        // An End that nobody asked to change is put back to what it was, unless All day changed how it is written.
+        const end = now.find((box) => box.kind === 'date' && /-start$/.test(key) && box.key === key.replace(/start$/, 'end'));
+        if (end?.value && !days.some((day) => day.key === end.key)) days.push({ key: end.key, text: end.value, was: end.value, kept: true });
+      }
+      const said = [];
+      for (const { key, text, kept } of days.sort((one, other) => /-end$/.test(one.key) - /-end$/.test(other.key))) {
+        const box = boxes().find((item) => item.key === key);
+        if (kept && box && text.includes('T') === isAllDay(box.box)) continue;
+        const problem = await setWhen(key, text);
+        if (problem) said.push(kept ? `End was ${text} and moved when Start was set. ${problem}` : problem);
+      }
       const after = boxes();
+      // The last one set can have moved the one before it.
+      if (!said.length) for (const { key, text, kept } of days) {
+        const found = after.find((box) => box.key === key);
+        if (!kept && found?.value !== text) said.push(`The page shows ${found?.value || 'nothing'} for ${found?.label ?? 'a day'}, and not ${text}. Check it there.`);
+      }
       const wrong = mine.filter(([found, value]) => after.find((box) => box.key === found.key)?.value !== value.text);
       const read = await readForm();
-      return wrong.length ? { ...read, problem: `The page changed what was put in ${wrong.map(([found]) => found.label).join(', ')}. Check it there.` } : read;
+      if (wrong.length) said.unshift(`The page changed what was put in ${wrong.map(([found]) => found.label).join(', ')}. Check it there.`);
+      return said.length ? { ...read, problem: said.join(' ') } : read;
     },
     /** The box you used last and when, or nothing. Never moves the page. */
     async last() {
@@ -885,7 +989,7 @@
       const running = [...document.querySelectorAll('button')].some((button) => /^stop run\b/i.test(squash(button.textContent)) && button.getClientRects().length > 0);
       const now = boxes(), folded = injections().some(isFolded);
       return {
-        running, folded, boxes: now.length, filled: now.some((box) => !box.kind && box.value.trim() !== ''), scenario: currentScenario(),
+        running, folded, boxes: now.length, filled: now.some((box) => (!box.kind || box.kind === 'date') && box.value.trim() !== ''), scenario: currentScenario(),
         attempt: !!currentScenario() && !now.length && !injections().length, model: modelText(), site: siteNow(), send: sendNow(),
         // A chat has one box and nothing else, and shows what was said so far.
         told: now.length === 1 && !injections().length ? clean(document.querySelector('main')?.innerText).split('\n').map(squash).filter(Boolean).join('\n').slice(-20000) : '',

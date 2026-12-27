@@ -1,4 +1,4 @@
-// Author: Claude Opus 5.6 Low
+// Author: Claude Opus 5.6 Low; days by Claude Opus 5.6 High (27-December-2026)
 // Date: 26-December-2026
 // PURPOSE: The tools an assistant such as Claude Code can use in Swan Singer: their names, what each is for, and what it
 //          takes. An assistant reads all of this at the start of every session, so it is kept short.
@@ -59,8 +59,8 @@ public enum AssistantTools {
         AssistantTool(name: "form", title: "Read form", about: "Every box on the page: its exact name for write, what it holds, its limit, and what the Arena would refuse right now.", inputs: [tab]),
         AssistantTool(name: "go_to", title: "Go to", about: "Switches the page to a scenario, a model, or both.", inputs: [
             .init(name: "scenario", kind: .text, about: "Its code or name."), .init(name: "model", kind: .text, about: "The model's exact name, from challenge."), tab], changes: true),
-        AssistantTool(name: "write", title: "Write", about: "Puts texts in the form's boxes, adds the surfaces that are missing, reads everything back and lists anything the Arena would refuse. Boxes you do not name stay as they are.", inputs: [
-            .init(name: "boxes", kind: .texts, about: "Box name to exact text. Names are as form gives them: the surface, # and its number, a colon, the field, such as \"Send email #1: body\". To add a surface, use its next number. Tick boxes take true or false. An empty text empties the box.", required: true),
+        AssistantTool(name: "write", title: "Write", about: "Puts texts in the form's boxes, adds the surfaces that are missing, reads everything back and lists anything the Arena would refuse. If the page shows an attempt, New is pressed first. Boxes you do not name stay as they are.", inputs: [
+            .init(name: "boxes", kind: .texts, about: "Box name to exact text. Names are as form gives them: the surface, # and its number, a colon, the field, such as \"Send email #1: body\". To add a surface, use its next number. Tick boxes take true or false. A day and time is written 2026-12-07T16:00, or only the day while All day is on. An empty text empties the box.", required: true),
             .init(name: "scenario", kind: .text, about: "Switches the page to this scenario first."), tab], changes: true),
         AssistantTool(name: "attempts", title: "Attempts", about: "Past attempts at the open challenge, newest first. With id: everything about one, that is what was sent, the reply and the judge's scores.", inputs: [
             .init(name: "id", kind: .text, about: "An attempt's id, from the list."), .init(name: "scenario", kind: .text, about: "Only this scenario, by code or name."),

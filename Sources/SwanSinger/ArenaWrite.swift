@@ -112,7 +112,7 @@ struct FormBoxes: View {
                                 .padding(.top, index == 0 ? 0 : 6)
                         }
                         FieldEditor(field: field, rule: model.rule(field), changed: model.draft(field) != nil, fresh: model.isFresh(field),
-                                    origin: model.origin(of: field), text: Binding { model.text(field) } set: { model.write($0, in: field) })
+                                    origin: model.origin(of: field), isAllDay: field.kind == "date" && model.isAllDay(field), text: Binding { model.text(field) } set: { model.write($0, in: field) })
                             .focused($focus, equals: field.id)
                             .id(field.id)
                         if model.clashes(field) { ClashQuestion(model: model, field: field) }
@@ -210,6 +210,8 @@ struct FieldEditor: View {
     /// Put here by Use Again, Put Back or a model, and not touched since.
     let fresh: Bool
     let origin: Origin?
+    /// For a day: whether it takes no time.
+    var isAllDay = false
     @Binding var text: String
 
     var body: some View {
@@ -223,8 +225,10 @@ struct FieldEditor: View {
                         .help("Only here so far. Put in Page fills it in on the page.")
                 }
                 Spacer(minLength: 0)
-                Text(limit.map { "\(count.formatted()) of \($0.formatted())" } ?? count.formatted()).font(.caption).monospacedDigit()
-                    .foregroundStyle(limit.map { count > $0 } == true ? Palette.problem : Palette.quiet).fixedSize()
+                if field.kind != "date" {
+                    Text(limit.map { "\(count.formatted()) of \($0.formatted())" } ?? count.formatted()).font(.caption).monospacedDigit()
+                        .foregroundStyle(limit.map { count > $0 } == true ? Palette.problem : Palette.quiet).fixedSize()
+                }
                 SendMenu(text: text, screen: .arena, from: origin).controlSize(.small)
             }
             if field.kind == "check" {
@@ -235,6 +239,8 @@ struct FieldEditor: View {
                     ForEach(rule?.choices ?? [text], id: \.self) { Text($0).tag($0) }
                 }
                 .labelsHidden().fixedSize()
+            } else if field.kind == "date" {
+                DayField(field: field, isAllDay: isAllDay, changed: changed, text: $text)
             } else {
             GrowingBox(text: $text, singleLine: !field.lines, least: field.long ? 64 : 32, name: ArenaModel.name(of: field))
                 .background(Color(nsColor: .textBackgroundColor), in: .rect(cornerRadius: 6))

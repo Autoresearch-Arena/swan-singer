@@ -161,7 +161,10 @@ extension AssistantDesk {
             }
             // Told from the page, so a box that did not take its text, or a surface of something else, is not passed over.
             let isWhole = one.newest.holds(now.texts(in: scenario))
-            return ["\(one.code), version \(one.versions.count), is \(isWhole ? "in the form, exactly as it was." : "in the form as far as it goes, but the form is not the same as the try. Look at form for what differs.")",
+            // One from before the app could read Start and End does not have them, so it cannot be called whole.
+            let days = one.newest.readsDays == true ? [] : now.daysMissing(in: one.newest.texts, for: scenario)
+            let rest = isWhole && !days.isEmpty ? "in the form as far as it was saved. It was saved before the app could read days and times, so \(days.formatted(.list(type: .and))) \(days.count == 1 ? "is" : "are") missing. Set \(days.count == 1 ? "it" : "them") with write, then name_try keeps \(days.count == 1 ? "it" : "them")." : nil
+            return ["\(one.code), version \(one.versions.count), is \(rest ?? (isWhole ? "in the form, exactly as it was." : "in the form as far as it goes, but the form is not the same as the try. Look at form for what differs."))",
                     isNew ? AssistantDesk.pressedNew : nil, news, trouble, wrong(now, scenario)].compactMap(\.self).joined(separator: "\n\n")
         }
     }

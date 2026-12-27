@@ -45,8 +45,16 @@ extension ArenaModel {
         try stillOn()
         var left = missing(), rounds = 0
         let all = left.count
-        while let place = left.first {
-            note = "Adding surface \(all - left.count + 1) of \(all): \(place.label)"
+        var fewest = all
+        while true {
+            if left.isEmpty {
+                // Looked at once more when all are there, as the page can still take one back.
+                form = try await page.settled()
+                try stillOn()
+                left = missing()
+            }
+            guard let place = left.first else { break }
+            note = "Adding surface \(max(1, all - left.count + 1)) of \(all): \(place.label)"
             var failure: (any Error)?
             do { form = try await page.addInjection(place) } catch {
                 try stillOn()
@@ -61,9 +69,9 @@ extension ArenaModel {
                 try stillOn()
             }
             let now = missing()
-            if now.count < left.count { (left, rounds) = (now, 0); continue }
-            if let failure { throw failure }
-            rounds += 1
+            if now.count >= left.count, let failure { throw failure }
+            rounds = now.count < fewest ? 0 : rounds + 1
+            (left, fewest) = (now, min(fewest, now.count))
             // Without an end, a page that adds something else would be asked for the same surface for ever.
             guard rounds < 3 else { throw EngineError(message: "The page did not add \(place.label). Add it there by hand.") }
         }

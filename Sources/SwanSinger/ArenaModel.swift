@@ -212,7 +212,7 @@ final class ArenaModel {
         run(waits: true) { [self] in
             guard let page, let url = page.view.url else { return }
             form = try await page.form()
-            for field in form?.fields ?? [] where field.kind == nil && !field.value.isEmpty && draft(field) == nil {
+            for field in form?.fields ?? [] where field.isWritten && !field.value.isEmpty && draft(field) == nil {
                 (drafts[key(field)], bases[key(field)]) = (field.value, field.value)
             }
             open(url)
@@ -407,7 +407,7 @@ final class ArenaModel {
                 (form, trouble) = (answer.form, answer.problem)
             }
             // A box that is gone altogether leaves its text under Write, where it can be seen and copied.
-            for old in full where old.kind == nil && !now.fields.contains(where: { $0.id == old.id }) && draft(old) == nil {
+            for old in full where old.isWritten && !now.fields.contains(where: { $0.id == old.id }) && draft(old) == nil {
                 (drafts[key(old)], bases[key(old)]) = (old.value, old.value)
                 trouble = [trouble, "\(Self.name(of: old)) is gone from the page. Its text is under Write."].compactMap(\.self).joined(separator: " ")
             }
@@ -434,7 +434,7 @@ final class ArenaModel {
     }
 
     /// The same, for use inside `run` or `inLine`. Gives the boxes it filled; what went wrong with others is in `problem`.
-    func putNow(_ fillings: [Filling]) async throws -> Set<FormField.ID>? {
+    func putNow(_ fillings: [Filling], isAgain: Bool = false) async throws -> Set<FormField.ID>? {
         if isInFront { showPage = true }
         let mine = turn
         @MainActor func stillOn() throws { if mine != turn { throw CancellationError() } }
@@ -464,13 +464,15 @@ final class ArenaModel {
                 continue
             }
             let there = box.value
-            if box.kind == nil, draft(box) == nil, !there.isEmpty, there != filling.text, answered[key(box)] != there {
+            if box.isWritten, draft(box) == nil, !there.isEmpty, !box.holds(filling.text), answered[key(box)] != there {
                 replaced.append(KeptText(id: key(box), name: Self.name(of: box), text: there))
             }
             replace(filling.text, in: box)
             boxes.insert(box.id)
         }
         try await fillNow(boxes)
+        // The page can draw its form anew while it is being filled, and lose a surface that was just added.
+        if trouble == nil, !isAgain, form?.missing(for: spots, in: scenario).isEmpty == false { return try await putNow(fillings, isAgain: true) }
         for box in form?.fields ?? [] where boxes.contains(box.id) { answered[key(box)] = box.value }
         if !homeless.isEmpty { trouble = [trouble, "Not filled in: \(homeless.formatted(.list(type: .and)))."].compactMap(\.self).joined(separator: " ") }
         if let trouble { problem = [problem, trouble].compactMap(\.self).joined(separator: " ") }
@@ -492,7 +494,7 @@ final class ArenaModel {
         if mine != turn { throw CancellationError() }   // the page was replaced while this waited for the screen
         guard !changed.isEmpty, let answer = try await page?.fill(changed, in: form.scenario) else { return }
         self.form = answer.form
-        for (field, text) in changed where answer.form.fields.contains(where: { $0.id == field.id && $0.value == text }) {
+        for (field, text) in changed where !answer.refused.contains(field.id) && answer.form.fields.contains(where: { $0.id == field.id && $0.holds(text) }) {
             // Kept if you typed more while the page was being filled.
             if drafts[key(field)] == sent[key(field)] { drafts[key(field)] = nil; fresh.remove(key(field)) }
         }
@@ -595,7 +597,10 @@ final class ArenaModel {
     }
     /// Text that did not come from your keyboard. The box is marked, so you can see what changed.
     func put(_ text: String, in field: FormField) {
-        write(text, in: field)
+        // Attempts write a day and time with seconds, and the page without. One that names a time zone stays as it is, as only
+        // the page's own zone can tell whether that can go.
+        let when = field.kind == "date" ? DayTime(text) : nil
+        write(when?.zone == nil ? when?.text ?? text : text, in: field)
         if draft(field) != nil { fresh.insert(key(field)) }
     }
     func isFresh(_ field: FormField) -> Bool { fresh.contains(key(field)) }
@@ -649,6 +654,10 @@ final class ArenaModel {
     func settle(_ field: FormField, keepDraft: Bool) {
         bases[key(field)] = field.value
         drafts[key(field)] = keepDraft ? draft(field) : nil
+    }
+    /// Whether All day is on for the surface that a day is in, here or on the page.
+    func isAllDay(_ field: FormField) -> Bool {
+        form?.fields.first { $0.injection == field.injection && $0.kind == "check" && $0.key.hasSuffix("-all-day") }.map(text) == "true"
     }
     var hasDrafts: Bool { form?.fields.contains { draft($0) != nil && !clashes($0) } ?? false }
 
