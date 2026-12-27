@@ -575,7 +575,7 @@ final class ArenaModel {
         guard let page, let known, let challenge = known.challenge else { throw EngineError(message: "Open a challenge on the page first.") }
         let answer = try await page.attempts(challenge.slug, page: 0, challenge: challenge)
         learned(answer.found, challenge.slug)
-        for tab in shared.tabs?.list ?? [] { tab.keeping.learn(answer.found, in: challenge) }
+        for tab in shared.tabs?.list ?? [] { tab.keeping.learn(answer.found, in: challenge, by: tab.modelsUnderTest) }
         let new = Set(answer.found.map(\.id))
         if known.attempts.contains(where: { new.contains($0.id) }) {
             known.attempts = answer.found + known.attempts.filter { !new.contains($0.id) }

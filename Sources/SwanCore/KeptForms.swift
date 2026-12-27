@@ -125,11 +125,13 @@ public struct KeptForms: Codable, Sendable, Equatable {
     public mutating func forget(_ id: KeptForm.ID) { waiting.removeAll { $0.id == id } }
 
     /// Attempts as the Arena gave them. A waiting text that one of them sent since is not waiting any more: Send may have been
-    /// pressed on the page while nobody looked. The Mac's clock and the Arena's may differ a little.
-    public mutating func learn(_ attempts: [Attempt], in challenge: Challenge) {
+    /// pressed on the page while nobody looked. The Mac's clock and the Arena's may differ a little. `models` are those of this
+    /// tab, as another tab can hold the same text for another model; empty when they are not known.
+    public mutating func learn(_ attempts: [Attempt], in challenge: Challenge, by models: [String]) {
         guard !waiting.isEmpty else { return }
+        let attempts = attempts.filter { models.isEmpty || models.contains($0.summary.model) }
         waiting.removeAll { one in
-            guard one.challenge == challenge.slug, let title = challenge.scenarios.first(where: { $0.id == one.scenario })?.name else { return false }
+            guard !one.comesBack, one.challenge == challenge.slug, let title = challenge.scenarios.first(where: { $0.id == one.scenario })?.name else { return false }
             let mine = TryTexts.split(one.boxes.filter { !$0.text.isEmpty }.map { NamedText(name: $0.name, text: $0.text, spot: $0.spot) })
             return attempts.contains { $0.summary.title == title && $0.summary.date.map { $0 > one.since.addingTimeInterval(-60) } == true && TryTexts.sent(TryTexts.split($0.detail.sent), from: mine) }
         }

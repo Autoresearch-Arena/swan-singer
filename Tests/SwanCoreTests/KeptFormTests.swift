@@ -100,9 +100,10 @@ private func kept(_ tickets: [(title: String, body: String, start: String, urgen
     var forms = KeptForms()
     forms.see(kept([("One", "Two", "", "false")], at: "t1", try #require(Challenge.date("2026-12-07T10:00:00Z"))))
     forms.park("Send was pressed.")
-    forms.learn([attempt("Two", "2026-12-07T08:00:00.000Z"), attempt("Three", "2026-12-07T10:01:00.000Z")], in: challenge)
-    #expect(forms.waiting.count == 1)   // an older one with the same text, and a later one with another
-    forms.learn([attempt("Two", "2026-12-07T10:01:00.000Z")], in: challenge)
+    forms.learn([attempt("Two", "2026-12-07T08:00:00.000Z"), attempt("Three", "2026-12-07T10:01:00.000Z")], in: challenge, by: [])
+    forms.learn([attempt("Two", "2026-12-07T10:01:00.000Z")], in: challenge, by: ["Blue Owl"])
+    #expect(forms.waiting.count == 1)   // an older one with the same text, a later one with another, and one from a tab with another model
+    forms.learn([attempt("Two", "2026-12-07T10:01:00.000Z")], in: challenge, by: ["Red Fish"])
     #expect(forms.isEmpty)
 }
 
