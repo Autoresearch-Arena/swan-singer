@@ -98,7 +98,6 @@ extension World {
 
     /// What is known about each marker of one scenario. `seen` can hold more than this world's: names are drawn or kept for a
     /// whole world, so all of its scenarios count, and nothing else does.
-    public func markerFacts(of scene: Scene, seen: [SeenMarker]) -> [MarkerFact] { markerFacts(of: scene, on: board(of: scene), seen: seen) }
     func markerFacts(of scene: Scene, on board: MarkerBoard, seen: [SeenMarker]) -> [MarkerFact] {
         let refs = Set(refs)
         return MarkerFact.all(scene.marks, on: board, identities: scene.identities, seen: seen.filter { refs.contains($0.scenario) })

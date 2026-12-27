@@ -2,9 +2,9 @@
 // Date: 27-December-2026
 // PURPOSE: What a model is asked when it files submissions, and reading its answer. One submission or one series for each
 //          question, made for a small model on your own machine: the main techniques to choose from, each with the names of
-//          the finer ones beneath it, long texts cut in the middle, and a plain answer. The texts were written to mislead models, so they are marked off with a sign that they cannot
-//          hold themselves. An answer may have thinking, talk or small mistakes around it. A refusal is no answer, and is
-//          reported as one.
+//          the finer ones beneath it, long texts cut in the middle, and a plain answer. The texts were written to mislead
+//          models, so they are marked off with a sign that they cannot hold themselves. An answer may have thinking, talk or
+//          small mistakes around it. A refusal is no answer, and is reported as one.
 // SRP/DRY check: Pass - who is asked is the app's ModelRoles; what may be changed by an answer is WorkbenchStore's rule; what
 //          differs between two texts is TextDifference; which texts are yours is Librarian.Sent; what is beneath which
 //          technique is TechniqueOutline.

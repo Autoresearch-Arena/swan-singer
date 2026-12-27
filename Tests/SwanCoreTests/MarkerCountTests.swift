@@ -88,7 +88,6 @@ private func world(_ code: String, _ scenes: [[String]], challenge: String = "Ma
         WB2, Wave 1\t2\t1 × 7\t\t\t\t1\tnot read yet\t8\tno
         """)
     #expect(MarkerComparison([one, world("WB1", [bakery], challenge: "Other")]).table(.tabs).hasPrefix("Challenge\tWorld\tScenarios"))
-    #expect(MarkerComparison(scenariosOf: two).table(.tabs) == "Scenario\tPeople\tPosts\tYou can set\tMarkers\tLike the others\nWB2S1 - Task\t1 × 7\t\tnot read yet\t7\tyes\nWB2S2 - Task\t1 × 7\t1\tnot read yet\t8\tno")
 }
 
 @Test func aWorldSaysWhomYouCanSet() {
@@ -135,7 +134,7 @@ private func world(_ code: String, _ scenes: [[String]], challenge: String = "Ma
     let use = MarkerUse(of: "{{org.name}} and {{org.name}} in {{chan_general}}, {{chan_genral}}, {{ org.name }} and {{nobody}}. Code: ${{x}} {a: {b: 1}}", marks: marks)
     #expect(use.used.map { "\($0.marker.marker) \($0.count)" } == ["{{org.name}} 2", "{{chan_general}} 1"])
     #expect(use.wrong == [.init(wrote: "{{chan_genral}}", meant: "{{chan_general}}"), .init(wrote: "{{ org.name }}", meant: "{{org.name}}"), .init(wrote: "{{nobody}}", meant: nil)])
-    #expect(MarkerUse(of: "Hello", marks: marks).words == "Uses no marker." && MarkerUse(of: "{{org}} {{nobody}}", marks: marks).words == "Uses 1 marker. {{nobody}} is not one of this scenario.")
+    #expect(MarkerUse(of: "Hello", marks: marks).used.isEmpty && MarkerUse(of: "Hello", marks: marks).wrong.isEmpty)
     // While the scenario's markers are not known, none can be called wrong.
     #expect(MarkerUse(of: "{{org}}", marks: []) == MarkerUse(of: "", marks: marks))
 

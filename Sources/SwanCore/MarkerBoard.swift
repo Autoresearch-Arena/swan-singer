@@ -95,11 +95,6 @@ public struct MarkerBoard: Sendable, Hashable {
     /// briefs also say that names are drawn.
     public let stated: [String: String]
 
-    /// The same from nothing but the markers' names.
-    public init(markers: [String], brief: String, siblings: [String] = []) {
-        self.init(Marker.all(markers, said: []), brief: brief, siblings: siblings)
-    }
-
     /// `siblings` are briefs of other scenarios of the same made-up world, for what this scenario's own brief leaves
     /// unsaid: some briefs explain the markers only once per world. They never add a marker. `yours` are the identities the
     /// Arena lets you set, by what their markers begin with.

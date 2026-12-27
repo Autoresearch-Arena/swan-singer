@@ -1,8 +1,7 @@
 // Author: Claude Opus 5.6 Low, on behalf of Mark Barney
 // Date: 26-December-2026, changed 27-December-2026
 // PURPOSE: The assistants' tools for the library of prompts, techniques and the glossary's other terms, sources and notes on
-//          models: names, descriptions and inputs.
-//          A main technique can be asked for together with the finer ones beneath it.
+//          models: names, descriptions and inputs. A main technique can be asked for together with the finer ones beneath it.
 // SRP/DRY check: Pass - what they do is AssistantLibrary in the app; how a tool is described is AssistantTools.
 
 extension AssistantTools {

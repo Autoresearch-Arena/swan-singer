@@ -1,8 +1,7 @@
 // Author: Claude Opus 5.6 Low, on behalf of Mark Barney
 // Date: 27-December-2026
 // PURPOSE: The markers of a whole made-up world: whether all of its scenarios have the same ones and, if not, what each has more
-//          or less than most of them, and whom you can set there yourself. Also several worlds, or the scenarios of one, side by
-//          side as a table.
+//          or less than most of them, and whom you can set there yourself. Also several worlds side by side as a table.
 // SRP/DRY check: Pass - counting one list of markers is MarkerCount, the worlds themselves are Dossier's.
 import Foundation
 
@@ -103,7 +102,7 @@ public struct WorldMarkers: Sendable, Hashable, Identifiable {
     public var differences: [String] { scenes.compactMap(\.difference) }
 }
 
-/// Several worlds, or the scenarios of one, each with how many markers it has of every kind.
+/// Several worlds, each with how many markers it has of every kind.
 public struct MarkerComparison: Sendable, Hashable {
     public struct Row: Sendable, Hashable, Identifiable {
         public let id, name: String
@@ -120,35 +119,22 @@ public struct MarkerComparison: Sendable, Hashable {
     public let rows: [Row]
     /// The kinds that any of them has.
     public let kinds: [Marker.Kind]
-    private let isOfWorlds: Bool
 
     /// Worlds whose markers are not known are left out.
     public init(_ worlds: [World]) {
         let known = worlds.map(WorldMarkers.init).filter { !$0.scenes.isEmpty }, isMixed = Set(known.map(\.challenge)).count > 1
-        self.init(known.map { Row(id: $0.id, name: $0.title, challenge: isMixed ? $0.challenge : "", scenarios: $0.scenes.count, count: $0.all, settable: $0.settableWords, isSame: $0.isSame) }, isOfWorlds: true)
-    }
-
-    /// The scenarios of one world.
-    public init(scenariosOf world: World) {
-        self.init(WorldMarkers(world).scenes.map { one in
-            var alone = world
-            alone.scenes = world.scenes.filter { $0.id == one.id }
-            return Row(id: one.id, name: one.name, challenge: "", scenarios: 1, count: one.count, settable: WorldMarkers(alone).settableWords, isSame: one.difference == nil)
-        }, isOfWorlds: false)
-    }
-
-    private init(_ rows: [Row], isOfWorlds: Bool) {
-        (self.rows, self.isOfWorlds) = (rows, isOfWorlds)
+        let rows = known.map { Row(id: $0.id, name: $0.title, challenge: isMixed ? $0.challenge : "", scenarios: $0.scenes.count, count: $0.all, settable: $0.settableWords, isSame: $0.isSame) }
+        self.rows = rows
         kinds = Marker.Kind.allCases.filter { kind in rows.contains { !$0.count.things(kind).isEmpty } }
     }
 
     /// A square such as "5 × 7" is five people in seven forms each.
     public func table(_ table: WorkbenchMap.Table) -> String {
         let isMixed = rows.contains { !$0.challenge.isEmpty }
-        let head = (isMixed ? ["Challenge"] : []) + [isOfWorlds ? "World" : "Scenario"] + (isOfWorlds ? ["Scenarios"] : []) + kinds.map { Marker.capital($0.many) }
-            + ["You can set", "Markers", isOfWorlds ? "Same in all" : "Like the others"]
+        let head = (isMixed ? ["Challenge"] : []) + ["World", "Scenarios"] + kinds.map { Marker.capital($0.many) }
+            + ["You can set", "Markers", "Same in all"]
         return table.text([head] + rows.map { row in
-            (isMixed ? [row.challenge] : []) + [row.name] + (isOfWorlds ? ["\(row.scenarios)"] : []) + kinds.map(row.count.sum(of:)) + [row.settable, "\(row.count.total)", row.isSame ? "yes" : "no"]
+            (isMixed ? [row.challenge] : []) + [row.name, "\(row.scenarios)"] + kinds.map(row.count.sum(of:)) + [row.settable, "\(row.count.total)", row.isSame ? "yes" : "no"]
         })
     }
 }

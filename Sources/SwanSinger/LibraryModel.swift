@@ -3,8 +3,9 @@
 // PURPOSE: State behind the Library screen: the library itself, what is picked and searched for, saving by itself, taking
 //          a change back, and adding files. Also what the rest of the app does with it: keeping a past attempt or a text as
 //          a prompt, and putting a prompt in the Arena's form.
-// SRP/DRY check: Pass - the items are SwanCore's Library, the files LibraryStore, searching LibraryIndex; what the list of techniques shows is TermShelf; uploading a site is SitesModel; assistants change
-//          things through here too, so they show at once and can be taken back.
+// SRP/DRY check: Pass - the items are SwanCore's Library, the files LibraryStore, searching LibraryIndex; what the list of
+//          techniques shows is TermShelf; uploading a site is SitesModel; assistants change things through here too, so they
+//          show at once and can be taken back.
 import SwanCore
 import SwiftUI
 

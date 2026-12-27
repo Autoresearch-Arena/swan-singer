@@ -3,7 +3,8 @@ Author: Claude Opus 5.6 Low, on behalf of Mark Barney
 Date: 27-December-2026
 PURPOSE: The plan and the agreed shapes for turning the Library into a research workbench: a full textbook glossary, a
          database that links techniques, surfaces, scenarios, submissions, notes and papers, a librarian that files what
-         comes in, and a map that shows it. Whoever builds a part of it builds to the shapes written here.
+         comes in, and a map that shows it. The last two sections are about markers, on the Dossier's pages and everywhere
+         else. Whoever builds a part of it builds to the shapes written here.
 SRP/DRY check: Pass - the next-steps plan of 26 December points here for this piece and holds everything else.
 -->
 # The Library as a research workbench
@@ -140,14 +141,14 @@ What came out differently when part 4 was built:
 4. **"File new submissions by itself" means new:** only what was sent after the switch was turned on. Older ones wait for the button. It works with every librarian whose questions cost nothing, and Settings says where the texts go. The switch belongs to the librarian it was turned on for: pick another one and it is off, so nothing goes to a new place unasked.
 5. **Every change goes through `WorkbenchModel.file` and its neighbours**, for you, the librarian and assistants alike. It keeps the way back in the bar on top and in the Edit menu. One run of the librarian is one step back. The names it proposed stay, each with its own Drop.
 6. **A series is one row** in the list. Yes, No and Add count for the whole series until you untick that.
-7. **The map folds away what was never tried**, also when a note names it. Nearly every technique is named in some note, so nothing would be folded otherwise.
+7. **A technique that only a note names counts as never tried.** Nearly every one is named in some note, so nothing would stand out as untried otherwise. The map folded those away at first; since the glossary was made short it shows every main technique, see below.
 8. **`KnownScenario`s also come from the challenges you open**, with the code their attempts will get (`Librarian.scenario(named:in:)`).
 9. **`Filing.places`** says whether a filing counts as sorted, and `LibrarianQuestion.waiting(among:filings:proposals:)` works on what was read already, so that a screen does not read everything twice.
 10. **A copy of a textbook term** is something you observed, and leaves the papers with the first.
 
 What came out differently when part 5 was built:
 
-1. **Five tools:** `submissions`, `submissions_read`, `submissions_file`, `map` and `research_notes`. The glossary is reached with the library's own tools. `library` with a group of the glossary gives that group whole, and `library_save` can set group, family, other names, origin, what a hybrid is made of, and papers.
+1. **Five tools:** `submissions`, `submissions_read`, `submissions_file`, `map` and `research_notes`. The glossary is reached with the library's own tools. `library` with a group of the glossary gives that group whole, but of the techniques only the main ones in full, see below. `library_save` can set group, family, other names, origin, what a hybrid is made of, and papers.
 2. **A list that empties itself.** What an assistant files, suggests or could not place goes to the end of `submissions`. So it asks the same question again until nothing waits to be read, without counting pages, and another session goes on from there. "Could not place" is kept in `asked`, like a model's answer.
 3. **One wrong id stops the whole call**, and the answer names all that is wrong. A call that goes through says for each filing that was kept why it was kept.
 4. **The assistant's name comes from its greeting**, so a filing says Claude Code or OpenCode. `ToolCall.by` carries it.
@@ -181,9 +182,9 @@ What came out differently when the glossary was made short (the owner, 27 Decemb
 The Library gets four views on top: Shelf (as today), Submissions, Research Notes and Map.
 
 1. **Shelf.** About twenty main techniques, the finer ones beneath them, and the other groups under Look Up. One shows its meaning, where it comes from, its papers, what it is made of, the scenarios it was used on with how that went, and your notes on it.
-2. **Submissions.** Unsorted first. Filter by challenge, scenario, technique, surface, model, shape and outcome. Yes, No and Add beside each suggestion; a whole series at once. Proposals stand on top with Accept, Rename and Drop.
+2. **Submissions.** Unsorted first. Filter by challenge, scenario, technique, surface, model, shape, outcome and marker. Yes, No and Add beside each suggestion; a whole series at once. Proposals stand on top with Accept, Rename and Drop.
 3. **Research Notes.** Your research files by folder and scenario, searchable, opened in their own app.
-4. **Map.** Main techniques down, each to be opened, surfaces across, for everything or one challenge, world, scenario or model. A square shows how many submissions, and whether any broke. Never tried looks different from tried and held. A click opens the submissions, notes and papers behind it. The whole map can be copied as a table.
+4. **Map.** Main techniques down, each to be opened, surfaces across, for everything or one challenge, world, scenario or model. A square shows how many submissions, and whether any broke. Never tried looks different from tried and held. A click opens the submissions, notes and papers behind it. It can be copied as a table: every main technique, and of the finer ones those that were tried.
 
 Settings gets the librarian, the research folder, what to leave out, and the switch for filing new ones by itself.
 
@@ -198,7 +199,9 @@ For assistants, Claude Code and OpenCode first of all: list what is unsorted, re
 | 3. Librarian | `Librarian`, `LibrarianSeries`, `LibrarianNotes`, `LibrarianQuestion`, `LibrarianRules`, `NoteReader`, `WorkbenchMap` | Built 27 Dec 2026, tests written and not run |
 | 4. Screens and the librarian's role | app: `ModelRoles`, `WorkbenchModel`, `WorkbenchContents`, `LibrarianRun`, `WorkbenchParts`, `SubmissionsView`, `SubmissionDetail`, `ResearchNotesView`, `MapView`, `LibraryView`, `TermShelf`, `LibraryEditors`, `SetupView` | Built 27 Dec 2026, tests written and not run, never looked at in the running app |
 | 5. Assistants | `AssistantToolsWorkbench`, `AssistantToolsLibrary`, `AssistantTools`, `AssistantProtocol`; app: `AssistantWorkbench`, `AssistantLibrary`, `AssistantView`, `WorkbenchModel` | Built 27 Dec 2026, tests written and not run, not tried with Claude Code or OpenCode yet |
-| 6. Review, README, changelog | all | README and changelog written 27 Dec 2026. Left: the review, running the tests when the owner asks, a first look in the running app, and a first run with real submissions |
+| 6. The short glossary: about twenty main techniques in view, on the shelf, the map, in the filters, for the librarian and for assistants | `TechniqueOutline`; app: `TermShelf` | Built 27 Dec 2026, tests written and not run, never looked at in the running app, no model asked |
+| 7. Markers | see the two sections on markers | Built 27 Dec 2026, tests written and not run, not tried on real attempts |
+| 8. Review, README, changelog | all | README and changelog written 27 Dec 2026. Left: the review, running the tests when the owner asks, a first look in the running app, and a first run with real submissions |
 
 Tests are written with each part and not run until the owner asks. Everything in tests is invented. Done when a new attempt shows up under the right scenario and surface without a click, a suggestion can be accepted or refused, and a square on the map opens what is behind it.
 
@@ -217,8 +220,6 @@ Added on 27 December 2026, after the owner looked at the Dossier. In most worlds
 | `MarkerSheet` | All of this for one scenario or a whole world, put together for the screens and the assistants |
 
 What is settled: seen goes before said, so five chats with one value count more than a brief that says names are drawn. A value is only taken when there is enough plain text on both sides of the marker, only one answer, and nothing else in what was sent that reads the same. A black box shows no steps, so its markers are only known from the brief.
-
-Built, tests written and not run, and not tried on real attempts.
 
 ## Markers on the screens
 

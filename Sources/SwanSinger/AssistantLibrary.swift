@@ -42,7 +42,7 @@ extension AssistantDesk {
     private func list(_ call: ToolCall, _ library: LibraryModel) async throws -> String {
         let kind = try kind(call), group = group(call), search = call.text("search"), under = call.text("under"), outline = library.outline
         if group == .technique, search == nil, under == nil {
-            // As the app's own librarian gets them. All 83 in full would be more to read than most of what is to be sorted.
+            // As the app's own librarian gets them. All of them in full would be more to read than most of what is to be sorted.
             return "The main techniques: id, name, what it means, and the names of the finer ones beneath it. A name does as well as an id. Take a main one, unless a finer one plainly says it better. under gives one of them with its finer ones in full.\n\n"
                 + LibrarianQuestion.list(of: library.library.techniques).map { "- \($0)" }.joined(separator: "\n")
         }

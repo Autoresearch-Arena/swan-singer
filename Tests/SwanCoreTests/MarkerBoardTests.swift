@@ -1,5 +1,5 @@
-// Author: Claude Opus 5.6 Low
-// Date: 25-December-2026
+// Author: Claude Opus 5.6 Low, on behalf of Mark Barney
+// Date: 25-December-2026, changed 27-December-2026
 // PURPOSE: Checks the board of markers: that every marker is on it exactly once, in the right group and on the right card,
 //          that jobs and names come only from what a brief plainly says, that usernames that look alike are paired and
 //          others are not, that the search finds cards, and that 200 markers are sorted quickly. All markers and briefs
@@ -31,6 +31,10 @@ private let brief = """
     Every person has a .first too. Names and usernames change with each chat.
     """
 
+extension MarkerBoard {
+    /// From nothing but the markers' names, as when the Arena says nothing about them. MarkerValueTests uses it too.
+    init(markers: [String], brief: String, siblings: [String] = []) { self.init(Marker.all(markers, said: []), brief: brief, siblings: siblings) }
+}
 private extension MarkerBoard {
     func card(_ id: String) -> Card? { cards.first { $0.id == id } }
     func ids(_ kind: Kind) -> [String] { groups.first { $0.kind == kind }?.cards.map(\.id) ?? [] }

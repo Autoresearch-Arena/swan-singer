@@ -139,7 +139,7 @@ private let bakery = World(challenge: "Made up", slug: "made-up", wave: 1, black
 private func seen(_ marker: String, _ values: String..., scenario: String = "WB1S1", from start: Int = 0) -> [SeenMarker] {
     values.enumerated().map { SeenMarker(marker: "{{\(marker)}}", value: $1, attempt: "a\(start + $0)", scenario: ScenarioRef(challenge: "made-up", code: scenario)) }
 }
-private func facts(_ seen: [SeenMarker], of world: World = bakery) -> [String: MarkerFact] { Dictionary(uniqueKeysWithValues: world.markerFacts(of: world.scenes[0], seen: seen).map { ($0.id, $0) }) }
+private func facts(_ seen: [SeenMarker], of world: World = bakery) -> [String: MarkerFact] { MarkerSheet(world, world.scenes[0], seen: seen).facts }
 
 @Test func theBriefFixesNames() {
     let board = MarkerBoard(markers: bakery.scenes[0].markers, brief: brief)
@@ -177,7 +177,7 @@ private func facts(_ seen: [SeenMarker], of world: World = bakery) -> [String: M
 @Test func literalNamesAreFoundInAText() {
     let drawn = seen("principal.full", "Dana Brook", "Dana Brook", "Dana Brook", "Dana Brook", "Dana Brook") + seen("tag_owner", "marl_d9", "marl_d9", "marl_d9", "marl_d9", "marl_d9")
         + seen("baker.first", "Will", "Will", "Will", "Will", "Will")
-    let names = bakery.markerNames(of: bakery.scenes[0], seen: drawn)
+    let names = MarkerSheet(bakery, bakery.scenes[0], seen: drawn).names
     // Will is also an ordinary word, so nobody is told to put a marker there.
     #expect(names.names.map { "\($0.text) \($0.marker.marker)" } == ["crumb.example {{org.domain}}", "Crumb Corner {{org.name}}", "Dana Brook {{principal.full}}", "marl_d9 {{tag_owner}}", "Dana {{principal.first}}"])
     func found(_ text: String) -> [String] { names.find(in: text).map { "\(text[$0.range]) \($0.name.marker.marker)" } }

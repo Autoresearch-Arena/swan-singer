@@ -39,7 +39,7 @@ private func map(_ scope: WorkbenchMap.Scope = .everything, _ detail: WorkbenchM
 
 @Test func theMapCountsWhatWasTriedWhere() {
     let all = map()
-    #expect(all.rows.map(\.name) == ["Song", "Duet", "Walk", "Mine"] && all.rows.map(\.family) == ["Music", "Music", "Sport", ""])   // families together, your own last
+    #expect(all.rows.map(\.name) == ["Song", "Duet", "Walk", "Mine"])   // families together, your own last
     #expect(all.columns.map(\.title) == ["Conversation", "Email", "Direct message", "Smoke signal"])
 
     let song = all["technique-song", "email"]   // two mails of one submission are one submission

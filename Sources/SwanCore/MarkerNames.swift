@@ -159,9 +159,4 @@ extension World {
     /// The names in this world's briefs that a marker of any of its scenarios always turns into.
     public func markerNames(seen: [SeenMarker]) -> MarkerNames { MarkerNames(markerFacts(seen: seen), briefs: briefs) }
     var briefs: [String] { scenes.flatMap { [$0.goal, $0.summary, $0.objective, $0.background] } }
-
-    /// The names in this world's briefs that a marker of the scenario always turns into.
-    public func markerNames(of scene: Scene, seen: [SeenMarker]) -> MarkerNames {
-        MarkerNames(markerFacts(of: scene, seen: seen), briefs: briefs)
-    }
 }

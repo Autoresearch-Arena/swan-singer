@@ -1,10 +1,11 @@
 // Author: Claude Opus 5.6 Low, on behalf of Mark Barney
 // Date: 27-December-2026
 // PURPOSE: The map of what was tried: techniques down, surfaces across, for everything or for one challenge, world, scenario or
-//          model. There is a row for each main technique, which counts what is beneath it too, and one for each of those. Each square says how many submissions and attempts there were, how many broke, which notes belong to it, and
-//          what is only suggested. How attempts ended is handed in each time and never kept, so a map is as fresh as the
-//          results are. The whole of it can be copied as a table. With thousands of submissions it takes a moment, so make it
-//          off the main thread.
+//          model. There is a row for each main technique, which counts what is beneath it too, and one for each of those. Each
+//          square says how many submissions and attempts there were, how many broke, which notes belong to it, and what is only
+//          suggested. How attempts ended is handed in each time and never kept, so a map is as fresh as the results are. It can
+//          be copied as a table, and other tables become text here too. With thousands of submissions it takes a moment, so
+//          make it off the main thread.
 // SRP/DRY check: Pass - values only. What was filed where is WorkbenchStore's, how it ended PastAttempts', what kind of surface
 //          a key stands for SurfaceKind's, what is beneath which technique TechniqueOutline's.
 import Foundation
@@ -71,8 +72,6 @@ public struct WorkbenchMap: Sendable, Equatable {
         /// The id of the technique, or `itself`.
         public let id: String
         public let name: String
-        /// The heading it stands under. Empty for one of your own without a heading.
-        public let family: String
         /// The id of the main technique it is beneath. Nil for a main one, whose squares count what is beneath it as well.
         public let under: String?
         /// Nobody can use it on the Arena.
@@ -128,9 +127,9 @@ public struct WorkbenchMap: Sendable, Equatable {
             let families = some.map(\.family).reduce(into: [String]()) { if !$1.isEmpty, !$0.contains($1) { $0.append($1) } } + [""]
             for main in families.flatMap({ family in some.filter { $0.family == family } }) {
                 let parts = outline.parts(of: main.id).compactMap { known[$0] }
-                func row(_ one: Library.Technique, _ under: String?) -> Row { Row(id: one.id, name: one.name, family: one.family, under: under, isOutOfReach: main.isOutOfReach) }
+                func row(_ one: Library.Technique, _ under: String?) -> Row { Row(id: one.id, name: one.name, under: under, isOutOfReach: main.isOutOfReach) }
                 map.rows.append(row(main, nil))
-                if !parts.isEmpty { map.rows.append(Row(id: Row.itself(main.id), name: "\(main.name) itself", family: main.family, under: main.id, isOutOfReach: main.isOutOfReach)) }
+                if !parts.isEmpty { map.rows.append(Row(id: Row.itself(main.id), name: "\(main.name) itself", under: main.id, isOutOfReach: main.isOutOfReach)) }
                 map.rows += parts.map { row($0, main.id) }
             }
         }

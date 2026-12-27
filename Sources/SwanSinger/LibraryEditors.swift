@@ -1,8 +1,9 @@
 // Author: Claude Opus 5.6 Low, High for the count of tools, on behalf of Mark Barney
 // Date: 26-December-2026, changed 27-December-2026
 // PURPOSE: The editor of each kind of item in the library: a prompt with its boxes and follow-ups, a technique with where it
-//          comes from, what is beneath it and where it was used, a source with the text of its file, and what is known about one model in one scenario. Everything saves itself.
-//          The editor of a web page is SiteView, which shares the small fields here.
+//          comes from, what is beneath it and where it was used, a source with the text of its file, and what is known about
+//          one model in one scenario. Everything saves itself. The editor of a web page is SiteView, which shares the small
+//          fields here.
 // SRP/DRY check: Pass - the text box is ExactTextView through GrowingBox; the list is LibraryView, changes go through LibraryModel.
 import SwanCore
 import SwiftUI

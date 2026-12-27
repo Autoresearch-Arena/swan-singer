@@ -2,7 +2,8 @@
 Author: Claude Opus 5.6 Low, later High
 Date: 27-December-2026
 PURPOSE: The handoff for whoever builds next on Swan Singer. Everything a new agent needs without having seen the talk
-         behind it: how the owner wants to work, what exists, what is known about the Arena page, and the six pieces left.
+         behind it: how the owner wants to work, what exists, what is known about the Arena page, and the pieces with
+         how far each is.
 SRP/DRY check: Pass - the only plan for what is left. The gaps plan of the same day says why each piece is wanted and
          records the pieces that are built; it is not needed to build from this one.
 -->
@@ -91,7 +92,9 @@ Keep this true. Write "in progress" with your name and the time before you start
 | G. Leftovers from what was just built | the owner's word | Not started |
 | H. Three faults the owner saw: unsent text lost when the app closes, calendar times, and a try that comes back only halfway | nothing | Built and reviewed, Claude Opus 5.6 High, 27 December 2026. Its tests were run on made-up pages |
 | I. Sending a try several times, and reading the results back together | C, D | Built and reviewed, Claude Opus 5.6 High, 27 December 2026. Its tests were run on made-up pages |
-| I. The Library as a research workbench: glossary, database, librarian, map | nothing | Built, Claude Opus 5.6 Low, 27 December 2026. Its tests are written but were not run, and it was not looked at in the running app, with a model or with real submissions yet. A review is left. Its own plan: [27-Dec-2026-library-workbench-plan.md](27-Dec-2026-library-workbench-plan.md) |
+| J. The Library as a research workbench: glossary, database, librarian, map | nothing | Built, Claude Opus 5.6 Low, 27 December 2026. Its tests are written but were not run, and it was not looked at in the running app, with a model or with real submissions yet. A review is left. Its own plan: [27-Dec-2026-library-workbench-plan.md](27-Dec-2026-library-workbench-plan.md) |
+| K. The glossary made short, about twenty main techniques with the rest beneath them | J | Built, Claude Opus 5.6 Low, 27 December 2026. Its tests are written but were not run; not looked at in the running app, and no model was asked with the shorter list. In the same plan as J |
+| L. Markers: how many each scenario and world has, in which forms, and what is known about each, on the Dossier's pages and wherever markers matter | nothing | Built, Claude Opus 5.6 Low, 27 December 2026. Its tests are written but were not run; not looked at in the running app, and not tried with real attempts. In the same plan as J |
 
 A can be built beside B or C if two agents work, as long as only one of them has `arena-page.js` at a time. Give each its own working copy. B and C are best done by one agent, one after the other.
 

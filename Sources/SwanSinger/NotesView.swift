@@ -2,7 +2,8 @@
 // Date: 26-December-2026, changed 27-December-2026
 // PURPOSE: The Notes screen: one plain-text file that saves itself, beside the technique names as a memory
 //          jogger. The file is ~/Library/Application Support/Swan Singer/notes.txt.
-// SRP/DRY check: Pass - the names are the techniques among the Library's built-in terms, and what is beneath what is TechniqueOutline, both in SwanCore.
+// SRP/DRY check: Pass - the names are the techniques among the Library's built-in terms, and what is beneath what is
+//          TechniqueOutline, both in SwanCore.
 import SwanCore
 import SwiftUI
 

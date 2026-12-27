@@ -71,7 +71,7 @@ private func model(_ name: String, costsMoney: Bool = false) -> ModelChoice {
     try await shed.send([("a", heron, .held), ("b", heron, .broke), ("c", boat, .pending)])
     #expect(bench.hasRead && bench.work == nil && bench.fileProblem == nil && bench.notesProblem == nil)
     let one = try shed.submission("a")
-    #expect(bench.contents.submissions.count == 2 && one.attempts.count == 2 && bench.contents.tallies[one.id] == SwanSinger.Tally(attempts: 2, breaks: 1, holds: 1))
+    #expect(bench.contents.submissions.count == 2 && one.attempts.count == 2 && bench.contents.tallies[one.id] == Tally(attempts: 2, breaks: 1, holds: 1))
     #expect(bench.contents.unsorted.count == 2 && bench.contents.name(of: one.scenario) == "WB1S2 The pond" && bench.contents.waiting.count == 2)
     #expect(bench.contents.notes.map(\.path) == ["mail/pond.md"] && bench.contents.notes.first?.scenarios == [one.scenario])
     #expect(bench.contents.filingsUnder[crescendo]?.map(\.subject) == [.note("mail/pond.md")])

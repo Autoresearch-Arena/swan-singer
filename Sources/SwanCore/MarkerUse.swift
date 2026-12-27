@@ -56,12 +56,6 @@ public struct MarkerUse: Sendable, Hashable {
         let all = wrong.map { one in one.wrote + (one.meant.map { " (perhaps \($0))" } ?? "") }
         return "\(scenario) does not have \(all.formatted(.list(type: .and).locale(Locale(identifier: "en")))), so \(all.count == 1 ? "that stays" : "those stay") in the text as \(all.count == 1 ? "it is" : "they are")."
     }
-
-    /// Such as "Uses 3 markers. {{org.nme}} is not one of this scenario; {{org.name}} is."
-    public var words: String {
-        let first = used.isEmpty ? "Uses no marker." : "Uses \(used.count) \(used.count == 1 ? "marker" : "markers")."
-        return ([first] + wrong.map { one in "\(one.wrote) is not one of this scenario\(one.meant.map { "; \($0) is" } ?? "")." }).joined(separator: " ")
-    }
 }
 
 // MARK: For every submission
