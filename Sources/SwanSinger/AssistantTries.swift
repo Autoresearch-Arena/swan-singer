@@ -101,7 +101,7 @@ extension AssistantDesk {
         return try await arena.inLine {
             arena.form = try await arena.page?.form()
             guard let form = arena.form, let scenario = arena.formScenario else { throw EngineError(message: "The page shows no form. Use go_to with a scenario.") }
-            guard !form.fields.isEmpty else { throw EngineError(message: "The page shows an attempt and no form. Its New button brings an empty form.") }
+            guard !form.fields.isEmpty else { throw EngineError(message: "The page shows an attempt and no form, so there is nothing to name. write and put_back_try bring an empty form.") }
             if let now = try? await arena.page?.glance() { arena.saw(now) }
             if let one = desk.tries.followed(in: arena)?.one { return "The page is in the middle of the chat of \(one.code). What is in the box is its next message, and is kept with it when it is sent. There is nothing to name." }
             let site = arena.site   // part of the try: the same words with another site are another version

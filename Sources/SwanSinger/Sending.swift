@@ -56,7 +56,7 @@ if !tab.wantsSite.isEmpty {
         guard !before.running else { throw EngineError(message: "A run is still going in this tab, so nothing was sent.") }
         guard let scenario = tab.formScenario else { throw EngineError(message: "The page shows no form, so nothing was sent.") }
         guard tab.scenarioID == scenario.id else { throw EngineError(message: "The page is on \(scenario.code), and you are looking at another scenario here. Nothing was sent.") }
-        guard !form.fields.isEmpty else { throw EngineError(message: "The page shows an attempt and no form. Press New on the page first.") }
+        guard !form.fields.isEmpty else { throw EngineError(message: "The page shows an attempt and no form, so there is nothing to send. Put text in first; that brings an empty form.") }
         let waiting = form.names(in: scenario).filter { tab.draft($0.box) != nil }.map(\.name) + tab.strays.map(\.name)
         guard waiting.isEmpty else {
             throw EngineError(message: "Nothing was sent. The app has text that is not on the page: \(waiting.formatted(.list(type: .and))). Press Put in Page, or let go of it, then send.")

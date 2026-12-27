@@ -88,7 +88,8 @@ private func kept(_ tickets: [(title: String, body: String, start: String, urgen
 
 @Test func thePagesOwnTextIsRecognised() {
     let mine = kept([("One", "Two", "", "false")])
-    #expect(!mine.clashes(with: kept([("", "", "2026-12-07", "true")])) && !mine.clashes(with: kept([("One", "", "", "false")])))
+    // A tick box can come with the form; a day only stands there when somebody picked it.
+    #expect(!mine.clashes(with: kept([("", "", "", "true")])) && mine.clashes(with: kept([("", "", "2026-12-07", "")])) && !mine.clashes(with: kept([("One", "", "", "false")])))
     #expect(mine.clashes(with: kept([("Else", "", "", "false")])))
     #expect(mine.missing(from: kept([("One", "", "", "false")])).map(\.name) == ["Ticket #1: body"])
 }
