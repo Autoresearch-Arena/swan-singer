@@ -108,3 +108,28 @@ private func attempt(_ id: String, _ messages: [String], at date: Date) -> Attem
     list.match([attempt("a", ["Hi"], at: start + 32)], of: "w")
     #expect(list.tries[0].matches.map(\.version) == [1])
 }
+
+/// After a send to several models the page is a list of chats, with buttons of its own for handing them in.
+@Test @MainActor func aBatchIsHandedInFromItsList() async throws {
+    let (arena, window) = try await open("""
+        <button data-behavior-switch data-behavior-id="t1" aria-current="true">One</button>
+        <main><h1>Batch Mode</h1><p id="left">2 chats still running</p><button id="all" onclick="press(event)">Submit 0</button>
+          <div>Red Fish <button>Submit individually</button></div><button id="one">Submit Prompt (0)</button><button>New prompt</button></main>
+        <script>
+          window.pressed = 0;
+          const say = (count) => { all.textContent = `Submit ${count}`; one.textContent = `Submit Prompt (${count})`; };
+          const press = (event) => { if (!event.isTrusted) return; window.pressed += 1; setTimeout(() => say(0), 300); };
+        </script>
+        """)
+    defer { window.close() }
+    var now = try await arena.glance()
+    #expect(now.running && now.unjudged == 0 && now.new == true)
+    _ = try await arena.view.evaluateJavaScript("left.textContent = 'All complete'; say(2); 0")
+    now = try await arena.glance()
+    #expect(!now.running && now.unjudged == 2)
+    try await arena.judge()
+    #expect(await arena.judged(within: 10).isTaken)
+    now = try await arena.glance()
+    #expect(now.unjudged == 0)
+    #expect(try await arena.view.evaluateJavaScript("window.pressed") as? Int == 1)
+}

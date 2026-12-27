@@ -210,6 +210,8 @@ final class ArenaModel {
     /// Takes in a look at the page.
     func saw(_ now: ArenaPage.Glance) {
         let isNew = now.running && glance?.running != true
+        // Also one that was launched on the page itself. After a send from the app this is replaced by the watch that knows its try.
+        if isNew { submitWhenOver(pace: shared.pace) {} }
         if isNew { judged = Set(attempts.filter { $0.summary.outcome != .pending }.map(\.id)) }
         else if !now.running, now.boxes > 0 || now.folded || now.scenario != glance?.scenario { judged = nil }
         // What the page says counts once it has the site from before, or a form that begins without one would wipe it.

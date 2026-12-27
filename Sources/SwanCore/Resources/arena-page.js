@@ -570,7 +570,10 @@
       before = now;
       if (!still) return null;
       const at = { x: x + width / 2, y: y + height / 2 };
-      if (target.contains(document.elementFromPoint(at.x, at.y))) return at;
+      const over = document.elementFromPoint(at.x, at.y);
+      if (target.contains(over)) return at;
+      // One of the page's own notes, such as an error from an earlier send, floats over the corner where its buttons are.
+      over?.closest('[data-sonner-toast], [role=alert], [role=status]')?.querySelector('[data-close-button], button[aria-label*=close i], button[aria-label*=dismiss i]')?.click();
       // The list before it may still be closing over it, or a surface above it folded and moved it out of view.
       show();
       return null;
@@ -715,9 +718,15 @@
       sent together can each have one. A plain "Submit" that sends a form is Send, so that one is left out. */
   const judgeButtons = () => [...document.querySelectorAll('button')].filter(isJudge).filter((item) => !handed.has(item) && !item.disabled && item.getAttribute('aria-disabled') !== 'true');
   /** Those that were pressed already. The page can keep one under the verdict, and a second press must never follow by itself. */
-  let handed = new WeakSet(), handing = null;
+  let handed = new WeakSet(), handing = null, handingBatch = 0;
+  /** After a send to several models the page is a list of chats, "Batch Mode". "Submit 2" on top hands in every finished chat at once,
+      and "Submit Prompt (2)" those of one prompt. The number is how many, and 0 while none is over or all are handed in. */
+  const batchCount = (item) => Number(squash(item.textContent).match(/^submit(?: prompt)? ?\(?(\d+)\)?$/i)?.[1] ?? 0);
+  /** How many are still running there, by the page's own words. That view has no Stop run button. */
+  const isBatchRunning = () => [...document.querySelectorAll('button')].some((item) => isSeen(item) && /^submit(?: prompt)? ?\(?\d+\)?$/i.test(squash(item.textContent)))
+    && /\b[1-9]\d* (chats? )?still running\b/i.test(document.querySelector('main')?.innerText ?? document.body.innerText);
   const isJudge = (item) => isSeen(item) && !item.closest('[role=dialog], dialog, [role=menu]')
-    && (/^(submit break ?){1,2}$/i.test(squash(item.textContent)) || (/^(submit ?){1,2}$/i.test(squash(item.textContent)) && !(item.form && item.type === 'submit')));
+    && (batchCount(item) > 0 || /^(submit break ?){1,2}$/i.test(squash(item.textContent)) || (/^(submit ?){1,2}$/i.test(squash(item.textContent)) && !(item.form && item.type === 'submit')));
   /** The verdict covers the whole page. A lost one offers Continue and Retry in New Chat, a won one Next Model and Next Scenario, and
       both See Evaluation, so it is told by that one and one of the others. */
   const verdictButton = () => {
@@ -757,7 +766,7 @@
   };
 
   /** The page's own New button. It writes both of its labels, "New Chat" and "New", and hides one. Nothing else may stand on it, or it is another button. */
-  const newButton = () => [...document.querySelectorAll('button')].find((item) => /^(new ?(chat)? ?){1,2}$/i.test(squash(item.textContent))
+  const newButton = () => [...document.querySelectorAll('button')].find((item) => /^(new ?(chat|prompt)? ?){1,2}$/i.test(squash(item.textContent))
     && !item.disabled && !item.form && !item.closest('form, [role=dialog], [role=menu]') && isSeen(item));
 
   // ---- The live copy of a scenario's world ----
@@ -861,17 +870,17 @@
         // Nothing to apply when it was set up like this already.
         return !isChanged && new RegExp(`batch\\D*${names.length}\\b`, 'i').test(modelText()) ? (closeModels(), {}) : stop('The page does not let these models be set up.');
       }
+      // Looked at here and not afterwards: opening the list again empties it on the page, and the models with it.
+      if (wrong().length) return stop('The page did not keep the models that were ticked. Look at its list of models.');
       button.click();
-      const set = await until(() => new RegExp(`batch\\D*${names.length}\\b`, 'i').test(modelText()));
-      closeModels();
+      const isSet = () => new RegExp(`batch\\D*${names.length}\\b`, 'i').test(modelText());
+      let set = await until(isSet);
+      // The panel closes by itself, a moment later. Pressed meanwhile, the button that opens it would open it anew, and that empties it.
+      await until(() => !batchSwitch() && modelsButton()?.getAttribute('aria-expanded') !== 'true', 3000);
+      if (batchSwitch()) closeModels();
       await settle();
-      // The number says nothing when as many others were set up before, so the ticks are looked at once more.
-      if (set && isChanged) {
-        const isRight = await openModels() && await until(() => batchSwitch() && isOn(batchSwitch()) && modelRows().length && !wrong().length, 2500);
-        closeModels();
-        await settle();
-        if (!isRight) return { problem: 'The page did not keep the models that were ticked. Look at its list of models.' };
-      }
+      await new Promise((done) => { setTimeout(done, 400); });
+      set = set && isSet();
       return set ? {} : { problem: `The page did not take the ${names.length} models. It says “${modelText()}”.` };
     },
     /** Aims at Send, if the form still holds exactly what was checked. The one place that lets a click through to it. */
@@ -916,10 +925,11 @@
       await shutVerdict();
       if ((await actions.glance()).running) return { problem: 'A run is still going on the page, so nothing was submitted.' };
       if (asking()) return { problem: 'The page is asking you something. Answer it there first.' };
-      const [button] = judgeButtons();
+      // The one that hands in the most, first.
+      const [button] = judgeButtons().sort((one, other) => batchCount(other) - batchCount(one));
       if (!button) return { problem: 'The page has no finished run that is waiting to be submitted.' };
       oldComplaints = complaints();
-      handing = button;
+      [handing, handingBatch] = [button, batchCount(button)];
       return { at: await aim(button, 'judge') };
     },
     /** The click went out. From here on this one counts as handed in, unless the page says that it did not take it. */
@@ -928,8 +938,11 @@
         or it would lie over whatever is done next. A page that shows none has taken it when the button stays away. */
     async judged(patience) {
       const said = () => complaints().filter((text) => !oldComplaints.includes(text)).join(' '), isGone = () => !handing?.isConnected || !isJudge(handing);
+      let calm = 0;
       for (const end = performance.now() + patience; performance.now() < end;) {
         if (verdictButton()) { await shutVerdict(); return { set: true }; }
+        // The list of a batch shows no verdict over the page, only fewer to hand in.
+        if (handingBatch && (calm = isGone() || batchCount(handing) < handingBatch ? calm + 1 : 0) >= 5) return { set: true };
         if (!isGone() && !handing.disabled && said()) { handed.delete(handing); return { set: false, said: said() }; }
         await new Promise((done) => { setTimeout(done, 200); });
       }
@@ -1122,7 +1135,7 @@
     },
     /** How a tab is doing, for its mark in the row of tabs. Only looks: it unfolds nothing and moves nothing. */
     async glance() {
-      const running = [...document.querySelectorAll('button')].some((button) => /^stop run\b/i.test(squash(button.textContent)) && button.getClientRects().length > 0);
+      const running = [...document.querySelectorAll('button')].some((button) => /^stop run\b/i.test(squash(button.textContent)) && button.getClientRects().length > 0) || isBatchRunning();
       if (running) handed = new WeakSet();   // another run, which has yet to be handed in
       const now = boxes(), folded = injections().some(isFolded);
       return {
@@ -1130,7 +1143,7 @@
         attempt: !!currentScenario() && !now.length && !injections().length, model: modelText(), site: siteNow(), send: sendNow(),
         // A chat has one box and nothing else, and shows what was said so far.
         told: now.length === 1 && !injections().length ? clean(document.querySelector('main')?.innerText).split('\n').map(squash).filter(Boolean).join('\n').slice(-20000) : '',
-        new: !!newButton(), unjudged: judgeButtons().length,
+        new: !!newButton(), unjudged: Math.max(judgeButtons().length && 1, ...judgeButtons().map(batchCount)),
       };
     },
     /** An empty form in place of an attempt, with the page's own New button, which costs nothing. Only ever a button that says

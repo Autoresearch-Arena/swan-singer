@@ -61,6 +61,8 @@ final class ArenaShared {
     @ObservationIgnored weak var tabs: ArenaTabs?
     /// How long the page may take to show a verdict, in seconds.
     @ObservationIgnored var verdictTime = 60.0
+    /// How patient a tab is with a run of its own. The tests have less.
+    @ObservationIgnored var pace = SeriesPace()
 
     /// Kept only while a tab has it open, so a challenge you left and come back to is read afresh, as ever.
     private struct Known { weak var it: ArenaChallenge? }

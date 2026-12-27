@@ -12,6 +12,8 @@ SRP/DRY check: Pass - the only file of its kind here.
 - Why: Launch and Submit are two buttons, and the app knew only the first. A run that nobody submitted never got a verdict, a series left every one of its runs that way, and results waited for verdicts that could not come.
 - How it helps: every run counts, those that failed as well. A tab whose run is over and not submitted says so, with a warning sign.
 - Fixed: a box that takes several entries, such as who gets a copy of an email, wants one on each line. The app said it had to be a list in square brackets and would not send it, while the Arena refused exactly that.
+- The same for a send to several models, where the page lists the chats and has buttons of its own for submitting.
+- Fixed: setting a form up for several models came to nothing, because the app opened the page's list once more to check it, and that empties the choice.
 - For assistants: a new tool, submit. With write, send, set_models and results they can now do everything on the page that you can.
 - What: the same tools from a shell, `SwanSinger --tool send '{"tab":"2"}'`, for an assistant that has no connection. `--tool` alone lists them.
 - What: an assistant that is running gets new tools after an update, without being started again. Its helper starts itself anew on the same line and says that the list changed. Why: sessions opened before an update went on without the tools for sending, and clicked around in the app instead. A session that was open before this update still has to be started again once.

@@ -35,10 +35,11 @@ extension ArenaModel {
             guard sent.isTaken else {
                 throw EngineError(message: "Submit Break was pressed once, but the page does not show that it was taken.\(sent.said.isEmpty ? "" : " It says: \(sent.said)") Look at the page before you submit again.")
             }
-            done += 1
             let now = try await page.glance()
             saw(now)
-            guard let rest = now.unjudged, rest < left else { break }   // without fewer of them, no press can help
+            let rest = now.unjudged ?? 0
+            done += max(1, left - rest)   // one press can hand in a whole batch
+            guard rest < left else { break }   // without fewer of them, no press can help
             left = rest
         }
         return done
