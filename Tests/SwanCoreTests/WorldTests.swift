@@ -285,6 +285,20 @@ private nonisolated let forum = """
         #expect(try await reason(arena(""), "t9").contains("did not go to WB1S2"))
     }
 
+    @Test func aSiteThatFailsForAMomentComesBack() async throws {
+        let shelf = try await Shelf(), (copy, _) = copy(arena(ready), shelf)
+        defer { copy.end() }
+        #expect(try await settled(copy) == .open)
+        shelf.isGone = true
+        await #expect(throws: EngineError.self) { try await copy.site("Forum", for: .assistant).read() }
+        shelf.isGone = false
+        #expect(try await copy.site("Forum", for: .assistant).read("/issues/5").text == "Two sacks a day." && copy.state == .open)
+        shelf.isGone = true
+        await #expect(throws: EngineError.self) { try await copy.site("Forum", for: .assistant).read("/notes") }
+        #expect(throws: EngineError.self) { try copy.site("Forum", for: .assistant) }
+        #expect(copy.state == .over)
+    }
+
     @Test func aCopyIsOverWhenItsWindowIsGone() async throws {
         let (copy, view) = copy(arena(ready), try await Shelf())
         defer { copy.end() }

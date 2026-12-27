@@ -28,7 +28,7 @@ public final class WorldSite: NSObject, WKNavigationDelegate, WKUIDelegate {
     public private(set) var canGoBack = false
     /// Something to know about the last thing that was tried, such as a link that leaves the world.
     public var note: String?
-    /// The copy behind it has run out, or cannot be reached any more.
+    /// The copy behind it did not answer, most often because it has run out.
     public private(set) var isOver = false
 
     @ObservationIgnored private let start: URL
@@ -168,7 +168,7 @@ public final class WorldSite: NSObject, WKNavigationDelegate, WKUIDelegate {
         }
     }
     private func checkIsThere() throws { if isOver { throw Self.gone(name) } }
-    static func gone(_ name: String) -> EngineError { EngineError(message: "The copy of this world has run out, or \(name) in it cannot be reached. Open a new copy.") }
+    static func gone(_ name: String) -> EngineError { EngineError(message: "\(name) cannot be reached in this copy of the world. Try once more; if it stays like that, the copy has run out, and a new one can be opened.") }
 
     // MARK: Reading
 

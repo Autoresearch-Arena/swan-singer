@@ -66,16 +66,23 @@ private struct SitePane: View {
             }
             .labelStyle(.iconOnly).controlSize(.small).padding(8)
             Palette.line.frame(height: 1)
-            if let site { WebPage(view: site.view).frame(maxWidth: .infinity, maxHeight: .infinity) } else { Spacer() }
+            if let site, !site.isOver { WebPage(view: site.view).frame(maxWidth: .infinity, maxHeight: .infinity) } else if site != nil {
+                Standstill(title: "\(name) cannot be reached", text: "It may be back in a moment, or this copy has run out.", button: "Try Again", act: begin)
+            } else { Spacer() }
             Palette.line.frame(height: 1)
-            Text([site?.note, model.said[copy.spot.id], model.problem].compactMap(\.self).first ?? copy.said)
-                .font(.system(size: 11)).foregroundStyle(Palette.quiet).lineLimit(2).help(copy.said).textSelection(.enabled)
-                .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 8).padding(.vertical, 5)
+            VStack(alignment: .leading, spacing: 2) {
+                if let news = site?.note ?? model.said[copy.spot.id] ?? model.problem { Text(news) }
+                if !copy.said.isEmpty { Text(copy.said).foregroundStyle(Palette.quiet).lineLimit(2).help(copy.said) }
+            }
+            .font(.system(size: 11)).textSelection(.enabled)
+            .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 8).padding(.vertical, 5)
         }
-        .task {
-            site = try? copy.site(name, for: .you)
-            site?.begin()
-        }
+        .task { begin() }
+    }
+
+    private func begin() {
+        site = try? copy.site(name, for: .you)
+        site?.begin()
     }
 }
 

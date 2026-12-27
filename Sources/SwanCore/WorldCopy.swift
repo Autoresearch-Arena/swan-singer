@@ -49,6 +49,8 @@ public final class WorldCopy: NSObject, WKNavigationDelegate {
     @ObservationIgnored private var starts: [String: URL] = [:]
     private struct Key: Hashable { let site: String, reader: Reader }
     @ObservationIgnored private var sites: [Key: WorldSite] = [:]
+    /// When each site was last found not to answer.
+    @ObservationIgnored private var lost: [String: Date] = [:]
     @ObservationIgnored private var page: ArenaPage?
     @ObservationIgnored private var job: Task<Void, Never>?
     @ObservationIgnored private var marking: Task<[String], Never>?
@@ -170,7 +172,7 @@ public final class WorldCopy: NSObject, WKNavigationDelegate {
             guard let now = try? await page.explored() else { continue }
             if now.open, !now.sites.isEmpty { said = clean(now) }
             misses = now.open && !now.sites.isEmpty ? 0 : misses + 1
-            if misses >= 2 || sites.values.contains(where: \.isOver) { runOut() }
+            if misses >= 2 { runOut() }
         }
     }
     private func runOut() {
@@ -206,8 +208,11 @@ public final class WorldCopy: NSObject, WKNavigationDelegate {
         used = .now
         let key = Key(site: name, reader: reader)
         if let there = sites[key] {
-            if there.isOver { runOut(); throw WorldSite.gone(name) }
-            return there
+            guard there.isOver else { return there }
+            // One site can fail for a moment. Twice within a minute, and the copy is gone.
+            if let last = lost[name], last.timeIntervalSinceNow > -60 { runOut(); throw EngineError(message: "This copy of the world has run out. Open a new one.") }
+            lost[name] = .now
+            leave(name, for: reader)
         }
         guard state == .open, let start = starts[name] else { throw WorldSite.gone(name) }
         let settings = WKWebViewConfiguration()
