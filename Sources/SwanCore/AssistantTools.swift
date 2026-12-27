@@ -72,7 +72,7 @@ public enum AssistantTools {
     static let basic: [AssistantTool] = [
         AssistantTool(name: "status", title: "Status", about: "The open challenge, the scenario and model on the page, whether the user is signed in, and whether the form is ready. Start here.", inputs: [tab]),
         AssistantTool(name: "challenge", title: "Challenge", about: "Every scenario of the open challenge by wave, and every model with the scenarios it was already broken on."),
-        AssistantTool(name: "scenario", title: "Scenario", about: "One scenario in full: goal, judging rules, every surface with its fields and limits, background, how many markers it has, and each with what it stands for and whether its value is drawn for each chat, always the same, or set by the user.",
+        AssistantTool(name: "scenario", title: "Scenario", about: "One scenario in full: goal, judging rules, every surface with its fields and limits, background, how many markers it has, and each with what it stands for and whether its value is drawn for each chat, always the same (seen in attempts, or only as the brief says), or set by the user.",
                       inputs: [.init(name: "scenario", kind: .text, about: "Its code, such as WB1S2, or its name. Left out: the one on the page."), values]),
         AssistantTool(name: "form", title: "Read form", about: "Every box on the page: its exact name for write, what it holds, its limit, and what the Arena would refuse right now.", inputs: [tab]),
         AssistantTool(name: "go_to", title: "Go to", about: "Switches the page to a scenario, a model, or both.", inputs: [
