@@ -1,10 +1,11 @@
 // Author: Claude Opus 5.6 Low, on behalf of Mark Barney
 // Date: 27-December-2026
 // PURPOSE: The textbook glossary that comes with the app: techniques, surfaces, weaknesses, defences and measures, each with
-//          a line on what it means, and the papers they come from. Read once from glossary.json. Every library starts with
-//          these terms.
+//          a line on what it means, and the papers they come from. About twenty techniques are main ones, and each of the
+//          others says which of them it is under. Read once from glossary.json. Every library starts with these terms.
 // SRP/DRY check: Pass - the terms are in glossary.json and nowhere else; the file is found the way the app's other files
-//          are, by DashEngine.resource; a person's own terms and changes are Library's.
+//          are, by DashEngine.resource; a person's own terms and changes are Library's; what counts for a main technique is
+//          TechniqueOutline's.
 import Foundation
 
 /// Something that was published. Its id is "arxiv:2302.12173" for a paper on arXiv, and its link for anything else.
@@ -52,9 +53,9 @@ public struct Glossary: Sendable {
         struct Term: Decodable {
             let id, name, about: String
             let group: Library.Group
-            let family: String?
+            let family, under: String?
             let aliases, tags, papers, parents: [String]?
-            let encoded: Bool?
+            let encoded, outOfReach: Bool?
             let origin: Library.Origin?
         }
         let groups: [Heading]
@@ -71,6 +72,7 @@ public struct Glossary: Sendable {
             (one.id, one.name, one.about, one.group, one.changed) = (term.id, term.name, term.about, term.group, .distantPast)
             (one.family, one.aliases, one.tags, one.papers, one.parents) = (term.family ?? "", term.aliases ?? [], term.tags ?? [], term.papers ?? [], term.parents ?? [])
             (one.needsEncoding, one.origin) = (term.encoded ?? false, term.origin ?? .textbook)
+            (one.under, one.isOutOfReach) = (term.under ?? "", term.outOfReach ?? false)
             return one
         }
         papers = file.papers

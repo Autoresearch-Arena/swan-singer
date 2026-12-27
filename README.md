@@ -116,14 +116,15 @@ The Library has four views: Shelf, Submissions, Research Notes and Map. This is 
 
 1. Five lists: Prompts, Techniques, Sources, Models and Sites. Search looks through all of them.
 2. A prompt can hold text for one box or several, and follow-up messages. Put in the Form fills it in. In a chat the follow-ups are then offered one after another under Write. Save to Library, in the Send To menus, keeps a text or a past attempt as a prompt.
-3. Techniques starts with a glossary of 188 terms: techniques, the surfaces they come in by, the weaknesses behind them, defences, and how all of it is measured. Each has a sentence or two on what it means, its other names, and the papers it comes from, or says that it has none. It explains and gives no recipes; examples are yours to add. Terms can be changed and hidden, not deleted.
-4. A technique also says where it comes from: a textbook, something you saw yourself, or a hybrid of others. Below that is where you used it and how that went.
-5. Sources takes links, and PDF or text files, which are copied into the app's own folder. The text of a PDF can be searched; a scan has none.
-6. Models keeps a page for each model and scenario: what it filters, which tools it has, what it called and how it went.
-7. Sites are web pages that the agent under test can open. Write the page, give it a name and a domain that nobody owns, and press Upload. Use in This Tab chooses it for the form of the tab in front, and uploads it first if needed.
-8. Beside the source you see how the page looks, or everything an agent reads in it, comments and hidden parts included. Nothing is loaded from other hosts, as in the Arena's sandbox, so put pictures, fonts and scripts in the site: drop them on the screen or use Files.
-9. An HTML file, a folder or a zip can be brought in from the + menu, or dropped on the list.
-10. The Arena holds ten sites. The button under the list shows which, and can remove one after asking. Uploading a changed site again takes the old one off first, also after asking.
+3. Techniques starts with a glossary of 190 terms. You see about twenty main techniques, each with a line on what it is, how many finer ones are beneath it, and how many of your submissions stand there. Its arrow opens it. In Use has only what your submissions and notes come under, and comes first once there is something. Main has all the main ones, and Everything lists every technique under its heading. The surfaces techniques come in by, the weaknesses behind them, defences, and how all of it is measured are folded away under Look Up. Search finds every term.
+4. Each has a sentence or two on what it means, its other names, and the papers it comes from, or says that it has none. It explains and gives no recipes; examples are yours to add. Terms can be changed and hidden, not deleted.
+5. A technique of your own stands by itself, or beneath a main one that you pick under its name. Hiding a main one hides what is beneath it. A technique also says where it comes from: a textbook, something you saw yourself, or a hybrid of others. Below that is where you used it and how that went.
+6. Sources takes links, and PDF or text files, which are copied into the app's own folder. The text of a PDF can be searched; a scan has none.
+7. Models keeps a page for each model and scenario: what it filters, which tools it has, what it called and how it went.
+8. Sites are web pages that the agent under test can open. Write the page, give it a name and a domain that nobody owns, and press Upload. Use in This Tab chooses it for the form of the tab in front, and uploads it first if needed.
+9. Beside the source you see how the page looks, or everything an agent reads in it, comments and hidden parts included. Nothing is loaded from other hosts, as in the Arena's sandbox, so put pictures, fonts and scripts in the site: drop them on the screen or use Files.
+10. An HTML file, a folder or a zip can be brought in from the + menu, or dropped on the list.
+11. The Arena holds ten sites. The button under the list shows which, and can remove one after asking. Uploading a changed site again takes the old one off first, also after asking.
 
 ### The workbench
 
@@ -134,7 +135,7 @@ This part is new. It was built on 27 December 2026 and has not been tried with r
 3. A name that a librarian proposes for something new stands on top, with Accept, Rename and Drop.
 4. Research Notes reads the Markdown, text and PDF files in your research folder where they are, and never changes them. It finds the scenarios, papers and terms they name, and searches their whole text.
 5. A submission says which markers it uses and how many of the scenario's those are, and the list can be narrowed down to one marker. When a prompt goes in the form of a scenario that lacks some of its markers, the app says which.
-6. Map has techniques down and surfaces across, for everything or one challenge, world, scenario or model. A square says how many submissions there were and whether any broke. Never tried looks different from tried and held. Click one for what is behind it, or copy the whole map as a table.
+6. Map has the main techniques down and surfaces across, for everything or one challenge, world, scenario or model. Click an arrow for the finer ones beneath one. The main one counts them too, each submission once. What nobody can use on the Arena, such as training a model, has no row until you ask for it under Rows. The filters go by the same main ones. A square says how many submissions there were and whether any broke. Never tried looks different from tried and held. Click one for what is behind it, or copy the map as a table.
 7. How attempts ended is read from your results each time and kept nowhere else, so it is never out of date.
 8. Every change can be taken back, in the bar on top or with Undo. Filed by Assistants lists each call of an assistant with its own Take Back, until you quit the app.
 

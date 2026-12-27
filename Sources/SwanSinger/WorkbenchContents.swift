@@ -37,6 +37,19 @@ struct Tally: Sendable, Hashable {
     }
 }
 
+/// How much stands under a technique or beneath it, each thing counted once.
+struct TermUse: Sendable, Hashable {
+    /// Submissions filed there, those that are only suggested there, and notes that name it.
+    var submissions = 0, suggested = 0, notes = 0
+    var isNone: Bool { self == TermUse() }
+
+    /// Such as "12 submissions, 3 to confirm, 5 notes".
+    var words: String {
+        [(submissions, submissions == 1 ? "submission" : "submissions"), (suggested, "to confirm"), (notes, notes == 1 ? "note" : "notes")]
+            .filter { $0.0 > 0 }.map { "\($0.0.formatted()) \($0.1)" }.joined(separator: ", ")
+    }
+}
+
 struct WorkbenchContents: Sendable {
     /// Another number for every reading, so that a screen can tell in a moment that something changed.
     private(set) var version = 0
@@ -112,6 +125,28 @@ struct WorkbenchContents: Sendable {
     func together(with id: Submission.ID) -> [Submission.ID] {
         guard let one = submission[id], one.series != nil else { return [id] }
         return series[Self.row(of: one)]?.reversed() ?? [id]
+    }
+
+    /// What stands under any of these terms: submissions that are filed there, those that are only suggested, and notes. Each once,
+    /// newest first.
+    func standing(under terms: some Sequence<String>) -> (filed: [Submission.ID], suggested: [Submission.ID], notes: [ResearchNote.ID]) {
+        var filed: [Submission.ID] = [], suggested: [Submission.ID] = [], notes: [ResearchNote.ID] = [], seen: Set<Filing.Subject> = []
+        let lists = terms.compactMap { filingsUnder[$0] }, all = lists.count == 1 ? lists[0] : lists.flatMap(\.self).sorted { $0.date > $1.date }
+        // What is filed first, because filed under one and suggested under another is filed.
+        for one in all where one.state == .filed && seen.insert(one.subject).inserted {
+            switch one.subject { case .submission(let id): filed.append(id); case .note(let id): notes.append(id) }
+        }
+        for one in all where one.state == .suggested { if case .submission(let id) = one.subject, seen.insert(one.subject).inserted { suggested.append(id) } }
+        return (filed, suggested, notes)
+    }
+
+    /// For every term that has any. A main technique counts what is beneath it as well.
+    func uses(_ outline: TechniqueOutline) -> [String: TermUse] {
+        let terms = Set(filingsUnder.keys).union(filingsUnder.keys.map(outline.main))
+        return terms.reduce(into: [:]) { uses, term in
+            let (filed, suggested, notes) = standing(under: outline.whole(term)), use = TermUse(submissions: filed.count, suggested: suggested.count, notes: notes.count)
+            if !use.isNone { uses[term] = use }
+        }
     }
 
     // MARK: Reading

@@ -3,7 +3,7 @@
 // PURPOSE: State behind the Library screen: the library itself, what is picked and searched for, saving by itself, taking
 //          a change back, and adding files. Also what the rest of the app does with it: keeping a past attempt or a text as
 //          a prompt, and putting a prompt in the Arena's form.
-// SRP/DRY check: Pass - the items are SwanCore's Library, the files LibraryStore, searching LibraryIndex; uploading a site is SitesModel; assistants change
+// SRP/DRY check: Pass - the items are SwanCore's Library, the files LibraryStore, searching LibraryIndex; what the list of techniques shows is TermShelf; uploading a site is SitesModel; assistants change
 //          things through here too, so they show at once and can be taken back.
 import SwanCore
 import SwiftUI
@@ -33,10 +33,21 @@ final class LibraryModel {
         init(_ model: LibraryModel) { self.model = model }
     }
 
-    private(set) var library = Library() { didSet { edits += 1 } }
+    private(set) var library = Library() {
+        didSet {
+            edits += 1
+            // Only when it is another one, so that typing in a text does not draw everything that goes by it.
+            let now = TechniqueOutline(library.techniques)
+            if now != outline { outline = now }
+        }
+    }
+    /// Which technique is beneath which.
+    private(set) var outline = TechniqueOutline.builtIn
     /// Another number after every change, so that the map can tell that it is out of date.
     private(set) var edits = 0
     var pane = LibraryPane.shelf
+    /// The list of techniques and the other terms, which are too many to show at once.
+    let terms = TermShelf()
     /// Which list is shown while nothing is searched for.
     var part = Library.Kind.prompt { didSet { query = "" } }
     /// The item last picked in each list, and the one picked among what was found.
@@ -79,6 +90,7 @@ final class LibraryModel {
 
     init(folder: URL = .applicationSupportDirectory.appending(path: "Swan Singer")) {
         store = LibraryStore(folder: folder)
+        terms.library = self
         read()
     }
 
@@ -125,7 +137,7 @@ final class LibraryModel {
     var selection: String? {
         get {
             if isSearching { return pickedFound.flatMap { found.contains($0) ? $0 : nil } ?? found.first }
-            return picked[part].flatMap { library.item($0)?.id } ?? listed(part).first?.id
+            return picked[part].flatMap { library.item($0)?.id } ?? ((part == .technique ? terms.ids : listed(part).map(\.id)).first)
         }
         set {
             guard let newValue, let kind = Library.Kind(id: newValue) else { return }
@@ -142,8 +154,8 @@ final class LibraryModel {
         if let open, library.item(open) != nil { selection = open }
     }
 
-    /// In the order of the list: prompts by folder and title, notes by challenge, scenario and model, techniques and the other
-    /// terms by group and family, and the newest source first.
+    /// In the order of the list: prompts by folder and title, notes by challenge, scenario and model, and the newest source first.
+    /// Techniques and the other terms come by group and family; the shelf shows only some of them at a time, see TermShelf.
     func listed(_ kind: Library.Kind) -> [Library.Item] {
         func sorted<One>(_ list: [One], by words: (One) -> [String]) -> [One] {
             list.map { ($0, words($0)) }.sorted { one, two in
@@ -176,6 +188,7 @@ final class LibraryModel {
     func show(_ id: String) {
         guard let kind = Library.Kind(id: id) else { return }
         (pane, part) = (.shelf, kind)
+        if kind == .technique { terms.reveal(id) }
         selection = id
     }
 
@@ -204,7 +217,14 @@ final class LibraryModel {
         for id in unread { if let item = library.item(id) { index.put(item) } }
         unread = []
         let index = index
-        let ids = await Task.detached { index.search(query) }.value
+        var ids = await Task.detached { index.search(query) }.value
+        // Whoever asks for a main technique by its name means what is beneath it as well. That comes last.
+        let words = query.split(whereSeparator: \.isWhitespace).map { PastModel.plain(String($0)) }, found = Set(ids)
+        for id in ids where !outline.parts(of: id).isEmpty {
+            guard case .technique(let one) = library.item(id) else { continue }
+            let names = PastModel.plain(([one.name] + one.aliases).joined(separator: "\n"))
+            if words.allSatisfy({ names.contains($0) }) { ids += outline.parts(of: id).filter { !found.contains($0) } }
+        }
         return ids.filter { library.item($0)?.isHidden == false }
     }
 
@@ -285,7 +305,7 @@ final class LibraryModel {
         guard let item = library.item(id) else { throw EngineError(message: "The library has nothing with the id \(id).") }
         var trial = library
         try trial.remove(id)   // says why when it may not go
-        let before = listed(item.kind).map(\.id), foundBefore = found
+        let before = item.kind == .technique ? terms.ids : listed(item.kind).map(\.id), foundBefore = found
         set(id, to: nil, named: "Delete")
         // Its file could not be moved to the Trash.
         guard library.item(id) == nil else { throw EngineError(message: actionProblem ?? "“\(item.title)” could not be deleted.") }

@@ -1,9 +1,10 @@
 // Author: Claude Opus 5.6 Low, on behalf of Mark Barney
 // Date: 27-December-2026
 // PURPOSE: The Library's Map: techniques down and surfaces across, for everything or for one challenge, world, scenario or
-//          model. Each square says with a mark, a number and a colour whether it was never tried, is waiting for a result, held
-//          or broke. Names and headings stay in place while you scroll. A click shows the submissions, notes and papers behind
-//          a square, and the whole map can be copied as a table.
+//          model. There is a row for each main technique, which can be opened to the finer ones beneath it. Each square says
+//          with a mark, a number and a colour whether it was never tried, is waiting for a result, held or broke. Names and
+//          headings stay in place while you scroll. A click shows the submissions, notes and papers behind a square, and the map
+//          can be copied as a table.
 // SRP/DRY check: Pass - what is counted where is SwanCore's WorkbenchMap; this only draws it.
 import SwanCore
 import SwiftUI
@@ -12,26 +13,32 @@ import SwiftUI
 final class MapModel {
     /// What a click was on. No row means everything sent to that surface, no column all surfaces.
     struct Square: Hashable { var row: String?; var column: String? }
-    struct Family: Identifiable, Sendable {
-        let name: String
-        /// Those shown.
-        let rows: [WorkbenchMap.Row]
-        /// How many are folded away.
-        let folded: Int
-        var id: String { name }
+    /// One row as it is drawn.
+    struct Line: Identifiable, Hashable, Sendable {
+        let row: WorkbenchMap.Row
+        /// How many finer techniques it can be opened to. None for a row that is beneath another.
+        let beneath: Int
+        let isOpen: Bool
+        var id: String { row.id }
     }
     /// All a map is made from. When it changes, the map is made again.
     struct Source: Equatable { let scope: WorkbenchMap.Scope; let detail: WorkbenchMap.Detail; let version, edits: Int }
 
     var scope = WorkbenchMap.Scope.everything
     var detail = WorkbenchMap.Detail.kinds
-    /// Techniques nobody has tried here are folded away.
-    var showsNever = false { didSet { fold() } }
+    /// Techniques nobody has tried here are among the rows, because what is still to be tried is worth seeing.
+    var showsNever = true { didSet { fold() } }
+    /// So are those that nobody can use on the Arena. They show without this when something is filed there all the same.
+    var showsOutOfReach = false { didSet { fold() } }
+    /// The main techniques that are opened to what is beneath them.
+    var opened: Set<String> = [] { didSet { fold() } }
     var picked: Square?
     private(set) var map: WorkbenchMap?
-    private(set) var families: [Family] = []
-    /// Techniques never tried here.
+    private(set) var lines: [Line] = []
+    /// Main techniques never tried here.
     private(set) var never = 0
+    /// Those out of reach that do not show by themselves.
+    private(set) var outOfReach = 0
     @ObservationIgnored weak var bench: WorkbenchModel?
 
     var source: Source { Source(scope: scope, detail: detail, version: bench?.contents.version ?? 0, edits: bench?.library?.edits ?? 0) }
@@ -47,14 +54,19 @@ final class MapModel {
     }
 
     private func fold() {
-        let rows = map?.rows ?? []
-        never = rows.count(where: \.isUntried)
-        let names = rows.reduce(into: [String]()) { if $0.last != $1.family { $0.append($1.family) } }
-        families = names.map { name in
-            let all = rows.filter { $0.family == name }, some = showsNever ? all : all.filter { !$0.isUntried }
-            return Family(name: name.isEmpty ? "Your own, without a heading" : name, rows: some, folded: all.count - some.count)
-        }.filter { !$0.rows.isEmpty }
+        let rows = map?.rows ?? [], mains = rows.filter { $0.under == nil }, parts = Dictionary(grouping: rows.filter { $0.under != nil }) { $0.under ?? "" }
+        never = mains.count { $0.isUntried && !$0.isOutOfReach }
+        outOfReach = mains.count { $0.isUntried && $0.isOutOfReach }
+        lines = mains.filter { !$0.isUntried || ($0.isOutOfReach ? showsOutOfReach : showsNever) }.flatMap { main in
+            // Opened, it shows all it has, or only what was tried when that is all you want to see. The row for itself is no finer
+            // one, so it is not counted.
+            let beneath = (parts[main.id] ?? []).filter { showsNever || !$0.isUntried }, count = beneath.count { $0.id != WorkbenchMap.Row.itself(main.id) }, isOpen = count > 0 && opened.contains(main.id)
+            return [Line(row: main, beneath: count, isOpen: isOpen)] + (isOpen ? beneath.map { Line(row: $0, beneath: 0, isOpen: false) } : [])
+        }
     }
+
+    func turn(_ id: String) { if opened.remove(id) == nil { opened.insert(id) } }
+    func openAll() { opened = Set(map?.rows.compactMap(\.under) ?? []) }
 
     func cell(_ square: Square) -> WorkbenchMap.Cell {
         guard let map else { return WorkbenchMap.Cell() }
@@ -65,6 +77,9 @@ final class MapModel {
         case (nil, nil): WorkbenchMap.Cell()
         }
     }
+
+    /// Whether it counts anything beneath it as well.
+    func isMain(_ square: Square) -> Bool { square.row.map { id in map?.rows.contains { $0.under == id } == true } ?? false }
 
     /// Such as "Crescendo, Email".
     func name(of square: Square) -> String {
@@ -88,9 +103,9 @@ struct MapView: View {
                     HStack(spacing: 0) {
                         VStack(spacing: 0) {
                             if let map = model.map {
-                                if model.families.isEmpty {
+                                if model.lines.isEmpty {
                                     EmptyPane(emoji: Emoji.pane(.map), title: "Nothing is filed here yet",
-                                              text: "File some submissions under a technique, by hand or with the librarian, and their squares light up. The switch below shows every technique already.")
+                                              text: "File some submissions under a technique, by hand or with the librarian, and their squares light up. Never Tried, under Rows below, shows every main technique already.")
                                 } else { MapGrid(model: model, map: map) }
                             } else { ProgressView("Drawing the map").controlSize(.small).frame(maxWidth: .infinity, maxHeight: .infinity) }
                             Palette.line.frame(height: 1)
@@ -149,7 +164,7 @@ private struct MapLimits: View {
                 Button("For a Spreadsheet") { copy(.tabs) }
                 Button("For a Note, in Markdown") { copy(.markdown) }
             }
-            .fixedSize().disabled(model.map == nil).help("The whole map, also what is folded away")
+            .fixedSize().disabled(model.map == nil).help("Every main technique, and of the finer ones beneath them those you tried")
         }
         .labelsHidden().controlSize(.small).padding(.horizontal, 8).frame(height: 32)
         .onChange(of: model.scope.challenge) { (model.scope.world, model.scope.scenario) = (nil, nil) }
@@ -178,8 +193,14 @@ private struct MapLegend: View {
                 .fixedSize()
             }
             .scrollIndicators(.never)
-            Toggle("Show never tried (\(model.never))", isOn: $model.showsNever).toggleStyle(.switch).controlSize(.mini).fixedSize()
-                .help("Techniques that nothing was filed or suggested under here")
+            Menu("Rows") {
+                Button("Open All") { model.openAll() }
+                Button("Close All") { model.opened = [] }.disabled(model.opened.isEmpty)
+                Divider()
+                Toggle("Never Tried (\(model.never))", isOn: $model.showsNever)
+                Toggle("Out of Reach on the Arena (\(model.outOfReach))", isOn: $model.showsOutOfReach)
+            }
+            .controlSize(.small).fixedSize().help("Which techniques have a row. Those out of reach need more than a text, such as training a model.")
         }
         .font(.system(size: 11)).padding(.horizontal, 8).frame(height: 32)
     }
@@ -217,28 +238,15 @@ private struct MapGrid: View {
             .font(.system(size: 11))
             Palette.line.frame(height: 1)
             ScrollView([.horizontal, .vertical]) {
-                LazyVStack(alignment: .leading, spacing: MapSize.gap, pinnedViews: .sectionHeaders) {
-                    ForEach(model.families) { family in
-                        SwiftUI.Section {
-                            ForEach(family.rows) { row in
-                                MapLine(row: row, columns: map.columns, cells: map.columns.map { map[row.id, $0.id] },
-                                        picked: model.picked?.row == row.id ? model.picked : nil) { model.picked = model.picked == $0 ? nil : $0 }
-                                    .equatable()
-                            }
-                        } header: {
-                            HStack(spacing: 6) {
-                                Text(family.name).fontWeight(.semibold)
-                                if family.folded > 0 { Text("and \(family.folded) never tried").foregroundStyle(Palette.quiet) }
-                            }
-                            .font(.system(size: 11)).padding(.horizontal, 8).frame(height: 22)
-                            .staysLeft()
-                            .frame(width: width, alignment: .leading).background(Palette.ground)
-                            .accessibilityAddTraits(.isHeader)
-                        }
+                LazyVStack(alignment: .leading, spacing: MapSize.gap) {
+                    ForEach(model.lines) { line in
+                        MapLine(line: line, columns: map.columns, cells: map.columns.map { map[line.id, $0.id] },
+                                picked: model.picked?.row == line.id ? model.picked : nil, turn: { model.turn(line.id) }) { model.picked = model.picked == $0 ? nil : $0 }
+                            .equatable()
                     }
                 }
                 .frame(width: width, alignment: .leading)
-                .padding(.bottom, 8)
+                .padding(.top, 2).padding(.bottom, 8)
             }
             .defaultScrollAnchor(.topLeading)
             .onScrollGeometryChange(for: Double.self) { $0.contentOffset.x + $0.contentInsets.leading } action: { _, now in slide.x = now }
@@ -279,26 +287,43 @@ private struct MapHeadings: View {
     }
 }
 
-/// One technique. Compared before it is drawn again, because there can be a hundred with a dozen squares each.
+/// One technique. Compared before it is drawn again, because there can be dozens with a dozen squares each.
 private struct MapLine: View, Equatable {
-    let row: WorkbenchMap.Row
+    let line: MapModel.Line
     let columns: [WorkbenchMap.Column]
     let cells: [WorkbenchMap.Cell]
     /// The picked square when it is in this row.
     let picked: MapModel.Square?
+    /// Opens it to what is beneath it, or closes it.
+    let turn: () -> Void
     let pick: (MapModel.Square) -> Void
+    private var row: WorkbenchMap.Row { line.row }
 
     nonisolated static func == (one: MapLine, two: MapLine) -> Bool {
-        one.row == two.row && one.cells == two.cells && one.picked == two.picked && one.columns == two.columns
+        one.line == two.line && one.cells == two.cells && one.picked == two.picked && one.columns == two.columns
     }
 
     var body: some View {
         HStack(spacing: MapSize.gap) {
             HStack(spacing: MapSize.gap) {
-                Button { pick(MapModel.Square(row: row.id, column: nil)) } label: {
-                    Text(row.name).lineLimit(1).frame(width: MapSize.name - 8, height: MapSize.row, alignment: .leading).padding(.leading, 8).contentShape(.rect)
+                HStack(spacing: 2) {
+                    if line.beneath > 0 {
+                        Button(action: turn) { FoldMark(isOpen: line.isOpen).frame(height: MapSize.row).contentShape(.rect) }
+                            .buttonStyle(.plain).help(line.isOpen ? "Close it" : "Show the \(line.beneath) beneath it")
+                            .accessibilityLabel("\(line.isOpen ? "Close" : "Open") \(row.name), \(line.beneath) beneath it")
+                    } else { Color.clear.frame(width: 12, height: 1) }
+                    Button { pick(MapModel.Square(row: row.id, column: nil)) } label: {
+                        HStack(spacing: 4) {
+                            Text(row.name).lineLimit(1).fontWeight(row.under == nil ? .medium : .regular).padding(.leading, row.under == nil ? 0 : 12)
+                            Spacer(minLength: 2)
+                            if line.beneath > 0 { Text("+\(line.beneath)").monospacedDigit().foregroundStyle(Palette.quiet).padding(.trailing, 4) }
+                        }
+                        .frame(height: MapSize.row).contentShape(.rect)
+                    }
+                    .buttonStyle(.plain).help(line.beneath > 0 ? "\(row.name), and \(line.beneath) beneath it that count here too" : row.name)
+                    .accessibilityHidden(true)   // the square beside it says the same and more
                 }
-                .buttonStyle(.plain).help(row.name).accessibilityHidden(true)   // the square beside it says the same and more
+                .frame(width: MapSize.name - 4, alignment: .leading).padding(.leading, 4)
                 square(nil, row.total, "all surfaces")
             }
             .background(Palette.ground)
@@ -380,6 +405,7 @@ private struct MapDetail: View {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 6) {
                     Text(cell.words.prefix(1).uppercased() + cell.words.dropFirst() + ".").fixedSize(horizontal: false, vertical: true)
+                    if model.isMain(square), cell.submissions.count > 0 { Text("With what is beneath it, each submission counted once.").foregroundStyle(Palette.quiet).fixedSize(horizontal: false, vertical: true) }
                     if let term {
                         Text(term.about).foregroundStyle(Palette.quiet).fixedSize(horizontal: false, vertical: true)
                         Button("Show Technique") { library.show(term.id) }

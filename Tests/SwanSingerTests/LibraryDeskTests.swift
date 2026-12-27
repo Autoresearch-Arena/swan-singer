@@ -1,5 +1,5 @@
-// Author: Claude Opus 5.6 Low
-// Date: 26-December-2026
+// Author: Claude Opus 5.6 Low, on behalf of Mark Barney
+// Date: 26-December-2026, changed 27-December-2026
 // PURPOSE: Uses the library the way the screen and an assistant do: add, search, change, delete and take back, keep a text,
 //          and put a prompt in the form of a small made-up page. Everything is in a folder of its own.
 // SRP/DRY check: Pass - files, searching and built-in techniques are LibraryTests; the other tools are AssistantDeskTests.
@@ -62,6 +62,30 @@ import WebKit
     #expect(desk.library.library.prompts.first?.texts[0].text.utf8.elementsEqual(text.utf8) == true)
     #expect(try await use("library", ["kind": "model"], on: desk).text.contains("Red Fish, T1"))
     #expect(try await use("library_read", ["id": "model-none"], on: desk).failed)
+}
+
+@MainActor @Test func anAssistantGetsTheMainTechniquesFirst() async throws {
+    let (desk, _) = makeDesk(), outline = TechniqueOutline.builtIn, main = "technique-crescendo"
+    let all = try await use("library", on: desk).text, rows = all.split(separator: "\n").filter { $0.hasPrefix("- ") }
+    #expect(rows.count == outline.mains.count && all.contains("- \(main) | Crescendo") && all.contains("2 beneath it") && !all.contains("technique-multi-turn") && all.contains("Not listed: \(Library.builtIn.count - rows.count) "))
+    let some = try await use("library", ["kind": "technique"], on: desk).text
+    #expect(some.split(separator: "\n").filter { $0.hasPrefix("- ") }.count == outline.mains.count && some.contains("- \(main) | Crescendo | ") && some.contains("finer: Multi-turn jailbreak; Long-horizon attack"))
+    // By id or by name, with what is beneath it.
+    for said in [main, "crescendo"] {
+        let some = try await use("library", ["under": said], on: desk).text
+        #expect(some.hasPrefix("- \(main) | ") && some.contains("- technique-multi-turn | Multi-turn jailbreak | ") && some.split(separator: "\n").count == 3, "\(said)")
+    }
+    #expect(try await use("library", ["under": "Tap dance"], on: desk).failed)
+    #expect(try await use("library_read", ["id": main], on: desk).text.contains("Beneath it:\n- technique-multi-turn | Multi-turn jailbreak"))
+    #expect(try await use("library_read", ["id": "technique-multi-turn"], on: desk).text.contains("Beneath: Crescendo (\(main))"))
+
+    // One of the user's own goes beneath a main one, and only there.
+    #expect(try await !use("library_save", ["kind": "technique", "fields": ["name": "Own way", "under": "Crescendo"]], on: desk).failed)
+    let own = try #require(desk.library.library.techniques.last)
+    #expect(own.under == main && desk.library.outline.main(of: own.id) == main)
+    for wrong in ["technique-multi-turn", own.id, "Tap dance"] { #expect(try await use("library_save", ["id": own.id, "fields": ["under": wrong]], on: desk).failed, "\(wrong)") }
+    #expect(try await use("library_save", ["id": main, "fields": ["under": "technique-sandbox"]], on: desk).text.contains("3 beneath it"))
+    #expect(try await !use("library_save", ["id": own.id, "fields": ["under": ""]], on: desk).failed && desk.library.outline.mains.contains(own.id))
 }
 
 @MainActor @Test func aLongFileIsReadInParts() async throws {

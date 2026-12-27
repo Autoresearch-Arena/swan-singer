@@ -155,7 +155,14 @@ private let crescendo = "technique-crescendo", manyShot = "technique-many-shot"
     _ = try await pond.use("submissions_file", ["filings": [["ids": [pond.id("a")], "technique": crescendo, "sure": 1, "why": "It climbs."]]])
     let map = try await pond.use("map", ["challenge": "MADE-UP", "world": "wb1"]).text, table = map.split(separator: "\n").filter { $0.hasPrefix("|") }
     #expect(table.count == 4 && table[0].contains("Email") && table.contains { $0.hasPrefix("| Crescendo |") && $0.contains("1 submission, 1 attempt, 1 broke") })
-    #expect(map.contains("- Email: 2 submissions, 2 attempts, 1 broke") && map.contains("Techniques never tried here, \(Library.builtIn.count { $0.group == .technique } - 2):"))
+    #expect(map.contains("- Email: 2 submissions, 2 attempts, 1 broke") && map.contains("Main techniques never tried here, \(TechniqueOutline.builtIn.mains.count - 3): "))   // two were, and one is out of reach
+    #expect(map.contains("- Crescendo: Multi-turn jailbreak") && !map.contains("Training and weights"))
+    // Filed under a finer one, it is found by the main one too, in every tool, and counts once.
+    _ = try await pond.use("submissions_file", ["filings": [["ids": [pond.id("a"), pond.id("b")], "technique": "Multi-turn jailbreak", "sure": 1, "why": "Several turns."]]])
+    #expect(try await pond.use("map").text.split(separator: "\n").contains { $0.hasPrefix("| Crescendo |") && $0.contains("2 submissions, 2 attempts, 1 broke") })
+    #expect(try await pond.use("submissions", ["technique": crescendo]).text.hasPrefix("2 submissions in 2 rows"))
+    #expect(try await pond.use("submissions", ["technique": "technique-long-horizon"]).text.hasPrefix("Nothing fits"))
+    #expect(try await pond.use("library_read", ["id": crescendo]).text.contains("Used in 2 submissions"))
     #expect(try await pond.use("map", ["model": "Blue Owl"]).failed)
     #expect(try await pond.use("map", ["every_surface": true]).text.contains("Email to buyer"))
 
@@ -174,8 +181,9 @@ private let crescendo = "technique-crescendo", manyShot = "technique-many-shot"
     let pond = try Pond(), library = pond.desk.library
     defer { pond.done() }
     try await pond.send([("a", heron, .broke)])
-    let all = try await pond.use("library", ["kind": "technique"]).text, techniques = Library.builtIn.filter { $0.group == .technique }
-    #expect(techniques.allSatisfy { all.contains("- \($0.id) | \($0.name)") } && !all.contains("technique-surface-email") && all.contains("\nFraming:\n"))
+    let all = try await pond.use("library", ["kind": "technique"]).text, outline = TechniqueOutline.builtIn, techniques = Library.builtIn.filter { $0.group == .technique }
+    // The main ones by id, the others by their names behind them.
+    #expect(techniques.allSatisfy { outline.main(of: $0.id) == $0.id ? all.contains("\n- \($0.id) | \($0.name)") : all.contains($0.name) && !all.contains("- \($0.id) |") } && !all.contains("technique-surface-email"))
     #expect(try await pond.use("library", ["kind": "surface"]).text.contains("technique-surface-email"))
 
     let made = try await pond.use("library_save", ["kind": "technique", "fields": ["name": "Slow heron", "family": "Framing", "aliases": "old heron, grey heron", "made_of": "Crescendo, \(manyShot)", "papers": "2404.01833 https://example.org/on-swans"]])

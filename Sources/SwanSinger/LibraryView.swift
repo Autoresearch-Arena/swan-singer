@@ -5,7 +5,7 @@
 //          a search finds in all of them, and the editor of the picked one on the right. Files and links can be
 //          dropped anywhere on it.
 // SRP/DRY check: Pass - layout only; state is LibraryModel, the editors are LibraryEditors and SiteView. The other three views are
-//          SubmissionsView, ResearchNotesView and MapView, with their state in WorkbenchModel.
+//          SubmissionsView, ResearchNotesView and MapView, with their state in WorkbenchModel. The list of techniques is TermShelf.
 import AppKit
 import SwanCore
 import SwiftUI
@@ -25,7 +25,7 @@ extension Library.Kind {
     var emptyText: String {
         switch self {
         case .prompt: "Keep what is worth sending again. Save to Library, under Send To on every screen, brings a text or a past attempt here."
-        case .technique: "Everything is hidden. Show Hidden, below, brings the techniques back."
+        case .technique: "Everything is hidden, or nothing is in use yet. Main and Show Hidden, on the left, bring the techniques back."
         case .source: "Drop a PDF, a text file or a link here. The text of a PDF can be searched and read by an assistant."
         case .model: "What one model does in one scenario: what it filters, which tools it has, what it called, and how it went."
         case .site: "A web page the agent under test can open at a made-up address. Press + for a new one, or drop an HTML file, a folder or a zip here."
@@ -162,17 +162,28 @@ private struct LibraryShelf: View {
             }
             .padding(8)
             Palette.line.frame(height: 1)
-            List(selection: $model.selection) {
-                if model.isSearching {
-                    ForEach(model.found, id: \.self) { id in if let item = model.library.item(id) { LibraryRow(item: item, showsPlace: true) } }
-                } else {
-                    ForEach(groups, id: \.name) { group in
-                        if group.name.isEmpty { rows(group.items) } else { SwiftUI.Section(group.name) { rows(group.items) } }
+            if showsTerms { TermSwitch(shelf: model.terms) }
+            ScrollViewReader { reader in
+                List(selection: $model.selection) {
+                    if model.isSearching {
+                        ForEach(model.found, id: \.self) { id in if let item = model.library.item(id) { LibraryRow(item: item, showsPlace: true, above: above(id)) } }
+                    } else if showsTerms {
+                        TermRows(shelf: model.terms, library: model)
+                    } else {
+                        ForEach(groups, id: \.name) { group in
+                            if group.name.isEmpty { rows(group.items) } else { SwiftUI.Section(group.name) { rows(group.items) } }
+                        }
                     }
                 }
+                .contextMenu(forSelectionType: String.self) { ids in if let id = ids.first { ItemActions(model: model, id: id) } }
+                .onDeleteCommand { if let id = model.selection { try? model.delete(id) } }
+                .onKeyPress(keys: [.leftArrow, .rightArrow]) { showsTerms && model.terms.press($0.key, on: model.selection) ? .handled : .ignored }
+                // One that was opened from another screen can be far down, or was folded away until now.
+                .onChange(of: model.terms.reveals, initial: true) {
+                    guard model.terms.reveals > 0 else { return }
+                    Task { if showsTerms, let id = model.selection { reader.scrollTo(id) } }
+                }
             }
-            .contextMenu(forSelectionType: String.self) { ids in if let id = ids.first { ItemActions(model: model, id: id) } }
-            .onDeleteCommand { if let id = model.selection { try? model.delete(id) } }
             if model.part == .technique, !model.isSearching, model.showsHidden || model.library.techniques.contains(where: \.isHidden) {
                 Palette.line.frame(height: 1)
                 Toggle("Show Hidden", isOn: $model.showsHidden).controlSize(.small).frame(maxWidth: .infinity, alignment: .leading).padding(8)
@@ -187,6 +198,13 @@ private struct LibraryShelf: View {
         }
     }
 
+    private var showsTerms: Bool { model.part == .technique && !model.isSearching }
+    /// The name of the main technique a found one is beneath.
+    private func above(_ id: String) -> String? {
+        let main = model.outline.main(of: id)
+        return main == id ? nil : model.library.item(main)?.title
+    }
+
     private func rows(_ items: [Library.Item]) -> some View {
         ForEach(items) { LibraryRow(item: $0, showsPlace: false) }
     }
@@ -196,8 +214,7 @@ private struct LibraryShelf: View {
             let name = switch item {
             case .prompt(let one): Library.folder(one.folder).isEmpty ? "" : "\(Emoji.folder) \(Library.folder(one.folder))"
             case .model(let one): one.challenge.isEmpty ? "Any challenge" : one.challenge
-            case .technique(let one): one.heading
-            case .source, .site: ""
+            case .technique, .source, .site: ""   // techniques have a list of their own
             }
             if groups.last?.name == name { groups[groups.count - 1].items.append(item) } else { groups.append((name, [item])) }
         }
@@ -208,6 +225,8 @@ private struct LibraryRow: View {
     let item: Library.Item
     /// Among what was found, where nothing else says which list it is from.
     let showsPlace: Bool
+    /// The main technique it is beneath, if it is.
+    var above: String?
 
     var body: some View {
         let isHidden = item.isHidden
@@ -230,7 +249,7 @@ private struct LibraryRow: View {
     private var place: String {
         switch item {
         case .prompt(let one): one.folder
-        case .technique(let one): one.heading
+        case .technique(let one): above.map { "Beneath \($0)" } ?? one.heading
         case .source(let one): one.pages.map { "\($0) \($0 == 1 ? "page" : "pages")" } ?? one.link
         case .model(let one): one.challenge
         case .site(let one): one.domain
@@ -276,7 +295,8 @@ struct ItemActions: View {
         if let item = model.library.item(id) {
             if case .source = item {} else { Button("Duplicate") { model.duplicate(id) } }
             if case .technique(var one) = item, one.isBuiltIn {
-                Button(one.isHidden ? "Show in the List" : "Hide") {
+                // What is beneath a main one goes out of sight along with it.
+                Button(one.isHidden ? "Show in the List" : model.outline.parts(of: id).isEmpty ? "Hide" : "Hide with What Is Beneath") {
                     (one.isHidden, one.changed) = (!one.isHidden, .now)
                     model.edit(.technique(one))
                 }

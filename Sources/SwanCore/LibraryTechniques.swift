@@ -14,7 +14,7 @@ extension Library {
 
 extension Library.Technique {
     private enum CodingKeys: CodingKey {
-        case id, name, about, when, example, tags, needsEncoding, isHidden, changed, group, family, aliases, origin, parents, papers
+        case id, name, about, when, example, tags, needsEncoding, isHidden, changed, group, family, under, aliases, origin, parents, papers
     }
 
     public init(from decoder: any Decoder) throws {
@@ -33,6 +33,8 @@ extension Library.Technique {
         let from = Glossary.shared.term(id) ?? self
         group = try box.decodeIfPresent(Library.Group.self, forKey: .group) ?? from.group
         family = try box.decodeIfPresent(String.self, forKey: .family) ?? from.family
+        under = try box.decodeIfPresent(String.self, forKey: .under) ?? from.under
+        isOutOfReach = from.isOutOfReach
         aliases = try box.decodeIfPresent([String].self, forKey: .aliases) ?? from.aliases
         origin = try box.decodeIfPresent(Library.Origin.self, forKey: .origin) ?? from.origin
         parents = try box.decodeIfPresent([String].self, forKey: .parents) ?? from.parents
@@ -57,6 +59,7 @@ extension Library.Technique {
         }
         try keep(\.group, .group)
         try keep(\.family, .family)
+        try keep(\.under, .under)
         try keep(\.aliases, .aliases)
         try keep(\.origin, .origin)
         try keep(\.parents, .parents)

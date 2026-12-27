@@ -41,6 +41,8 @@ final class WorkbenchModel {
     }
 
     private(set) var contents = WorkbenchContents()
+    /// Counted once for each reading and each change in what is under what, because the shelf asks at every click.
+    @ObservationIgnored private var counted: (version: Int, outline: TechniqueOutline, uses: [String: TermUse])?
     /// False until it has been read once, so "nothing yet" is not said too early.
     private(set) var hasRead = false
     private(set) var work: Work?
@@ -70,7 +72,7 @@ final class WorkbenchModel {
     let reader = NoteListModel()
     let map = MapModel()
 
-    @ObservationIgnored weak var library: LibraryModel?
+    @ObservationIgnored weak var library: LibraryModel? { didSet { library?.terms.bench = self } }
     /// The folder of saved results, or nil when none was chosen.
     @ObservationIgnored var results: () -> URL? = { nil }
     /// Told what markers turned into in all of your attempts, once after every start and whenever more was found.
@@ -322,6 +324,15 @@ final class WorkbenchModel {
         }.value
     }
 
+    /// How much stands under each technique, with what is beneath it.
+    var uses: [String: TermUse] {
+        let contents = contents, outline = library?.outline ?? .builtIn
+        if let counted, counted.version == contents.version, counted.outline == outline { return counted.uses }
+        let uses = contents.uses(outline)
+        counted = (contents.version, outline, uses)
+        return uses
+    }
+
     // MARK: Changing
 
     /// Files or suggests several things at once, and proposes names. The rules on who may change what are the workbench's; the
@@ -429,6 +440,9 @@ final class WorkbenchModel {
         let parents = terms.filter { proposal.parents.contains($0.id) }
         (one.name, one.about, one.parents) = (proposal.name, proposal.about, parents.map(\.id))
         (one.origin, one.family) = (parents.isEmpty ? .observed : .hybrid, parents.first?.family ?? "")
+        // Made of parts of one main technique, it belongs there too. Any other stands by itself.
+        let outline = TechniqueOutline(terms), above = Set(parents.map { outline.main(of: $0.id) })
+        if above.count == 1, let main = above.first, outline.mains.contains(main) { one.under = main }
         return one
     }
 

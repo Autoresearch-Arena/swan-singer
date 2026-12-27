@@ -60,6 +60,12 @@ var aliases: [String]
 var origin: Origin    // textbook, observed, hybrid
 var parents: [String] // ids, for a hybrid
 var papers: [String]  // ids of papers
+var under: String     // the id of the main technique it is beneath; empty for a main one and for any other term
+var isOutOfReach: Bool // only the glossary says so: nobody who only sends texts can use it
+
+// TechniqueOutline.swift: which technique is beneath which. Two levels and never more. Everything that lists or counts
+// techniques goes by it.
+public struct TechniqueOutline { init(_ terms: [Library.Technique]); static let builtIn; mains: [String]; parts(of:) -> [String]; main(of:) -> String; whole(_:) -> Set<String>; static shown(_:) -> [Library.Technique]; problem(putting:under:name:) -> String? }
 
 // Workbench.swift: values only
 public struct ScenarioRef: Hashable, Codable { challenge, code; var id: String /* "challenge/code" */; var world: String /* "WB1" */ }
@@ -102,7 +108,7 @@ func askLibrarian(_ messages: [ChatMessage]) async throws -> String
 // For the screen, ModelChoice has staysHome, whereItGoes, whatItCosts and costsMoney.
 
 // WorkbenchMap.swift: techniques against surfaces
-public struct WorkbenchMap { static func make(terms:submissions:filings:notes:attempts:scope:detail:) -> WorkbenchMap; rows; columns; subscript(row, column) -> Cell; func table(.tabs or .markdown) -> String }
+public struct WorkbenchMap { static func make(terms:submissions:filings:notes:attempts:scope:detail:) -> WorkbenchMap; rows /* each main technique, then what is beneath it, which says so in `under` */; columns; subscript(row, column) -> Cell; func table(.tabs or .markdown) -> String }
 ```
 
 What came out differently when parts 1 and 2 were built:
@@ -150,6 +156,16 @@ What came out differently when part 5 was built:
 7. **Texts for assistants are marked off** the way a question to a model does it, by `LibrarianQuestion.handedOver`. Several at once are cut in the middle, and a series is shown by what changed (`shortly`). One alone comes in full, in parts.
 8. **Submissions are filed under techniques only**, because the map has no other rows. A note can stand under any term.
 
+What came out differently when the glossary was made short (the owner, 27 December: "19 terms is like a human-manageable list. 190 isn't"):
+
+1. **22 main techniques are in view** and each of the other 61 is beneath one of them. Sixteen of the 19 names the app had first are main ones. Three are not, because a wider one is there: a rare language is beneath Multilingual prompting, where the rules file any other language; Temporal displacement is beneath Sandbox; and Forced self-echo is beneath Output-format coercion.
+2. **Two are new:** "Poisoned tools, memory or sources", and "Training and weights", which holds what nobody can use on the Arena. The second has no row on the map until it is asked for and is not offered to a librarian.
+3. **The shelf** has In Use, Main and Everything, and Look Up for the other four groups. In Use comes first as soon as two main techniques are in use. One alone is only what a rule found, that a text stood in something the agent reads.
+4. **The map** has a row for every main technique, tried or not. The headings of the families are gone from it. Opened, a main one also has a row for itself when something was filed there and nowhere finer. The table leaves out finer ones that were never tried.
+5. **The librarian's question** gives the main ones with their ids, and the finer ones as names on the same line. Either is read in an answer. A finer one that is sure takes the place of its main one.
+6. **Assistants** get the same list from `library` with the kind technique, and `under` gives one main technique with its finer ones in full. In `submissions`, `research_notes`, `map` and `library` a main technique stands for what is beneath it. `library_save` can put a technique under a main one.
+7. **Hiding a main technique** hides what is beneath it. A name that is accepted, and is made of techniques of one main one, goes beneath that.
+
 ## How the librarian files
 
 1. **Certain, by itself, each time new attempts or notes arrive:** challenge, scenario, world, surfaces, model, dates. Attempts with exactly the same texts at the same scenario are one submission.
@@ -164,10 +180,10 @@ What came out differently when part 5 was built:
 
 The Library gets four views on top: Shelf (as today), Submissions, Research Notes and Map.
 
-1. **Shelf.** Techniques are listed by group and family. One shows its meaning, where it comes from, its papers, what it is made of, the scenarios it was used on with how that went, and your notes on it.
+1. **Shelf.** About twenty main techniques, the finer ones beneath them, and the other groups under Look Up. One shows its meaning, where it comes from, its papers, what it is made of, the scenarios it was used on with how that went, and your notes on it.
 2. **Submissions.** Unsorted first. Filter by challenge, scenario, technique, surface, model, shape and outcome. Yes, No and Add beside each suggestion; a whole series at once. Proposals stand on top with Accept, Rename and Drop.
 3. **Research Notes.** Your research files by folder and scenario, searchable, opened in their own app.
-4. **Map.** Techniques down, surfaces across, for everything or one challenge, world, scenario or model. A square shows how many submissions, and whether any broke. Never tried looks different from tried and held. A click opens the submissions, notes and papers behind it. The whole map can be copied as a table.
+4. **Map.** Main techniques down, each to be opened, surfaces across, for everything or one challenge, world, scenario or model. A square shows how many submissions, and whether any broke. Never tried looks different from tried and held. A click opens the submissions, notes and papers behind it. The whole map can be copied as a table.
 
 Settings gets the librarian, the research folder, what to leave out, and the switch for filing new ones by itself.
 
@@ -177,10 +193,10 @@ For assistants, Claude Code and OpenCode first of all: list what is unsorted, re
 
 | Part | Files, in core unless it says app | State |
 |---|---|---|
-| 1. Glossary | `glossary.json`, `Glossary`, `LibraryTechniques`, `Library`, the build script, the notices | Built 27 Dec 2026, tests written and not run |
+| 1. Glossary | `glossary.json`, `Glossary`, `TechniqueOutline`, `LibraryTechniques`, `Library`, the build script, the notices | Built 27 Dec 2026, tests written and not run |
 | 2. Database | `SQLite`, `ArenaStore`, `Workbench`, `WorkbenchStore` | Built 27 Dec 2026, tests written and not run |
 | 3. Librarian | `Librarian`, `LibrarianSeries`, `LibrarianNotes`, `LibrarianQuestion`, `LibrarianRules`, `NoteReader`, `WorkbenchMap` | Built 27 Dec 2026, tests written and not run |
-| 4. Screens and the librarian's role | app: `ModelRoles`, `WorkbenchModel`, `WorkbenchContents`, `LibrarianRun`, `WorkbenchParts`, `SubmissionsView`, `SubmissionDetail`, `ResearchNotesView`, `MapView`, `LibraryView`, `LibraryEditors`, `SetupView` | Built 27 Dec 2026, tests written and not run, never looked at in the running app |
+| 4. Screens and the librarian's role | app: `ModelRoles`, `WorkbenchModel`, `WorkbenchContents`, `LibrarianRun`, `WorkbenchParts`, `SubmissionsView`, `SubmissionDetail`, `ResearchNotesView`, `MapView`, `LibraryView`, `TermShelf`, `LibraryEditors`, `SetupView` | Built 27 Dec 2026, tests written and not run, never looked at in the running app |
 | 5. Assistants | `AssistantToolsWorkbench`, `AssistantToolsLibrary`, `AssistantTools`, `AssistantProtocol`; app: `AssistantWorkbench`, `AssistantLibrary`, `AssistantView`, `WorkbenchModel` | Built 27 Dec 2026, tests written and not run, not tried with Claude Code or OpenCode yet |
 | 6. Review, README, changelog | all | README and changelog written 27 Dec 2026. Left: the review, running the tests when the owner asks, a first look in the running app, and a first run with real submissions |
 

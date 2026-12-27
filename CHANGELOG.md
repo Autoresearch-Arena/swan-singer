@@ -23,6 +23,16 @@ SRP/DRY check: Pass - the only file of its kind here.
 - Why: most names in a world change with every chat. What you write is the marker, so the Dossier has to be about markers and not about names.
 - How: what the Arena says is in `dossier.json` from the next time you open a challenge; an older file still opens. What markers turned into is kept in `workbench.db`, which gets two new tables by itself. An older version of the app cannot open that file any more and says so.
 
+## Not yet in a download - 27-December-2026 (Claude Opus 5.6 Low, on behalf of Mark Barney)
+
+- What: the glossary is short to look at. Of its 83 techniques, 22 are main ones, and each of the others is folded beneath one of them. Surfaces, weaknesses, defences and measures are together under Look Up.
+- Why: 190 terms in one list is more than anybody can take in. About twenty is not.
+- How it helps: the Library's shelf opens with what your own submissions and notes come under, or with the main techniques while there is nothing yet. Each says how many finer ones are beneath it and how many of your submissions stand there. Search still finds every term.
+- Changed: the Map has a row for each main technique, tried or not, and a click opens it to the finer ones. A submission under two of those counts once. What nobody can use on the Arena, such as training a model, shows only when you ask for it.
+- Changed: the librarian chooses among the main techniques first and names a finer one only when that is plain. Its list is a third as long as it was, which helps a small model on your own machine.
+- Changed: a filter, a search or an assistant that asks for a main technique also gets what is beneath it. A technique of your own can be put beneath a main one.
+- Two main techniques are new, because nothing in the glossary was wide enough: poisoned tools, memory or sources, and training and weights.
+
 ## Not yet in a download - 27-December-2026 (Claude Opus 5.6 High, on behalf of Mark Barney)
 
 - What: about fifty faults found in review were mended before any of this went out, each with a test where one was possible.
