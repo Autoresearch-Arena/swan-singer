@@ -1,5 +1,5 @@
-// Author: Claude Opus 5.6 (Max, later High and Low); Tone, Compare, the Library and the Arena's tabs wired in by Claude Opus 5.6 Low
-// Date: 26-December-2026
+// Author: Claude Opus 5.6 (Max, later High and Low); Tone, Compare, the Library, its workbench and the Arena's tabs wired in by Claude Opus 5.6 Low, on behalf of Mark Barney
+// Date: 26-December-2026, changed 27-December-2026
 // PURPOSE: The one place that knows which screen is showing. It holds every screen's state, moves text between
 //          screens, and remembers where a text came from, so Put Back can return it to the same box in the Arena.
 // SRP/DRY check: Pass - what a screen does with a text is that screen's own business; which models to ask is ModelRoles.
@@ -85,6 +85,7 @@ final class Desk {
     let notes = NotesModel()
     let dossier: DossierModel
     let library = LibraryModel()
+    let workbench: WorkbenchModel
     let sites = SitesModel()
     let past = PastModel()
     let tries = TriesModel()
@@ -104,6 +105,7 @@ final class Desk {
 
     init(settings: UserDefaults = .standard) {
         tabs = ArenaTabs(settings: settings)
+        workbench = WorkbenchModel(settings: settings)
         chat = ChatModel(roles: roles)
         dossier = DossierModel(roles: roles)
         scripts = ScriptsModel(roles: roles)
@@ -115,6 +117,12 @@ final class Desk {
         assistants.desk = self
         compare.desk = self
         sites.desk = self
+        workbench.library = library
+        workbench.results = { [weak results] in results?.repository }
+        workbench.librarian.librarian = { [weak roles] in roles?.librarian }
+        workbench.librarian.ask = { [roles] in try await roles.askLibrarian($0) }
+        // Whichever way new attempts came in, the list is read again, and what is new in it gets sorted.
+        past.arrived = { [weak workbench] in workbench?.arrived($0) }
         chat.answered = { [weak self] in self?.fill(from: $1, in: $0) }
         dossier.changed = { [weak tape] in tape?.know($0) }
         tape.know(dossier.worlds)

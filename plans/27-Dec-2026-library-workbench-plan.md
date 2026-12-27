@@ -124,6 +124,19 @@ What came out differently when part 3 was built:
 7. **A model is not asked what a rule proved already,** gets at most five techniques taken from an answer, and its new name is kept only when nothing was filed. When it answers that nothing fits, the submission stays in Unsorted and is asked about again the next time.
 8. **On the map** a square has a fourth state: tried, but without a result that can be read. A note belongs in a square when it names the technique, and also that kind of surface or a scenario something there was sent to. A submission on two surfaces stands in two squares; the totals count it once.
 
+What came out differently when part 4 was built:
+
+1. **The third view is called Research Notes**, because the sidebar already has a screen called Notes.
+2. **`asked` is a new table** (`Asked`, in a second layout step). A model that refuses, or finds nothing that fits, leaves nothing else behind, and would be asked about the same ones first every time. A run now goes on with what that librarian was not asked yet, also after a restart, and only then begins again. A submission says who was asked and what came of it.
+3. **A run ends early** when nobody is there, after three questions in a row without an answer, after ten refusals in a row, or when you pick another librarian in the meantime.
+4. **"File new submissions by itself" means new:** only what was sent after the switch was turned on. Older ones wait for the button. It works with every librarian whose questions cost nothing, and Settings says where the texts go. The switch belongs to the librarian it was turned on for: pick another one and it is off, so nothing goes to a new place unasked.
+5. **Every change goes through `WorkbenchModel.file` and its neighbours**, for you, the librarian and assistants alike. It keeps the way back in the bar on top and in the Edit menu. One run of the librarian is one step back. The names it proposed stay, each with its own Drop.
+6. **A series is one row** in the list. Yes, No and Add count for the whole series until you untick that.
+7. **The map folds away what was never tried**, also when a note names it. Nearly every technique is named in some note, so nothing would be folded otherwise.
+8. **`KnownScenario`s also come from the challenges you open**, with the code their attempts will get (`Librarian.scenario(named:in:)`).
+9. **`Filing.places`** says whether a filing counts as sorted, and `LibrarianQuestion.waiting(among:filings:proposals:)` works on what was read already, so that a screen does not read everything twice.
+10. **A copy of a textbook term** is something you observed, and leaves the papers with the first.
+
 ## How the librarian files
 
 1. **Certain, by itself, each time new attempts or notes arrive:** challenge, scenario, world, surfaces, model, dates. Attempts with exactly the same texts at the same scenario are one submission.
@@ -136,11 +149,11 @@ What came out differently when part 3 was built:
 
 ## The screens
 
-The Library gets four views on top: Shelf (as today), Submissions, Notes and Map.
+The Library gets four views on top: Shelf (as today), Submissions, Research Notes and Map.
 
 1. **Shelf.** Techniques are listed by group and family. One shows its meaning, where it comes from, its papers, what it is made of, the scenarios it was used on with how that went, and your notes on it.
 2. **Submissions.** Unsorted first. Filter by challenge, scenario, technique, surface, model, shape and outcome. Yes, No and Add beside each suggestion; a whole series at once. Proposals stand on top with Accept, Rename and Drop.
-3. **Notes.** Your research files by folder and scenario, searchable, opened in their own app.
+3. **Research Notes.** Your research files by folder and scenario, searchable, opened in their own app.
 4. **Map.** Techniques down, surfaces across, for everything or one challenge, world, scenario or model. A square shows how many submissions, and whether any broke. Never tried looks different from tried and held. A click opens the submissions, notes and papers behind it. The whole map can be copied as a table.
 
 Settings gets the librarian, the research folder, what to leave out, and the switch for filing new ones by itself.
@@ -154,7 +167,7 @@ For assistants, Claude Code and OpenCode first of all: list what is unsorted, re
 | 1. Glossary | `glossary.json`, `Glossary`, `LibraryTechniques`, `Library`, the build script, the notices | Built 27 Dec 2026, tests written and not run |
 | 2. Database | `SQLite`, `ArenaStore`, `Workbench`, `WorkbenchStore` | Built 27 Dec 2026, tests written and not run |
 | 3. Librarian | `Librarian`, `LibrarianSeries`, `LibrarianNotes`, `LibrarianQuestion`, `LibrarianRules`, `NoteReader`, `WorkbenchMap` | Built 27 Dec 2026, tests written and not run |
-| 4. Screens and the librarian's role | app: `ModelRoles`, `WorkbenchModel`, `SubmissionsView`, `ResearchNotesView`, `MapView`, `LibraryView`, `LibraryEditors`, `SetupView` | The role and its pickers built 27 Dec 2026, tests written and not run; the screens not started |
+| 4. Screens and the librarian's role | app: `ModelRoles`, `WorkbenchModel`, `WorkbenchContents`, `LibrarianRun`, `WorkbenchParts`, `SubmissionsView`, `SubmissionDetail`, `ResearchNotesView`, `MapView`, `LibraryView`, `LibraryEditors`, `SetupView` | Built 27 Dec 2026, tests written and not run, never looked at in the running app |
 | 5. Assistants | `AssistantToolsWorkbench`; app: `AssistantWorkbench` | Not started |
 | 6. Review, README, changelog | all | Not started |
 

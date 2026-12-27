@@ -58,10 +58,15 @@ public enum LibrarianQuestion {
     /// first, and inside a series the oldest first. Left out is what somebody has filed, what already has a suggestion of a
     /// model or an assistant, and what stands behind a proposed name, because all of that waits for you.
     public static func waiting(in store: WorkbenchStore) throws -> [[Submission]] {
-        let suggested = try store.filings().filter { $0.state == .suggested && $0.by != .rule }.map(\.subject.id)
-        let placed = Set(suggested).union(try store.proposals().flatMap(\.submissions))
+        waiting(among: try store.unsorted(), filings: try store.filings(), proposals: try store.proposals())
+    }
+
+    /// The same for what was read already. `unsorted` is newest first, as the workbench gives it.
+    public static func waiting(among unsorted: [Submission], filings: [Filing], proposals: [Proposal]) -> [[Submission]] {
+        let suggested = filings.filter { $0.state == .suggested && $0.by != .rule }.map(\.subject.id)
+        let placed = Set(suggested).union(proposals.flatMap(\.submissions))
         var groups: [[Submission]] = [], places: [String: Int] = [:]
-        for one in try store.unsorted() where !placed.contains(one.id) {
+        for one in unsorted where !placed.contains(one.id) {
             if let series = one.series, let at = places["\(one.scenario.id) \(series)"] { groups[at].append(one); continue }
             if let series = one.series { places["\(one.scenario.id) \(series)"] = groups.count }
             groups.append([one])

@@ -1,5 +1,5 @@
-// Author: Claude Opus 5.6 (Max, later High); Tone wired in by Claude Opus 5.6 Low
-// Date: 25-December-2026
+// Author: Claude Opus 5.6 (Max, later High); Tone and the workbench wired in by Claude Opus 5.6 Low, on behalf of Mark Barney
+// Date: 25-December-2026, changed 27-December-2026
 // PURPOSE: State behind past submissions: the joined list, the one you have in hand, pulling one into a screen when you
 //          ask, and pulling the newest in by itself when you ticked that. Files are always read off the main thread.
 // SRP/DRY check: Pass - reading and layout are SwanCore's PastAttempts and PastLayout; the list and strip are PastPicker.
@@ -40,6 +40,8 @@ final class PastModel {
     /// The screen whose list the menu command wants open. Its Past button takes this up.
     var asked: Section?
     @ObservationIgnored weak var desk: Desk?
+    /// Told each time the list was read again, so the workbench can sort what is new.
+    @ObservationIgnored var arrived: ([PastAttempt]) -> Void = { _ in }
 
     private let store = PastAttempts(folder: URL.applicationSupportDirectory.appending(path: "Swan Singer"))
     @ObservationIgnored private var reading: Task<Void, Never>?
@@ -91,6 +93,7 @@ final class PastModel {
             attempts = found
             hasRead = true
             offer()
+            arrived(found)
         }
     }
 

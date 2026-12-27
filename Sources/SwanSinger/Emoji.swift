@@ -1,5 +1,5 @@
 // Author: Claude Opus 5.6 (Max, later High); Tone and the Library wired in by Claude Opus 5.6 Low, on behalf of Mark Barney
-// Date: 27-December-2026
+// Date: 27-December-2026 (the workbench's added the same day)
 // PURPOSE: One emoji for each thing the app names. Labels only: an emoji never goes into text that is copied, sent,
 //          saved or filled in, and never into an id.
 // SRP/DRY check: Pass - the table in the version 0.4 plan, and nowhere else. The screens' own are in Section.
@@ -52,6 +52,40 @@ enum Emoji {
         case .source: "📗"
         case .model: "🔎"
         case .site: "🏪"
+        }
+    }
+
+    // MARK: The Library's workbench
+
+    static let proposal = "💡"
+
+    static func pane(_ pane: LibraryPane) -> String {
+        switch pane {
+        case .shelf: "🗄️"
+        case .submissions: sent
+        case .notes: "📓"
+        case .map: "🗺️"
+        }
+    }
+    static func group(_ group: Library.Group) -> String {
+        switch group {
+        case .technique: shelf(.technique)
+        case .surface: places
+        case .weakness: "🩹"
+        case .defence: "🏰"
+        case .measure: "🌡️"
+        }
+    }
+    /// A term, by its own emoji where it has one.
+    static func term(_ one: Library.Technique) -> String {
+        let own = one.group == .technique ? technique(one.name) : unknown
+        return own == unknown ? group(one.group) : own
+    }
+    static func shape(_ shape: Submission.Shape) -> String {
+        switch shape {
+        case .grind: "🪜"
+        case .shotgun: "🎇"
+        case .single: "🔹"
         }
     }
 

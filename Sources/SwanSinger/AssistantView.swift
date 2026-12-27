@@ -1,5 +1,5 @@
-// Author: Claude Opus 5.6 Low
-// Date: 26-December-2026
+// Author: Claude Opus 5.6 Low, on behalf of Mark Barney
+// Date: 26-December-2026, changed 27-December-2026
 // PURPOSE: What you see of the connection for assistants: a step in Settings with a switch and a Connect button for each
 //          assistant on this Mac, and a button in the Arena and Chat toolbars that lists what was asked.
 // SRP/DRY check: Pass - the switch and the list are AssistantDesk; adding the connection is SwanCore's AssistantClient.
@@ -11,7 +11,7 @@ struct AssistantStep: View {
 
     var body: some View {
         let found = AssistantClient.installed(), missing = AssistantClient.Kind.allCases.filter { kind in !found.contains { $0.kind == kind } }
-        Step(number: 5, emoji: Emoji.tool, title: "Let an assistant work here", done: assistants.isOn && assistants.problem == nil, state: assistants.isOn ? "On" : "Off") {
+        Step(number: 6, emoji: Emoji.tool, title: "Let an assistant work here", done: assistants.isOn && assistants.problem == nil, state: assistants.isOn ? "On" : "Off") {
             HStack {
                 Words("Claude Code, Codex, Gemini or OpenCode can read scenarios and attempts, fill in the form and use Transform. What an assistant reads goes to whoever runs its model.")
                 Spacer(minLength: 8)

@@ -120,10 +120,8 @@ public enum Librarian {
         func name(_ one: KnownScenario) -> String { "\(one.ref.challenge)/\(one.title.lowercased())" }
         func hasCode(_ one: KnownScenario) -> Bool { one.ref.code != one.title && !one.title.isEmpty }
         let told = attempts.map { attempt in
-            let summary = attempt.summary, title = summary.title.trimmingCharacters(in: .whitespaces), parts = title.components(separatedBy: " - ")
-            if parts.count > 1, !parts[0].isEmpty, !parts[0].contains(" ") {
-                return KnownScenario(ScenarioRef(challenge: attempt.challenge, code: parts[0]), title: parts.dropFirst().joined(separator: " - "))
-            }
+            let summary = attempt.summary, title = summary.title.trimmingCharacters(in: .whitespaces)
+            if let one = coded(title, in: attempt.challenge) { return one }
             let code = [summary.scenario.trimmingCharacters(in: .whitespaces), title].first { !$0.isEmpty } ?? "Not known"
             return KnownScenario(ScenarioRef(challenge: attempt.challenge, code: code), title: title)
         }
@@ -138,6 +136,19 @@ public enum Librarian {
             if groups[ref]?.title.isEmpty == true { groups[ref]?.title = one.title }
         }
         return groups.sorted { $0.key.id < $1.key.id }.map { (KnownScenario($0.key, title: $0.value.title), $0.value.attempts) }
+    }
+
+    /// From a scenario's name on the Arena, when it has its code in front, "WB1S2 - The pond".
+    private static func coded(_ name: String, in challenge: String) -> KnownScenario? {
+        let parts = name.components(separatedBy: " - ")
+        guard parts.count > 1, !parts[0].isEmpty, !parts[0].contains(" ") else { return nil }
+        return KnownScenario(ScenarioRef(challenge: challenge, code: parts[0]), title: parts.dropFirst().joined(separator: " - "))
+    }
+
+    /// A scenario of a challenge that was opened, under the same code that its attempts will get.
+    public static func scenario(named name: String, in challenge: String) -> KnownScenario {
+        let name = name.trimmingCharacters(in: .whitespaces)
+        return coded(name, in: challenge) ?? KnownScenario(ScenarioRef(challenge: challenge, code: name), title: name)
     }
 
     // MARK: What was sent

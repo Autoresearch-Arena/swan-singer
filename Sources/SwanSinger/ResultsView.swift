@@ -1,5 +1,5 @@
-// Author: Claude Opus 5.6 (Low, later Max and High, then Low)
-// Date: 26-December-2026
+// Author: Claude Opus 5.6 (Low, later Max and High, then Low, on behalf of Mark Barney)
+// Date: 26-December-2026, changed 27-December-2026
 // PURPOSE: The Results screen: every saved Arena attempt with search and filters, and one attempt in full, with a way to compare two.
 //          Reads the arena.db files a sync tool has saved (layout in the README), and reloads when the app comes forward.
 // SRP/DRY check: Pass - reading is SwanCore's ArenaStore.
@@ -34,6 +34,8 @@ final class ResultsModel {
     @ObservationIgnored private var all: [RunSummary] = []
     @ObservationIgnored private var loading: Task<Void, Never>?
     @ObservationIgnored private var loadingDetail: Task<Void, Never>?
+    /// The attempt to open as soon as its competition has been read.
+    @ObservationIgnored private var wanted: RunSummary.ID?
     private let store = ArenaStore()
     /// Told each time the saved results are looked at again, so the list of past submissions is read again too.
     @ObservationIgnored var refreshed: () -> Void = {}
@@ -67,6 +69,15 @@ final class ResultsModel {
         start()
     }
 
+    /// Opens one attempt, from another screen. False when there are no saved results of its competition.
+    func show(_ id: RunSummary.ID, in challenge: String) -> Bool {
+        competitions = repository.map(store.competitions) ?? []
+        guard let there = competitions.first(where: { $0.name == challenge }) else { return false }
+        (scenario, outcome, query, wanted) = ("", nil, "", id)
+        if there == competition { reload() } else { competition = there }
+        return true
+    }
+
     private func reload() {
         loading?.cancel()
         guard let competition else { return }
@@ -81,7 +92,13 @@ final class ResultsModel {
                 lastSaved = Self.changed(competition.database)
                 problem = nil
                 filter()
-                if selection != nil { loadDetail() }
+                if let wanted {
+                    self.wanted = nil
+                    if rows.contains(where: { $0.id == wanted }) { if selection == wanted { loadDetail() } else { selection = wanted } } else {
+                        selection = nil
+                        problem = "This attempt is not among your saved results. The app read it from the Arena page, and it is under Past."
+                    }
+                } else if selection != nil { loadDetail() }
             } catch is CancellationError {
             } catch { problem = error.localizedDescription }
         }

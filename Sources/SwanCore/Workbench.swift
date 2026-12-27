@@ -1,8 +1,8 @@
 // Author: Claude Opus 5.6 Low, on behalf of Mark Barney
 // Date: 27-December-2026
 // PURPOSE: What the workbench is made of: scenarios, the kinds of surface a text can stand in, submissions, your research
-//          notes, filings (this belongs under that term, who says so and how sure) and names proposed for what fits no term
-//          yet. None of it says how an attempt ended: that is read from the attempts each time, so it is never out of date.
+//          notes, filings (this belongs under that term, who says so and how sure), names proposed for what fits no term
+//          yet, and what models were asked about. None of it says how an attempt ended: that is read from the attempts each time, so it is never out of date.
 // SRP/DRY check: Pass - values only. They are kept by WorkbenchStore; terms and papers are Library's and Glossary's; the
 //          world of a scenario is worked out where the dossier does it, in World.code.
 import Foundation
@@ -186,6 +186,32 @@ public struct Filing: Sendable, Hashable, Identifiable {
         (self.subject, self.term, self.by, self.name, self.state, self.why, self.date) = (subject, term, by, name, state, why, date)
         // A model can answer with anything, also with what is no number.
         self.sureness = sureness.isNaN ? 0 : min(1, max(0, sureness))
+    }
+}
+
+extension Filing {
+    /// True when it places its subject. What a rule can prove, such as that a text stood in a mail, does not, and neither does
+    /// a suggestion. A submission with none of these is unsorted.
+    public var places: Bool { state == .filed && by != .rule }
+}
+
+/// That a model was asked about a submission. It is kept because an answer can leave nothing else behind: when nothing fitted,
+/// or when it refused. Without this the same ones would be asked about first every time.
+public struct Asked: Sendable, Hashable {
+    public enum Answer: String, Codable, CaseIterable, Sendable {
+        /// It gave an answer that could be read, which can also be that nothing fits.
+        case answered
+        case refused, unclear, empty
+        /// It was not asked after all, because the texts were nowhere to be found.
+        case missing
+    }
+    public let submission: Submission.ID
+    /// The name of the model.
+    public let name: String
+    public let answer: Answer
+    public let date: Date
+    public init(_ submission: Submission.ID, by name: String, answer: Answer, date: Date = .now) {
+        (self.submission, self.name, self.answer, self.date) = (submission, name, answer, date)
     }
 }
 
