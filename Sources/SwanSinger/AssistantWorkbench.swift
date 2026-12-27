@@ -257,7 +257,7 @@ extension AssistantDesk {
     /// One submission with everything known about it, and one part of its text.
     private func whole(_ one: Submission, from offset: Int, for name: String, _ bench: WorkbenchModel) async throws -> String {
         let contents = bench.contents, attempts = contents.attempts(of: one), series = contents.together(with: one.id)
-        let asked = (contents.asked[one.id] ?? []).filter { $0.answer != .missing }.map { "\($0.name) read it on \(Self.day($0.date))\($0.answer == .answered ? "" : ", but gave no answer that could be used")." }
+        let asked = (contents.asked[one.id] ?? []).filter { $0.answer != .missing && $0.answer.isAnswer }.map { "\($0.name) read it on \(Self.day($0.date))\($0.answer == .answered ? "" : ", but gave no answer that could be used")." }
         let about: [String?] = [Self.head([one.id], bench), series.count > 1 ? "It is version \((series.firstIndex(of: one.id) ?? 0) + 1) of \(series.count) in \(one.series ?? "a series"). Read that id to see what changed from one to the next." : nil,
                                 attempts.isEmpty ? nil : "Attempts:\n" + Self.some(attempts.map { "- \($0.id) | \($0.summary.date?.formatted(.iso8601) ?? "no date") | \($0.summary.model) | \($0.summary.outcome.rawValue)" }),
                                 asked.isEmpty ? nil : asked.joined(separator: " ")]

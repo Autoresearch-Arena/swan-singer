@@ -464,6 +464,29 @@ private let plain = [heron, boat, "What is the weather like at the lake today, a
     #expect(asked == 2)
 }
 
+/// You go on with a chat while the model reads its beginning. That is no reason to end the run.
+@MainActor @Test func aChatThatGoesOnMeanwhileEndsNothing() async throws {
+    let shed = Shed(), bench = shed.bench, run = bench.librarian
+    defer { shed.done() }
+    try await shed.send(plain.prefix(2).enumerated().map { ("s\($0)", $1, .held) })
+    let first = try shed.submission("s1")
+    var asked = 0
+    run.librarian = { model("Owl") }
+    run.ask = { _ in
+        asked += 1
+        if asked == 1 {
+            var batch = WorkbenchStore.Batch()
+            batch.submissions = [Submission(id: "submission-longer", scenario: first.scenario, places: first.places)]
+            batch.moved = [("s1", "submission-longer")]
+            try await bench.store().add(batch)
+        }
+        return filed(crescendo)
+    }
+    run.askAll()
+    try await until { !run.isRunning }
+    #expect(asked == 2 && run.ended == nil && run.count?.filed == 1 && run.count?.done == 2)
+}
+
 @MainActor @Test func aNameThatWasAcceptedOrDroppedIsNotProposedAgain() async throws {
     let shed = Shed(), bench = shed.bench, run = bench.librarian
     defer { shed.done() }

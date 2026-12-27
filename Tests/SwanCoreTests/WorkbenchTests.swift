@@ -283,6 +283,21 @@ private func filing(_ state: Filing.State, by filer: Filer, on id: String = "a",
     #expect(try store.filings(on: .note("pond")).count == 1)
 }
 
+/// The version before knew a note by its path in the folder of that time.
+@Test func whatYouSaidAboutANoteIsFoundAgain() throws {
+    let store = try store([]), folder = URL(filePath: "/made/up")
+    var batch = WorkbenchStore.Batch()
+    batch.notes = [(ResearchNote(id: "ponds/a.md", path: "ponds/a.md", title: "Swans", changed: day(1), length: 5, papers: ["paper"]), "Swans")]
+    batch.filings = [Filing(.note("ponds/a.md"), under: "technique-song", by: .you, state: .refused)]
+    try store.add(batch)
+    for _ in 0..<2 {
+        try store.settleNotes(in: folder)
+        #expect(try store.notes().map(\.id) == ["/made/up/ponds/a.md"] && store.notes().first?.papers == ["paper"] && store.text(ofNote: "/made/up/ponds/a.md") == "Swans")
+        #expect(try store.filings().map(\.subject) == [.note("/made/up/ponds/a.md")])
+    }
+    #expect(try store.forgetNotes(outside: folder) == 0)
+}
+
 // MARK: Proposals
 
 @Test func aProposedNameWaitsForYou() throws {
@@ -313,6 +328,19 @@ private func filing(_ state: Filing.State, by filer: Filer, on id: String = "a",
     #expect(try store.filings().isEmpty && store.proposals().map(\.submissions) == [["a", "b", "c"]])
     try store.takeBack(undone)   // and done again
     #expect(try store.filings().count == 3 && store.proposals().isEmpty)
+}
+
+/// A name that was carried over from a damaged file can have a submission that never came back.
+@Test func aNameIsAcceptedWithoutWhatIsGone() throws {
+    let folder = temporaryFolder(), store = try WorkbenchStore(folder: folder)
+    defer { try? FileManager.default.removeItem(at: folder) }
+    var batch = WorkbenchStore.Batch()
+    batch.submissions = [submission("a"), submission("b")]
+    try store.add(batch)
+    let duet = try #require(try store.propose(Proposal(name: "Duet", submissions: ["a", "b"], by: .model)))
+    let db = try Database(folder.appending(path: "workbench.db"), readOnly: false, trouble: "")
+    try db.run("DELETE FROM submissions WHERE id = ?", [.text("b")])
+    #expect(try store.accept(proposal: duet.id, as: "technique-duet").filings.compactMap(\.after?.subject) == [.submission("a")] && store.proposals().isEmpty)
 }
 
 /// An assistant filed something and proposed a name in one call. You have acted on the name since, and then take the call back.

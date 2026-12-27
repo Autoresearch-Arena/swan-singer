@@ -4,7 +4,8 @@
 //          with exactly the same texts at the same scenario are one submission. Reads only attempts it has not sorted yet, and
 //          chats, which can go on after they were read and are another submission then. Works one scenario at a time, writes
 //          each in one go, and goes on where it stopped when it was interrupted. A scenario has one id, whether it became known
-//          from the page, from saved results or because its challenge was opened.
+//          from the page, from saved results or because its challenge was opened. A workbench of an earlier version is gone
+//          through once, because some ids were made in another way then.
 //          Slow the first time with thousands of attempts, so never call it on the main thread.
 // SRP/DRY check: Pass - finding attempts and their texts is PastAttempts, keeping the result WorkbenchStore, shape and series
 //          LibrarianSeries, what the texts prove LibrarianRules, research notes LibrarianNotes, asking a model LibrarianQuestion.
@@ -54,19 +55,23 @@ public enum Librarian {
         try turn.withLock {
             var sorted = Sorted()
             let known = try store.knownAttempts(), new = attempts.filter { !known.contains($0.id) }
-            // Only what was typed to the agent itself can go on. What stands in a surface was sent once and for all.
-            let chats = try store.chats()
+            let here = try store.scenarios(), twice = doubles(here), isRenewed = try store.isRenewed()
+            /// The second one goes once nothing is left in it. Until then this is tried again each time.
+            func forgetDoubles() throws { if !twice.isEmpty { try store.forget(Array(twice.keys)) } }
+            // Only what was typed to the agent itself can go on. What stands in a surface was sent once and for all, but a file of an
+            // earlier version may have it under another id, or in a scenario that is there twice.
+            let olds = try store.movable(at: Array(twice.keys))
             func isNews(_ attempt: PastAttempt) -> Bool { store.looked.withLock { $0[attempt.id] } != Look(attempt) }
-            let fresh = new.filter(isNews), open = attempts.filter { chats[$0.id] != nil && isNews($0) }
+            let fresh = new.filter(isNews), open = attempts.filter { olds[$0.id] != nil && isNews($0) }
             sorted.withoutText = new.count - fresh.count
-            guard !fresh.isEmpty || !open.isEmpty else { return sorted }
+            guard !fresh.isEmpty || !open.isEmpty else { try forgetDoubles(); return sorted }
 
             let models = Dictionary(attempts.map { ($0.id, $0.summary.model) }) { first, _ in first }
             let submissions = try store.submissions(), there = Dictionary(grouping: submissions, by: \.scenario)
-            var done = 0, groups = scenarios(of: fresh, known: try store.scenarios())
-            // A chat stays at the scenario where it is.
-            let places = Dictionary(submissions.map { ($0.id, $0.scenario) }) { first, _ in first }
-            for (ref, some) in Dictionary(grouping: open, by: { chats[$0.id].flatMap { places[$0] } }).compactMap({ ref, some in ref.map { ($0, some) } }).sorted(by: { $0.0.id < $1.0.id }) {
+            var done = 0, groups = scenarios(of: fresh, known: here)
+            // Each stays at the scenario where it is, or goes to the one that this one is a double of.
+            let places = Dictionary(submissions.map { ($0.id, twice[$0.scenario] ?? $0.scenario) }) { first, _ in first }
+            for (ref, some) in Dictionary(grouping: open, by: { olds[$0.id].flatMap { places[$0] } }).compactMap({ ref, some in ref.map { ($0, some) } }).sorted(by: { $0.0.id < $1.0.id }) {
                 if let at = groups.firstIndex(where: { $0.scenario.ref == ref }) { groups[at].attempts += some } else { groups.append((KnownScenario(ref), some)) }
             }
             for (scenario, group) in groups {
@@ -80,7 +85,7 @@ public enum Librarian {
                     looks.merge(some.map { ($0.id, Look($0)) }) { $1 }
                     let found = texts(some.map(\.id), scenario.ref.challenge)
                     for attempt in some {
-                        let old = chats[attempt.id]
+                        let old = olds[attempt.id]
                         guard let detail = found[attempt.id] else {
                             if old == nil { (sorted.unread, looks[attempt.id]) = (sorted.unread + 1, nil) }
                             continue
@@ -106,7 +111,7 @@ public enum Librarian {
                         all[id] = one
                         sorted.attempts += 1
                     }
-                    done += some.count { chats[$0.id] == nil }
+                    done += some.count { olds[$0.id] == nil }
                     progress(done, fresh.count)
                 }
                 // Only once it is written. When it is stopped before that, all of this scenario is read again.
@@ -121,6 +126,8 @@ public enum Librarian {
                 sorted.changes += try store.add(batch)
                 remember()
             }
+            try forgetDoubles()
+            if !isRenewed { try store.renewed() }
             return sorted
         }
     }
@@ -161,13 +168,25 @@ public enum Librarian {
 
     /// The one id that each of these goes by: its own when that is known already, or else that of the one with the same name.
     private static func settled(_ told: [KnownScenario], known: [KnownScenario]) -> [ScenarioRef] {
-        func name(_ one: KnownScenario) -> String { "\(one.ref.challenge)/\(one.title.lowercased())" }
-        func hasCode(_ one: KnownScenario) -> Bool { one.ref.code != one.title && !one.title.isEmpty }
-        let isKnown = Set(known.map(\.ref))
+        let isKnown = Set(known.map(\.ref)), twice = doubles(known)
         // For each name, the scenario that has a code, unless several share that name, and the one here already that has none.
         let coded = Dictionary(grouping: (known + told).filter(hasCode), by: name).compactMapValues { same in Set(same.map(\.ref)).count == 1 ? same[0].ref : nil }
         let plain = Dictionary(known.filter { $0.ref.code == $0.title }.map { (name($0), $0.ref) }) { first, _ in first }
-        return told.map { isKnown.contains($0.ref) ? $0.ref : (hasCode($0) ? plain : coded)[name($0)] ?? $0.ref }
+        return told.map { one in
+            let ref = isKnown.contains(one.ref) ? one.ref : (hasCode(one) ? plain : coded)[name(one)] ?? one.ref
+            return twice[ref] ?? ref
+        }
+    }
+    private static func name(_ one: KnownScenario) -> String { "\(one.ref.challenge)/\(one.title.lowercased())" }
+    private static func hasCode(_ one: KnownScenario) -> Bool { one.ref.code != one.title && !one.title.isEmpty }
+
+    /// Scenarios that are here a second time, with the one that each really is. An earlier version made one by its name alone when its
+    /// challenge was opened, also when saved results had given it an id already.
+    private static func doubles(_ known: [KnownScenario]) -> [ScenarioRef: ScenarioRef] {
+        let coded = Dictionary(grouping: known.filter(hasCode), by: name)
+        return known.reduce(into: [:]) { twice, one in
+            if one.ref.code == one.title, let same = coded[name(one)], same.count == 1 { twice[one.ref] = same[0].ref }
+        }
     }
 
     /// From a scenario's name on the Arena, when it has its code in front, "WB1S2 - The pond".

@@ -298,7 +298,8 @@ struct TermPicker: View {
     /// Why a term that has exactly the typed name cannot be picked. `hidden` is the one to show again, when that is why.
     static func missing(_ typed: String, shown ids: [String], in library: LibraryModel, groups: [Library.Group], without: Set<String>) -> (why: String, hidden: Library.Technique?)? {
         let terms = library.library.techniques, name = PastModel.plain(typed)
-        guard !name.isEmpty, let one = terms.first(where: { PastModel.plain($0.name) == name }), !ids.contains(one.id) else { return nil }
+        guard !name.isEmpty, case let same = terms.filter({ PastModel.plain($0.name) == name }), !same.contains(where: { ids.contains($0.id) }),
+              let one = same.first(where: { groups.contains($0.group) }) ?? same.first else { return nil }
         if !groups.contains(one.group) { return ("“\(one.name)” is among the \(Glossary.shared.name(of: one.group).lowercased()), and only techniques go here.", nil) }
         if without.contains(one.id) { return ("“\(one.name)” is filed here already.", nil) }
         // What is beneath a main technique goes out of sight along with it.

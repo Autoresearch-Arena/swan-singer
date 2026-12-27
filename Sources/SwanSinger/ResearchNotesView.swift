@@ -148,16 +148,17 @@ struct NotesFolder: View {
                 Words("Nothing in “\(picked.lastPathComponent)” has been read yet. First choose what in it is not to be read.\(bench.folder.map { " Until then the notes in “\($0.lastPathComponent)” stay as they are." } ?? "")")
             }
             if let folder = picked ?? bench.folder {
-                ForEach(bench.leavingOut, id: \.self) { path in
+                let places = WorkbenchModel.places(bench.leavingOut, in: folder)
+                ForEach(Array(zip(bench.leavingOut, places)), id: \.0) { path, place in
                     HStack(spacing: 6) {
                         Text("Left out").foregroundStyle(Palette.quiet)
-                        Text(Self.words(path, in: folder)).lineLimit(1).truncationMode(.middle).help(path)
+                        Text(Self.words(path, at: place)).lineLimit(1).truncationMode(.middle).help(path)
                         Spacer(minLength: 4)
                         Button("Remove") { bench.leaveIn(path) }.accessibilityLabel("Do not leave out \(path) any more")
                     }
                 }
                 HStack {
-                    Words(bench.leavingOut.isEmpty ? "Everything in it is read." : bench.leavingOut.contains { WorkbenchModel.place($0, in: folder) == "" } ? "So nothing in it is read." : "Everything else in it is read.")
+                    Words(bench.leavingOut.isEmpty ? "Everything in it is read." : places.contains("") ? "So nothing in it is read." : "Everything else in it is read.")
                     Spacer(minLength: 8)
                     Button("Leave Out…") { bench.chooseWhatToLeaveOut() }.help("Folders and files that are not read")
                 }
@@ -177,8 +178,8 @@ struct NotesFolder: View {
         .controlSize(.small)
     }
 
-    private static func words(_ path: String, in folder: URL) -> String {
-        switch WorkbenchModel.place(path, in: folder) {
+    private static func words(_ path: String, at place: String?) -> String {
+        switch place {
         case "": "Everything in this folder"
         case let place?: place
         case nil: "\((path as NSString).abbreviatingWithTildeInPath), which is not in this folder. It counts only where a link leads there"

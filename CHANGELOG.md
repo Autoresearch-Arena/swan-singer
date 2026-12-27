@@ -36,7 +36,8 @@ SRP/DRY check: Pass - the only file of its kind here.
 - On the screens: the version of a series you look at stays open after your Yes, so that the next one is not for another version. What stood under a technique you deleted is unsorted again and not hidden. The box to add a technique says why one is not there. The list no longer says that everything has its place beside what has none.
 - Taking back: a call of an assistant can be taken back also when you accepted, dropped or renamed a name it had proposed. What you did with the name stays. A name you dropped stays dropped.
 - A workbench file that is damaged anywhere is set aside when the app starts, and what was filed in it is carried over as far as it can be read. Before, damage in the middle left the workbench unusable for good.
-- Good to know: the ids of some submissions and of all notes are made differently now. Whoever tried the workbench before this change may find a few decisions missing.
+- Good to know: the ids of some submissions and of all notes are made differently now. A workbench from before this change is gone through once at the first start, which can take as long as the very first sorting did. The same text that stood there twice is joined, and so is a scenario that was there twice. What you decided goes along, for your notes too once you have chosen their folder again.
+- A chat you go on with while the librarian reads its beginning no longer ends the run.
 
 ## Not yet in a download - 27-December-2026 (Claude Opus 5.6 Low, on behalf of Mark Barney)
 

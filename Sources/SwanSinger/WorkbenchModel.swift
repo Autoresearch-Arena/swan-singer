@@ -41,8 +41,8 @@ final class WorkbenchModel {
     private(set) var hasRead = false
     private(set) var work: Work?
     private(set) var step: Step?
-    /// What assistants filed since the app was opened, newest first. What they changed in the library itself is LibraryModel's. The bar holds only the last change, and an assistant can
-    /// make many while you are elsewhere.
+    /// What assistants filed since the app was opened, newest first. What they changed in the library itself is LibraryModel's. The
+    /// bar holds only the last change, and an assistant can make many while you are elsewhere.
     private(set) var byAssistants: [Step] = []
     /// What went wrong with the last thing somebody did, with the workbench itself, and with the research folder. Kept apart,
     /// because the last two are looked at again by themselves, and that says nothing about the first.
@@ -140,16 +140,20 @@ final class WorkbenchModel {
     }
 
     private static func inFull(_ paths: [String], in folder: URL) -> [String] {
-        paths.map { $0.hasPrefix("/") || $0.hasPrefix("~") ? $0 : folder.appending(path: $0).resolvingSymlinksInPath().path }
+        paths.map { ($0 as NSString).expandingTildeInPath }.map { $0.hasPrefix("/") ? $0 : folder.appending(path: $0).resolvingSymlinksInPath().path }
     }
 
-    /// Where something that is left out stands in a folder: empty for the folder itself or one around it, so that all of it is
-    /// left out, and nil for what is not in there.
-    static func place(_ path: String, in folder: URL) -> String? {
-        let place = path.lowercased(), root = folder.resolvingSymlinksInPath().path, start = root == "/" ? root : root + "/"
-        if start.lowercased().hasPrefix(place == "/" ? place : place + "/") { return "" }
-        return place.hasPrefix(start.lowercased()) ? String(path.dropFirst(start.count)) : nil
+    /// Where each thing that is left out stands in a folder: empty for the folder itself or one around it, so that all of it is
+    /// left out, and nil for what is not in there. All in one go, because finding out where the folder really is asks the disk.
+    nonisolated static func places(_ paths: [String], in folder: URL) -> [String?] {
+        let root = folder.resolvingSymlinksInPath().path, start = root == "/" ? root : root + "/"
+        return paths.map { path in
+            let place = path.lowercased()
+            if start.lowercased().hasPrefix(place == "/" ? place : place + "/") { return "" }
+            return place.hasPrefix(start.lowercased()) ? String(path.dropFirst(start.count)) : nil
+        }
     }
+    nonisolated static func place(_ path: String, in folder: URL) -> String? { places([path], in: folder)[0] }
 
     // MARK: Away from the main thread
 
@@ -162,7 +166,12 @@ final class WorkbenchModel {
     /// The workbench on disk, opened once.
     func store() async throws -> WorkbenchStore {
         if let opening { return try await opening.value }
-        let place = place, task = Task.detached { try WorkbenchStore(folder: place) }
+        // An earlier version read the results folder when none was chosen.
+        let place = place, folder = folder ?? results(), task = Task.detached {
+            let store = try WorkbenchStore(folder: place)
+            if let folder { try store.settleNotes(in: folder) }
+            return store
+        }
         opening = task
         do {
             let store = try await task.value
@@ -253,13 +262,15 @@ final class WorkbenchModel {
         guard let folder else { return }
         work = .reading(done: 0, of: 0)
         let leavingOut = leavingOut, terms = library?.library.techniques ?? Glossary.shared.terms, report = progress { .reading(done: $0, of: $1) }
-        // A folder inside one that is left out is left out as well.
-        let left = leavingOut + (leavingOut.contains { Self.place($0, in: folder) == "" } ? [folder.path] : [])
         /// You chose otherwise while this was under way. The next round, which waits already, reads that.
         func isOld() -> Bool { folder != self.folder || leavingOut != self.leavingOut }
         isBehind = true
         do {
-            let read = try await Self.away(.utility) { try Librarian.readNotes(in: folder, leavingOut: left, terms: terms, into: store, progress: report) }
+            let read = try await Self.away(.utility) {
+                // A folder inside one that is left out is left out as well.
+                let left = leavingOut + (Self.places(leavingOut, in: folder).contains("") ? [folder.path] : [])
+                return try Librarian.readNotes(in: folder, leavingOut: left, terms: terms, into: store, progress: report)
+            }
             // An old note can also name something new, such as a scenario that was not known before.
             try await readContents(isNew: read.read + read.gone > 0 || !read.changes.isEmpty)
             // Only now, when what is left out is gone from the screens as well.

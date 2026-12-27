@@ -81,7 +81,8 @@ extension LocalModels {
                         continuation.yield(.speaker(choice, steppingIn: problems.last))
                         var (first, count, speed, isThere) = (ContinuousClock.Instant?.none, 0, Double?.none, false)
                         do {
-                            let ready = try await ready(choice) { continuation.yield(.loading(choice)) }
+                            // It is there also when it only has to load the model, which can take long.
+                            let ready = try await ready(choice) { isThere = true; continuation.yield(.loading(choice)) }
                             isThere = true
                             for try await piece in reply(from: choice, to: messages, thinking: thinking.fitted(to: ready.levels, least: least), sampling: sampling, copy: ready.copy, wait: wait) {
                                 speed = piece.speed ?? speed

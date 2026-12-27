@@ -196,18 +196,20 @@ final class LibrarianRun {
                     // it is not proposed again.
                     let known = terms()
                     let read = try await WorkbenchModel.away { try LibrarianQuestion.read(answer, for: subjects, terms: known, by: one.name) }
+                    // A chat that went on while the model was at work is another submission now, and this answer is not about that one.
+                    let there = try await WorkbenchModel.away { Set(try ids.filter { try store.submission($0) != nil }) }, filings = read.filings.filter { there.contains($0.subject.id) }
                     let written = try await WorkbenchModel.away {
                         var batch = WorkbenchStore.Batch()
-                        (batch.filings, batch.proposals) = (read.filings, read.proposals)
-                        batch.asked = ids.map { Asked($0, by: one.name, answer: .answered) }
+                        (batch.filings, batch.proposals) = (filings, there.isEmpty ? [] : read.proposals)
+                        batch.asked = there.map { Asked($0, by: one.name, answer: .answered) }
                         return try store.write(batch)
                     }
                     changes += written.changes.filings
                     (failed, refused) = (0, 0)
-                    let filed = Set(read.filings.lazy.filter { $0.state == .filed }.map(\.subject.id)), suggested = Set(read.filings.map(\.subject.id)).subtracting(filed)
+                    let filed = Set(filings.lazy.filter { $0.state == .filed }.map(\.subject.id)), suggested = Set(filings.map(\.subject.id)).subtracting(filed)
                     count?.filed += filed.count
                     count?.suggested += suggested.count
-                    let rest = ids.count - filed.count - suggested.count
+                    let rest = there.count - filed.count - suggested.count
                     // Only names that wait for you now. One that you dropped before is not back because the model said it again.
                     if written.proposed.isEmpty { count?.unplaced += rest } else { count?.named += rest }
                 } catch let unread as LibrarianQuestion.Unread {
@@ -219,7 +221,7 @@ final class LibrarianRun {
                     guard let answer = problem.answer else { count?.failed += ids.count; ended = problem.localizedDescription; return try await through() }
                     if let reason = try await nothing(answer, problem.localizedDescription) { ended = reason; return try await through() }
                 } catch where Task.isCancelled {
-                    // You stopped it, or the app quits. The button begins with it the next time.
+                    // You stopped it, or the app quits. What the button asked has no record, so the button begins with it the next time.
                     await letGo()
                     throw error
                 }

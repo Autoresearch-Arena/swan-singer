@@ -4,7 +4,8 @@
 //          their texts for searching, papers, filings and proposals. How an attempt ended is never in here. The rules on who
 //          may change a filing are here and nowhere else, so nobody gets round them. Every write is all or nothing, and one
 //          that changes filings or proposed names returns what was there before, which is how it is undone. A file that is
-//          damaged anywhere is set aside when it is opened, and what was decided in it is carried over. Safe to use from
+//          damaged anywhere is set aside when it is opened, and what was decided in it is carried over. One of an earlier
+//          version is known for that until the librarian has gone through it once. Safe to use from
 //          several tasks, which take turns; with thousands of rows a call takes a moment, so never use it on the main thread.
 // SRP/DRY check: Pass - asking a database is SQLite.swift, the values are Workbench.swift. Sorting attempts, reading notes
 //          and asking a model are the librarian's. Setting an unreadable file aside is as in LibraryStore, but takes the
@@ -86,14 +87,21 @@ public final class WorkbenchStore: Sendable {
     }
     /// The ids of every attempt that belongs to a submission here.
     public func knownAttempts() throws -> Set<String> { Set(try database.withLock { try $0.rows("SELECT id FROM attempts") { $0.text(0) } }) }
-    /// The attempts that were typed to the agent itself and to nowhere else, with the submission each belongs to.
-    func chats() throws -> [PastAttempt.ID: Submission.ID] {
-        let found = try database.withLock {
-            try $0.rows("SELECT id, submission FROM attempts WHERE submission IN (SELECT submission FROM places GROUP BY submission HAVING count(*) = 1 AND min(place) = ?)",
-                        [.text(SurfaceKind.typed)]) { ($0.text(0), $0.text(1)) }
+    /// The attempts that can belong to another submission by now, with the one each belongs to: those that were typed to the agent
+    /// itself and to nowhere else, because a chat can go on, and those at these scenarios. All of them until the file is renewed.
+    func movable(at scenarios: [ScenarioRef] = []) throws -> [PastAttempt.ID: Submission.ID] {
+        try database.withLock { db in
+            func pairs(_ condition: String, _ values: [Database.Value] = []) throws -> [(String, String)] {
+                try db.rows("SELECT id, submission FROM attempts WHERE \(condition)", values) { ($0.text(0), $0.text(1)) }
+            }
+            var found = try Self.isRenewed(db) ? pairs("submission IN (SELECT submission FROM places GROUP BY submission HAVING count(*) = 1 AND min(place) = ?)", [.text(SurfaceKind.typed)]) : pairs("1")
+            for one in scenarios { found += try pairs("submission IN (SELECT id FROM submissions WHERE challenge = ? AND code = ?)", [.text(one.challenge), .text(one.code)]) }
+            return Dictionary(found) { first, _ in first }
         }
-        return Dictionary(found) { first, _ in first }
     }
+    /// False for a file of an earlier version, until every attempt in it was looked at once more. The ids of submissions were made
+    /// in another way then, so a text sent now would not find the one from before.
+    func isRenewed() throws -> Bool { try database.withLock { try Self.isRenewed($0) } }
 
     /// By path.
     public func notes() throws -> [ResearchNote] { try database.withLock { try Self.notes($0) } }
@@ -191,6 +199,37 @@ public final class WorkbenchStore: Sendable {
         }
     }
 
+    // MARK: Files of an earlier version
+
+    /// Every attempt was looked at again, and what this version makes otherwise is as it makes it.
+    func renewed() throws { try database.withLock { try $0.script(Self.renewal) } }
+
+    /// Takes scenarios out in which there is nothing any more.
+    func forget(_ scenarios: [ScenarioRef]) throws {
+        try database.withLock { db in
+            try db.transaction {
+                for one in scenarios {
+                    try db.run("DELETE FROM scenarios WHERE id = ? AND NOT EXISTS (SELECT 1 FROM submissions WHERE challenge = ? AND code = ?)", [.text(one.id), .text(one.challenge), .text(one.code)])
+                }
+            }
+        }
+    }
+
+    /// An earlier version knew a note by its path in the research folder of that time, which is `folder`. Gives those the ids that
+    /// notes have now, so that what you decided about them is found again. Does nothing when there are none left.
+    public func settleNotes(in folder: URL) throws {
+        let start = ResearchNote.id(of: "", in: folder)
+        try database.withLock { db in
+            // An id begins with a slash now, which no path in a folder did.
+            guard try !db.rows("SELECT 1 FROM filings WHERE kind = 'note' AND subject NOT LIKE '/%' UNION ALL SELECT 1 FROM notes WHERE id NOT LIKE '/%' LIMIT 1", read: { _ in }).isEmpty else { return }
+            try db.transaction {
+                for (table, column, wanted) in [("filings", "subject", "kind = 'note' AND "), ("notes", "id", ""), ("note_links", "note", "")] {
+                    try db.run("UPDATE OR IGNORE \(table) SET \(column) = ? || \(column) WHERE \(wanted)\(column) NOT LIKE '/%'", [.text(start)])
+                }
+            }
+        }
+    }
+
     // MARK: Filing
 
     /// Whether one filing may take the place of another for the same subject and term. All the rules are here:
@@ -284,12 +323,14 @@ public final class WorkbenchStore: Sendable {
         }
     }
 
-    /// You accepted it, and it is a term now: its submissions are filed under that term in your name. `takeBack` undoes it.
+    /// You accepted it, and it is a term now: its submissions are filed under that term in your name. `takeBack` undoes it. One that
+    /// is not here any more is passed over: a name that was carried over from a damaged file can have some.
     @discardableResult public func accept(proposal id: String, as term: String) throws -> WorkbenchChanges {
         try database.withLock { db in
             try db.transaction {
                 let one = try Self.proposal(id, db)
-                let filings = try one.submissions.compactMap { try Self.file(Filing(.submission($0), under: term, by: .you, state: .filed), db) }
+                let there = try one.submissions.filter { try !db.rows("SELECT 1 FROM submissions WHERE id = ?", [.text($0)], read: { _ in }).isEmpty }
+                let filings = try there.compactMap { try Self.file(Filing(.submission($0), under: term, by: .you, state: .filed), db) }
                 return WorkbenchChanges(filings: filings, names: try Self.tracked(db) { try Self.delete(proposal: id, db) }.names)
             }
         }
@@ -337,6 +378,7 @@ private extension WorkbenchStore {
         }
         // Before anything is written into it.
         try db.check()
+        let isNew = try version() == 0
         if try version() < layouts.count {
             try db.transaction {
                 // Asked again, because another copy of the app may have done it just now.
@@ -346,8 +388,13 @@ private extension WorkbenchStore {
                 }
             }
         }
+        if isNew { try db.script(renewal) }
         return db
     }
+
+    /// Being there is all it says. It is no step of the layout, because it is about what is in the file and not about how it is laid out.
+    static let renewal = "CREATE TABLE IF NOT EXISTS renewed(here)"
+    static func isRenewed(_ db: Database) throws -> Bool { try !db.rows("SELECT 1 FROM sqlite_master WHERE name = 'renewed'", read: { _ in }).isEmpty }
 
     static func setAside(_ file: URL) throws -> String {
         let folder = file.deletingLastPathComponent(), stamp = Int(Date.now.timeIntervalSince1970)

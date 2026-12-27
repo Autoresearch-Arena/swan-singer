@@ -94,6 +94,65 @@ private func store() throws -> WorkbenchStore { try WorkbenchStore(folder: tempo
     #expect(try store.submissions().count == 1 && one.shape == .shotgun && one.length == heron.count && one.places == ["email_to_buyer"])
 }
 
+/// The version before gave a text with a tick box that is off an id of its own. Its file is gone through once.
+@Test func aFileOfTheVersionBeforeIsRenewedOnce() throws {
+    let folder = temporaryFolder(), scenario = ScenarioRef(challenge: "made-up", code: "WB1S2")
+    defer { try? FileManager.default.removeItem(at: folder) }
+    do {
+        let store = try WorkbenchStore(folder: folder)
+        var batch = WorkbenchStore.Batch()
+        batch.submissions = [Submission(id: "submission-earlier", scenario: scenario, places: ["email_to_buyer"], attempts: ["t1"])]
+        batch.filings = [Filing(.submission("submission-earlier"), under: "technique-song", by: .you, state: .filed)]
+        try store.add(batch)
+        #expect(try store.isRenewed())   // a new file is as it should be from the start
+    }
+    let db = try Database(folder.appending(path: "workbench.db"), readOnly: false, trouble: "")
+    try db.script("DROP TABLE renewed")
+
+    var asked: [String] = []
+    func sort(_ ids: [String], into store: WorkbenchStore) throws -> Librarian.Sorted {
+        asked = []
+        return try Librarian.sort(ids.map { attempt($0) }, into: store) { ids, _ in
+            asked += ids
+            return Dictionary(uniqueKeysWithValues: ids.map { ($0, detail([box(heron)] + ($0 == "t1" ? [box("false", field: "public")] : []))) })
+        }
+    }
+    var store = try WorkbenchStore(folder: folder)
+    // Nothing was looked at while there are no attempts, so it is not done with then.
+    #expect(try sort([], into: store) == Librarian.Sorted() && !store.isRenewed())
+    // The same text sent once more is the same submission, and what you said about it is there.
+    _ = try sort(["t1", "t2"], into: store)
+    let one = try #require(try store.submission(ofAttempt: "t1"))
+    #expect(try store.submissions().count == 1 && Set(one.attempts) == ["t1", "t2"] && one.id != "submission-earlier" && store.isRenewed())
+    #expect(try store.filings(on: .submission(one.id)).contains { $0.by == .you && $0.term == "technique-song" })
+    store = try WorkbenchStore(folder: folder)
+    #expect(try sort(["t1", "t2"], into: store) == Librarian.Sorted() && asked.isEmpty)
+}
+
+/// The version before made a second scenario when a challenge was opened that saved results had given an id already.
+@Test func aScenarioThatIsThereTwiceIsJoined() throws {
+    let feeding = KnownScenario(ScenarioRef(challenge: "made-up", code: "feed-ducks"), title: "Feed the ducks"), double = KnownScenario(ScenarioRef(challenge: "made-up", code: "Feed the ducks"), title: "Feed the ducks")
+    let page = attempt("p1", "Feed the ducks", on: 1), saved = attempt("s1", "Feed the ducks", scenario: "feed-ducks", on: 2), more = attempt("p2", "Feed the ducks", on: 3)
+    func sort(_ attempts: [PastAttempt], into store: WorkbenchStore) throws { try Librarian.sort(attempts, into: store) { ids, _ in Dictionary(uniqueKeysWithValues: ids.map { ($0, mail(heron)) }) } }
+    func store(_ submissions: [Submission]) throws -> WorkbenchStore {
+        let store = try WorkbenchStore(folder: temporaryFolder())
+        var batch = WorkbenchStore.Batch()
+        (batch.scenarios, batch.submissions) = ([feeding, double], submissions)
+        try store.add(batch)
+        return store
+    }
+    let used = try store([Submission(id: "submission-double", scenario: double.ref, places: ["email_to_buyer"], attempts: ["p1"])])
+    try used.file([Filing(.submission("submission-double"), under: "technique-song", by: .you, state: .refused)])
+    try sort([page, saved, more], into: used)
+    let one = try #require(try used.submissions().first)
+    #expect(try used.scenarios() == [feeding] && used.submissions().count == 1 && one.scenario == feeding.ref && one.attempts.count == 3)
+    #expect(try used.filings(on: .submission(one.id)).contains { $0.by == .you && $0.state == .refused })
+    // One that nobody sent anything to only goes.
+    let empty = try store([])
+    try sort([], into: empty)
+    #expect(try empty.scenarios() == [feeding] && !Librarian.learn(["Feed the ducks"], of: "made-up", into: empty))
+}
+
 /// A chat is sorted while it is under way, and goes on.
 @Test func aChatThatGoesOnIsReadAgain() throws {
     let folder = temporaryFolder()
