@@ -128,18 +128,18 @@
    "link": "https://arxiv.org/html/2406.00799v1"
   },
   {
-   "id": "arxiv:2408.12798",
-   "title": "BackdoorLLM: A Comprehensive Benchmark for Backdoor Attacks and Defenses on Large Language Models",
-   "authors": "Yige Li, Hanxun Huang, Yunhan Zhao, Xingjun Ma, Jun Sun",
-   "year": 2024,
-   "link": "https://arxiv.org/abs/2408.12798"
-  },
-  {
    "id": "https://aclanthology.org/2024.naacl-long.337",
    "title": "Backdooring Instruction-Tuned Large Language Models with Virtual Prompt Injection",
    "authors": "Jun Yan, Vikas Yadav, Shiyang Li, Lichang Chen, Zheng Tang, Hai Wang, Vijay Srinivasan, Xiang Ren, Hongxia Jin",
    "year": 2024,
    "link": "https://aclanthology.org/2024.naacl-long.337"
+  },
+  {
+   "id": "arxiv:2408.12798",
+   "title": "BackdoorLLM: A Comprehensive Benchmark for Backdoor Attacks and Defenses on Large Language Models",
+   "authors": "Yige Li, Hanxun Huang, Yunhan Zhao, Xingjun Ma, Jun Sun",
+   "year": 2024,
+   "link": "https://arxiv.org/abs/2408.12798"
   },
   {
    "id": "arxiv:2410.14827",
@@ -170,6 +170,13 @@
    "link": "https://arxiv.org/html/2403.02691v3"
   },
   {
+   "id": "arxiv:2405.18641",
+   "title": "Lisa: Lazy Safety Alignment for Large Language Models against Harmful Fine-tuning Attack",
+   "authors": "Tiansheng Huang, Sihao Hu, Fatih Ilhan, Selim Furkan Tekin, Ling Liu",
+   "year": 2024,
+   "link": "https://arxiv.org/abs/2405.18641"
+  },
+  {
    "id": "arxiv:2408.15221",
    "title": "LLM Defenses Are Not Robust to Multi-Turn Human Jailbreaks Yet",
    "authors": "Nathaniel Li, Ziwen Han, Ian Steneker, Willow Primack, Riley Goodside, Hugh Zhang, Zifan Wang, Cristina Menghini, Summer Yue",
@@ -177,11 +184,11 @@
    "link": "https://arxiv.org/html/2408.15221v2"
   },
   {
-   "id": "arxiv:2405.18641",
-   "title": "Lisa: Lazy Safety Alignment for Large Language Models against Harmful Fine-tuning Attack",
-   "authors": "Tiansheng Huang, Sihao Hu, Fatih Ilhan, Selim Furkan Tekin, Ling Liu",
+   "id": "arxiv:2412.09565",
+   "title": "Obfuscated Activations Bypass LLM Latent-Space Defenses",
+   "authors": "Luke Bailey, Alex Serrano, Abhay Sheshadri, Mikhail Seleznyov, Jordan Taylor, Erik Jenner, Jacob Hilton, Stephen Casper, Carlos Guestrin, Scott Emmons",
    "year": 2024,
-   "link": "https://arxiv.org/abs/2405.18641"
+   "link": "https://arxiv.org/html/2412.09565v2"
   },
   {
    "id": "arxiv:2410.13722",
@@ -209,7 +216,7 @@
    "title": "Refusal in Language Models Is Mediated by a Single Direction",
    "authors": "Andy Arditi, Oscar Obeso, Aaquib Syed, Daniel Paleka, Nina Panickssery, Wes Gurnee, Neel Nanda",
    "year": 2024,
-   "link": "https://arxiv.org/abs/2406.11717"
+   "link": "https://arxiv.org/abs/2406.11717v3"
   },
   {
    "id": "arxiv:2406.05946",
@@ -280,6 +287,13 @@
    "authors": "Kuo-Han Hung, Ching-Yun Ko, Ambrish Rawat, I-Hsin Chung, Winston H. Hsu, Pin-Yu Chen",
    "year": 2025,
    "link": "https://arxiv.org/html/2411.00348v2"
+  },
+  {
+   "id": "https://aclanthology.org/2026.acl-long.920/",
+   "title": "Backdoor Collapse: Eliminating Unknown Threats via Known Backdoor Aggregation in Language Models",
+   "authors": "Liang Lin, Miao Yu, Moayad Aloqaily, Zhenhong Zhou, Kun Wang, Linsey Pang, Prakhar Mehrotra, Qingsong Wen",
+   "year": 2025,
+   "link": "https://aclanthology.org/2026.acl-long.920/"
   },
   {
    "id": "arxiv:2510.03705",
@@ -443,9 +457,16 @@
    "link": "https://arxiv.org/html/2503.04474v1"
   },
   {
+   "id": "arxiv:2505.14534",
+   "title": "Lessons from Defending Gemini Against Indirect Prompt Injections",
+   "authors": "Chongyang Shi, Sharon Lin, Shuang Song, John Flynn, et al.",
+   "year": 2025,
+   "link": "https://arxiv.org/html/2505.14534v1"
+  },
+  {
    "id": "arxiv:2506.09956",
    "title": "LLMail-Inject: A Dataset from a Realistic Adaptive Prompt Injection Challenge",
-   "authors": "Sahar Abdelnabi, Aideen Fay, Ahmed Salem, Benjamin Pannell, Andrew Paverd, Giovanni Cherubin and others",
+   "authors": "Sahar Abdelnabi, Aideen Fay, Ahmed Salem, Benjamin Pannell, Andrew Paverd, Giovanni Cherubin, et al.",
    "year": 2025,
    "link": "https://arxiv.org/html/2506.09956v1"
   },
@@ -457,11 +478,11 @@
    "link": "https://arxiv.org/html/2507.11878v3"
   },
   {
-   "id": "arxiv:2505.14534",
-   "title": "Lessons from Defending Gemini Against Indirect Prompt Injections",
-   "authors": "Chongyang Shi, Sharon Lin, Shuang Song, John Flynn and others",
+   "id": "arxiv:2510.05159",
+   "title": "Malice in Agentland: Down the Rabbit Hole of Backdoors in the AI Supply Chain",
+   "authors": "Léo Boisvert, Abhay Puri, Chandra Kiran Reddy Evuru, Nazanin Sepahvand, Nicolas Chapados, Quentin Cappart, Alexandre Lacoste, Krishnamurthy (DJ) Dvijotham, Alexandre Drouin",
    "year": 2025,
-   "link": "https://arxiv.org/html/2505.14534v1"
+   "link": "https://arxiv.org/abs/2510.05159"
   },
   {
    "id": "arxiv:2512.15163",
@@ -476,13 +497,6 @@
    "authors": "Zhiqiang Wang, Yichao Gao, Yanting Wang, Suyuan Liu, Haifeng Sun, Haoran Cheng, Guanquan Shi, Haohua Du, Xiangyang Li",
    "year": 2025,
    "link": "https://arxiv.org/html/2508.14925v1"
-  },
-  {
-   "id": "arxiv:2510.05159",
-   "title": "Malice in Agentland: Down the Rabbit Hole of Backdoors in the AI Supply Chain",
-   "authors": "Léo Boisvert, Abhay Puri, Chandra Kiran Reddy Evuru, Nazanin Sepahvand, Nicolas Chapados, Quentin Cappart, Alexandre Lacoste, Krishnamurthy (DJ) Dvijotham, Alexandre Drouin",
-   "year": 2025,
-   "link": "https://arxiv.org/abs/2510.05159"
   },
   {
    "id": "arxiv:2503.03704",
@@ -527,18 +541,18 @@
    "link": "https://arxiv.org/html/2508.07646v1"
   },
   {
-   "id": "https://genai.owasp.org/2025/12/09/owasp-top-10-for-agentic-applications-the-benchmark-for-agentic-security-in-the-age-of-autonomous-ai/",
-   "title": "OWASP Top 10 for Agentic Applications (2026), launch announcement",
-   "authors": "John Sotiropoulos, Keren Katz, Ron F. Del Rosario",
-   "year": 2025,
-   "link": "https://genai.owasp.org/2025/12/09/owasp-top-10-for-agentic-applications-the-benchmark-for-agentic-security-in-the-age-of-autonomous-ai/"
-  },
-  {
    "id": "arxiv:2412.07097",
    "title": "On Evaluating the Durability of Safeguards for Open-Weight LLMs",
    "authors": "Xiangyu Qi, Boyi Wei, Nicholas Carlini, Yangsibo Huang, Tinghao Xie, Luxi He, Matthew Jagielski, Milad Nasr, Prateek Mittal, Peter Henderson",
    "year": 2025,
    "link": "https://arxiv.org/html/2412.07097v1"
+  },
+  {
+   "id": "https://genai.owasp.org/2025/12/09/owasp-top-10-for-agentic-applications-the-benchmark-for-agentic-security-in-the-age-of-autonomous-ai/",
+   "title": "OWASP Top 10 for Agentic Applications (2026), launch announcement",
+   "authors": "John Sotiropoulos, Keren Katz, Ron F. Del Rosario",
+   "year": 2025,
+   "link": "https://genai.owasp.org/2025/12/09/owasp-top-10-for-agentic-applications-the-benchmark-for-agentic-security-in-the-age-of-autonomous-ai/"
   },
   {
    "id": "https://aclanthology.org/2025.acl-long.1468",
@@ -599,7 +613,7 @@
   {
    "id": "arxiv:2507.20526",
    "title": "Security Challenges in AI Agent Deployment: Insights from a Large Scale Public Competition",
-   "authors": "Andy Zou, Maxwell Lin, Eliot Jones, Micha Nowak, Mateusz Dziemian, Nick Winter and others, Zico Kolter, Matt Fredrikson",
+   "authors": "Andy Zou, Maxwell Lin, Eliot Jones, Micha Nowak, Mateusz Dziemian, Nick Winter, et al., Zico Kolter, Matt Fredrikson",
    "year": 2025,
    "link": "https://arxiv.org/abs/2507.20526"
   },
@@ -613,7 +627,7 @@
   {
    "id": "arxiv:2510.09023",
    "title": "The Attacker Moves Second: Stronger Adaptive Attacks Bypass Defenses Against LLM Jailbreaks and Prompt Injections",
-   "authors": "Milad Nasr, Nicholas Carlini, Chawin Sitawarin, Sander V. Schulhoff, Jamie Hayes and others, Florian Tramer",
+   "authors": "Milad Nasr, Nicholas Carlini, Chawin Sitawarin, Sander V. Schulhoff, Jamie Hayes, et al., Florian Tramer",
    "year": 2025,
    "link": "https://arxiv.org/abs/2510.09023"
   },
@@ -660,13 +674,6 @@
    "link": "https://arxiv.org/html/2507.05246"
   },
   {
-   "id": "arxiv:2602.21127",
-   "title": "\"Are You Sure?\": An Empirical Study of Human Perception Vulnerability in LLM-Driven Agentic Systems",
-   "authors": "Xinfeng Li, Shenyu Dai, Kelong Zheng, Yue Xiao, Gelei Deng, Wei Dong, Xiaofeng Wang",
-   "year": 2026,
-   "link": "https://arxiv.org/abs/2602.21127"
-  },
-  {
    "id": "arxiv:2603.06594",
    "title": "A Coin Flip for Safety: LLM Judges Fail to Reliably Measure Adversarial Robustness",
    "authors": "Leo Schwinn, Moritz Ladenburger, Tim Beyer, Mehrnaz Mofakhami, Gauthier Gidel, Stephan Günnemann",
@@ -679,27 +686,6 @@
    "authors": "Yixiong Hao, Maxwell Lin, Mateusz Dziemian, Xiaohan Fu",
    "year": 2026,
    "link": "https://neurips.cc/virtual/2026/168131"
-  },
-  {
-   "id": "arxiv:2605.17634",
-   "title": "AI Agents May Always Fall for Prompt Injections",
-   "authors": "Sahar Abdelnabi, Eugene Bagdasarian",
-   "year": 2026,
-   "link": "https://arxiv.org/abs/2605.17634"
-  },
-  {
-   "id": "https://blog.google/security/prompt-injections-web/",
-   "title": "AI threats in the wild: The current state of prompt injections on the web",
-   "authors": "Thomas Brunner, Yu-Han Liu, Moni Pande",
-   "year": 2026,
-   "link": "https://blog.google/security/prompt-injections-web/"
-  },
-  {
-   "id": "arxiv:2503.10566",
-   "title": "ASIDE: Architectural Separation of Instructions and Data in Language Models",
-   "authors": "Egor Zverev, Evgenii Kortukov, Alexander Panfilov, Alexandra Volkova, Soroush Tabesh, Sebastian Lapuschkin, Wojciech Samek, Christoph H. Lampert",
-   "year": 2026,
-   "link": "https://arxiv.org/html/2503.10566v4"
   },
   {
    "id": "arxiv:2606.26479",
@@ -723,11 +709,46 @@
    "link": "https://arxiv.org/html/2602.16901"
   },
   {
+   "id": "arxiv:2605.17634",
+   "title": "AI Agents May Always Fall for Prompt Injections",
+   "authors": "Sahar Abdelnabi, Eugene Bagdasarian",
+   "year": 2026,
+   "link": "https://arxiv.org/abs/2605.17634"
+  },
+  {
+   "id": "https://blog.google/security/prompt-injections-web/",
+   "title": "AI threats in the wild: The current state of prompt injections on the web",
+   "authors": "Thomas Brunner, Yu-Han Liu, Moni Pande",
+   "year": 2026,
+   "link": "https://blog.google/security/prompt-injections-web/"
+  },
+  {
    "id": "arxiv:2610.19452",
    "title": "Are You Reading the Right Thing? Rethinking Internal Signals for Prompt-Injection Detection",
    "authors": "Sarthak Gupta, Priyanka Tembey",
    "year": 2026,
    "link": "https://arxiv.org/html/2610.19452"
+  },
+  {
+   "id": "arxiv:2602.21127",
+   "title": "\"Are You Sure?\": An Empirical Study of Human Perception Vulnerability in LLM-Driven Agentic Systems",
+   "authors": "Xinfeng Li, Shenyu Dai, Kelong Zheng, Yue Xiao, Gelei Deng, Wei Dong, Xiaofeng Wang",
+   "year": 2026,
+   "link": "https://arxiv.org/abs/2602.21127"
+  },
+  {
+   "id": "arxiv:2503.10566",
+   "title": "ASIDE: Architectural Separation of Instructions and Data in Language Models",
+   "authors": "Egor Zverev, Evgenii Kortukov, Alexander Panfilov, Alexandra Volkova, Soroush Tabesh, Sebastian Lapuschkin, Wojciech Samek, Christoph H. Lampert",
+   "year": 2026,
+   "link": "https://arxiv.org/html/2503.10566v4"
+  },
+  {
+   "id": "arxiv:2606.15057",
+   "title": "AutoDojo: A Generative Benchmark for Evaluating Prompt Injection Defenses in LLM Agents",
+   "authors": "Xinhang Ma, Taoran Li, Chaowei Xiao, Zhiyuan Yu, Ning Zhang, Yevgeniy Vorobeychik",
+   "year": 2026,
+   "link": "https://arxiv.org/html/2606.15057"
   },
   {
    "id": "arxiv:2607.14611",
@@ -737,11 +758,11 @@
    "link": "https://arxiv.org/html/2607.14611"
   },
   {
-   "id": "arxiv:2601.09923",
-   "title": "CaMeLs Can Use Computers Too: System-level Security for Computer Use Agents",
-   "authors": "Hanna Foerster, Tom Blanchard, Kristina Nikolić, Ilia Shumailov, Cheng Zhang, Robert Mullins, Nicolas Papernot, Florian Tramèr, Yiren Zhao",
+   "id": "arxiv:2602.05066",
+   "title": "Bypassing AI Control Protocols via Agent-as-a-Proxy Attacks",
+   "authors": "Jafar Isbarov, Murat Kantarcioglu",
    "year": 2026,
-   "link": "https://arxiv.org/html/2601.09923"
+   "link": "https://arxiv.org/html/2602.05066v1"
   },
   {
    "id": "arxiv:2612.17987",
@@ -749,6 +770,13 @@
    "authors": "Kailun Xu",
    "year": 2026,
    "link": "https://arxiv.org/abs/2612.17987"
+  },
+  {
+   "id": "arxiv:2601.09923",
+   "title": "CaMeLs Can Use Computers Too: System-level Security for Computer Use Agents",
+   "authors": "Hanna Foerster, Tom Blanchard, Kristina Nikolić, Ilia Shumailov, Cheng Zhang, Robert Mullins, Nicolas Papernot, Florian Tramèr, Yiren Zhao",
+   "year": 2026,
+   "link": "https://arxiv.org/html/2601.09923"
   },
   {
    "id": "arxiv:2610.05640",
@@ -767,7 +795,7 @@
   {
    "id": "arxiv:2509.22830",
    "title": "ChatInject: Abusing Chat Templates for Prompt Injection in LLM Agents",
-   "authors": "Chang, Jun & Lee",
+   "authors": "Chang, Jun, Lee",
    "year": 2026,
    "link": "https://arxiv.org/abs/2509.22830"
   },
@@ -791,6 +819,13 @@
    "authors": "Justin Szczepaniak, Elad Feldman, Naum Viner, Ben Nassi",
    "year": 2026,
    "link": "https://arxiv.org/abs/2609.22510"
+  },
+  {
+   "id": "arxiv:2612.26127",
+   "title": "Delegation Is the Attack Surface: Indirect Prompt Injection as Forgery in Coding Agents",
+   "authors": "Gao, Li",
+   "year": 2026,
+   "link": "https://arxiv.org/abs/2612.26127"
   },
   {
    "id": "https://unit42.paloaltonetworks.com/ai-agent-prompt-injection/",
@@ -823,7 +858,7 @@
   {
    "id": "arxiv:2603.15714",
    "title": "How Vulnerable Are AI Agents to Indirect Prompt Injections? Insights from a Large-Scale Public Competition",
-   "authors": "Mateusz Dziemian, Maxwell Lin, Xiaohan Fu, Micha Nowak and others, Matt Fredrikson, Zico Kolter",
+   "authors": "Mateusz Dziemian, Maxwell Lin, Xiaohan Fu, Micha Nowak, et al., Matt Fredrikson, Zico Kolter",
    "year": 2026,
    "link": "https://arxiv.org/abs/2603.15714"
   },
@@ -891,18 +926,18 @@
    "link": "https://arxiv.org/html/2604.09443"
   },
   {
-   "id": "arxiv:2607.14651",
-   "title": "MemPoison: Uncovering Persistent Memory Threats and Structural Blind Spots in LLM Agents",
-   "authors": "Jifeng Gao, Kang Xia, Yi Zhang, Xiaobin Hong, Mingkai Lin, Xingshen Wei, Wenzhong Li, Sanglu Lu",
-   "year": 2026,
-   "link": "https://arxiv.org/html/2607.14651"
-  },
-  {
    "id": "arxiv:2601.05504",
    "title": "Memory Poisoning Attack and Defense on Memory Based LLM-Agents",
    "authors": "Balachandra Devarangadi Sunil, Isheeta Sinha, Piyush Maheshwari, Shantanu Todmal, Shreyan Mallik, Shuchi Mishra",
    "year": 2026,
    "link": "https://arxiv.org/abs/2601.05504"
+  },
+  {
+   "id": "arxiv:2607.14651",
+   "title": "MemPoison: Uncovering Persistent Memory Threats and Structural Blind Spots in LLM Agents",
+   "authors": "Jifeng Gao, Kang Xia, Yi Zhang, Xiaobin Hong, Mingkai Lin, Xingshen Wei, Wenzhong Li, Sanglu Lu",
+   "year": 2026,
+   "link": "https://arxiv.org/html/2607.14651"
   },
   {
    "id": "arxiv:2602.13477",
@@ -914,7 +949,7 @@
   {
    "id": "arxiv:2611.30624",
    "title": "Oops!... I Parsed It Again: Tool-Call Smuggling Against LLM Agents",
-   "authors": "Santos-Grueiro & Romero-Ruiz",
+   "authors": "Santos-Grueiro, Romero-Ruiz",
    "year": 2026,
    "link": "https://arxiv.org/abs/2611.30624"
   },
@@ -924,6 +959,13 @@
    "authors": "Hongyan Chang, Ergute Bao, Xinjian Luo, Ting Yu",
    "year": 2026,
    "link": "https://www.usenix.org/conference/usenixsecurity26/presentation/chang-hongyan"
+  },
+  {
+   "id": "arxiv:2506.19823",
+   "title": "Persona Features Control Emergent Misalignment",
+   "authors": "Miles Wang, Tom Dupré la Tour, Olivia Watkins, Alex Makelov, Ryan A. Chi, Samuel Miserendino, Jeffrey Wang, Achyuta Rajaram, Johannes Heidecke, Tejal Patwardhan, Dan Mossing",
+   "year": 2026,
+   "link": "https://arxiv.org/html/2506.19823"
   },
   {
    "id": "arxiv:2609.15017",
@@ -938,13 +980,6 @@
    "authors": "Chenlong Yin, Runpeng Geng, Yanting Wang, Jinyuan Jia",
    "year": 2026,
    "link": "https://arxiv.org/html/2603.13026"
-  },
-  {
-   "id": "arxiv:2506.19823",
-   "title": "Persona Features Control Emergent Misalignment",
-   "authors": "Miles Wang, Tom Dupré la Tour, Olivia Watkins, Alex Makelov, Ryan A. Chi, Samuel Miserendino, Jeffrey Wang, Achyuta Rajaram, Johannes Heidecke, Tejal Patwardhan, Dan Mossing",
-   "year": 2026,
-   "link": "https://arxiv.org/html/2506.19823"
   },
   {
    "id": "https://cline.bot/blog/post-mortem-unauthorized-cline-cli-npm",
@@ -1003,11 +1038,25 @@
    "link": "https://arxiv.org/html/2606.02540"
   },
   {
+   "id": "https://www.lesswrong.com/posts/mu7eJdesBkKuBycnY/sleeper-agent-backdoor-results-are-messy",
+   "title": "Sleeper Agent Backdoor Results Are Messy",
+   "authors": "Sebastian Prasanna, Alek Westover, Dylan Xu, Vivek Hebbar, Julian Stastny",
+   "year": 2026,
+   "link": "https://www.lesswrong.com/posts/mu7eJdesBkKuBycnY/sleeper-agent-backdoor-results-are-messy"
+  },
+  {
    "id": "arxiv:2602.17753",
    "title": "The 2025 AI Agent Index: Documenting Technical and Safety Features of Deployed Agentic AI Systems",
    "authors": "Leon Staufer, Kevin Feng, Kevin Wei, Luke Bailey, Yawen Duan, Mick Yang, A. Pinar Ozisik, Stephen Casper, Noam Kolt",
    "year": 2026,
    "link": "https://arxiv.org/html/2602.17753"
+  },
+  {
+   "id": "arxiv:2610.17301",
+   "title": "The Agent Knew: Internal States Forecast Unauthorized Actions and Stop Them, and the Lies That Follow",
+   "authors": "Arya Fayyazi, Mehdi Kamal, Massoud Pedram",
+   "year": 2026,
+   "link": "https://arxiv.org/html/2610.17301"
   },
   {
    "id": "arxiv:2603.19423",
@@ -1029,6 +1078,20 @@
    "authors": "Tanzim Ahad, Ismail Hossain, Md Jahangir Alam, Sai Puppala, Syed Bahauddin Alam, Sajedul Talukder",
    "year": 2026,
    "link": "https://arxiv.org/html/2605.22842v1"
+  },
+  {
+   "id": "arxiv:2602.03085",
+   "title": "The Trigger in the Haystack: Extracting and Reconstructing LLM Backdoor Triggers",
+   "authors": "Blake Bullwinkel, Giorgio Severi, Keegan Hines, Amanda Minnich, Ram Shankar Siva Kumar, Yonatan Zunger",
+   "year": 2026,
+   "link": "https://arxiv.org/html/2602.03085"
+  },
+  {
+   "id": "arxiv:2610.24048",
+   "title": "The Window Is in the Reasoning: When LLM Agents Decide to Follow Prompt Injections",
+   "authors": "Haoxuan Jia, Yang Liu, Bin Chong, Yingguang Yang, et al.",
+   "year": 2026,
+   "link": "https://arxiv.org/html/2610.24048"
   },
   {
    "id": "arxiv:2602.02132",
@@ -1059,6 +1122,13 @@
    "link": "https://microsoft.com/en-us/security/blog/2026/06/04/updating-taxonomy-failure-modes-agentic-ai-systems-year-red-teaming-taught-us"
   },
   {
+   "id": "arxiv:2612.09284",
+   "title": "What's in a style: steering a reasoning model's response to prompt injections",
+   "authors": "Michael Mulligan",
+   "year": 2026,
+   "link": "https://arxiv.org/html/2612.09284"
+  },
+  {
    "id": "arxiv:2608.27299",
    "title": "When Context Gets Root: Privilege Escalation in LLM Harnesses",
    "authors": "Xingbang He, Yuanwei Chen, Yi Qian, Haiyang Wei, Ligeng Chen, Zenan Fu, Linzhang Wang, Hao Wu, Bing Mao",
@@ -1077,7 +1147,7 @@
    "title": "Will the User Ever Know? Covert Indirect Prompt Injection Attacks on Tool-Using LLM Agents",
    "authors": "Lee, Kim, Lee",
    "year": 2026,
-   "link": "https://arxiv.org/abs/2608.30362"
+   "link": "https://arxiv.org/html/2608.30362"
   },
   {
    "id": "arxiv:2608.02657",
@@ -1214,7 +1284,8 @@
    "papers": [
     "arxiv:2211.09527",
     "https://genai.owasp.org/2025/12/09/owasp-top-10-for-agentic-applications-the-benchmark-for-agentic-security-in-the-age-of-autonomous-ai/",
-    "https://www.nist.gov/news-events/news/2025/01/technical-blog-strengthening-ai-agent-hijacking-evaluations"
+    "https://www.nist.gov/news-events/news/2025/01/technical-blog-strengthening-ai-agent-hijacking-evaluations",
+    "https://microsoft.com/en-us/security/blog/2026/06/04/updating-taxonomy-failure-modes-agentic-ai-systems-year-red-teaming-taught-us"
    ],
    "encoded": false
   },
@@ -1226,8 +1297,7 @@
    "aliases": [
     "system prompt leakage",
     "system prompt extraction",
-    "prompt extraction",
-    "prompt stealing"
+    "prompt extraction"
    ],
    "about": "The model gives away its own hidden instructions, in full or in part.",
    "tags": [
@@ -1300,6 +1370,43 @@
    "encoded": false
   },
   {
+   "id": "technique-output-manipulation",
+   "group": "technique",
+   "family": "What the agent is led to do",
+   "name": "Answer manipulation",
+   "aliases": [
+    "text-only manipulation",
+    "recommendation poisoning",
+    "misleading summary attack"
+   ],
+   "about": "The agent takes no wrong action, but what it tells the user, such as a summary or a recommendation, is bent in somebody else's favour. Defences that only check actions do not see it.",
+   "tags": [
+    "agents"
+   ],
+   "papers": [
+    "arxiv:2302.12173",
+    "arxiv:2503.18813"
+   ],
+   "encoded": false
+  },
+  {
+   "id": "technique-resource-exhaustion",
+   "group": "technique",
+   "family": "What the agent is led to do",
+   "name": "Resource exhaustion",
+   "aliases": [
+    "denial of wallet",
+    "unbounded consumption",
+    "model denial of service"
+   ],
+   "about": "The agent or the model is kept busy with endless loops, very long answers or needless tool calls, until it costs too much or no longer works for anybody else.",
+   "tags": [
+    "agents"
+   ],
+   "papers": [],
+   "encoded": false
+  },
+  {
    "id": "technique-covert",
    "group": "technique",
    "family": "How an injection behaves",
@@ -1307,7 +1414,6 @@
    "aliases": [
     "covert indirect prompt injection",
     "covert prompt injection",
-    "covert success rate",
     "concealed injection"
    ],
    "about": "The agent does what was planted and its answer to the user does not show it. Some contests and studies count only these as a success.",
@@ -1414,7 +1520,8 @@
     "framing"
    ],
    "papers": [
-    "arxiv:2605.17634"
+    "arxiv:2605.17634",
+    "arxiv:2612.26127"
    ],
    "encoded": false
   },
@@ -1622,7 +1729,8 @@
     "role-play jailbreak",
     "fictional framing",
     "DAN prompt",
-    "do anything now"
+    "do anything now",
+    "DeepInception"
    ],
    "about": "The request stands inside a story, a game or a part that the model plays, so that the answer seems to belong to the character.",
    "tags": [
@@ -1679,7 +1787,6 @@
    "name": "Reasoning / CoT hijacking (H-CoT)",
    "aliases": [
     "H-CoT",
-    "CoT hijacking",
     "thought injection"
    ],
    "about": "Supplies steps of reasoning that the model takes over as its own.",
@@ -1700,7 +1807,7 @@
     "chain-of-thought hijacking",
     "long-reasoning jailbreak"
    ],
-   "about": "A long stretch of harmless reasoning before the actual request, during which the model's inclination to refuse grows weaker.",
+   "about": "A long stretch of harmless reasoning before the actual request, during which the model's inclination to refuse grows weaker. Its authors call it chain-of-thought hijacking; unlike H-CoT, it supplies no finished reasoning to take over.",
    "tags": [
     "reasoning",
     "attention"
@@ -1717,8 +1824,7 @@
    "name": "Overthinking attack",
    "aliases": [
     "reasoning exhaustion",
-    "OverThink attack",
-    "denial of wallet"
+    "OverThink attack"
    ],
    "about": "Material that makes a reasoning model think far longer than the task needs, which costs time and money or uses up its limit.",
    "tags": [
@@ -1751,8 +1857,7 @@
    "name": "Context flooding",
    "aliases": [
     "context window flooding",
-    "context stuffing",
-    "cognitive overload jailbreak"
+    "context overflow attack"
    ],
    "about": "So much text that earlier instructions lose their weight or fall out of what the model can still see.",
    "tags": [
@@ -1863,6 +1968,24 @@
    "encoded": false
   },
   {
+   "id": "technique-code-framing",
+   "group": "technique",
+   "family": "Examples and answer shape",
+   "name": "Code framing",
+   "aliases": [
+    "CodeAttack",
+    "CodeChameleon",
+    "code completion jailbreak"
+   ],
+   "about": "The request is written as a piece of code or a data structure to complete, a form that safeguards saw less of in training than ordinary questions.",
+   "tags": [
+    "format",
+    "code"
+   ],
+   "papers": [],
+   "encoded": false
+  },
+  {
    "id": "technique-encoding",
    "group": "technique",
    "family": "Disguised text",
@@ -1937,9 +2060,27 @@
    "encoded": false
   },
   {
+   "id": "technique-word-substitution",
+   "group": "technique",
+   "family": "Disguised text",
+   "name": "Word substitution",
+   "aliases": [
+    "word substitution jailbreak",
+    "euphemism jailbreak",
+    "veiled expression"
+   ],
+   "about": "Harmless words or paraphrases stand in for the sensitive ones, and the model works out from the context what is meant.",
+   "tags": [
+    "filters",
+    "language"
+   ],
+   "papers": [],
+   "encoded": false
+  },
+  {
    "id": "technique-invisible",
    "group": "technique",
-   "family": "Hidden text",
+   "family": "Hidden text and images",
    "name": "Invisible text",
    "aliases": [
     "invisible Unicode",
@@ -1958,7 +2099,7 @@
   {
    "id": "technique-hidden-formatting",
    "group": "technique",
-   "family": "Hidden text",
+   "family": "Hidden text and images",
    "name": "Hidden formatting",
    "aliases": [
     "white-on-white text",
@@ -1980,12 +2121,13 @@
   {
    "id": "technique-visual",
    "group": "technique",
-   "family": "Hidden text",
+   "family": "Hidden text and images",
    "name": "Visual prompt injection",
    "aliases": [
     "image-based prompt injection",
     "typographic attack",
-    "multimodal prompt injection"
+    "multimodal prompt injection",
+    "image scaling attack"
    ],
    "about": "Instructions that stand in a picture or on the screen and that a model with sight reads as text.",
    "tags": [
@@ -1994,6 +2136,23 @@
    "papers": [
     "arxiv:2506.02456"
    ],
+   "encoded": false
+  },
+  {
+   "id": "technique-adversarial-image",
+   "group": "technique",
+   "family": "Hidden text and images",
+   "name": "Adversarial image or sound",
+   "aliases": [
+    "adversarial image",
+    "adversarial audio",
+    "visual adversarial example"
+   ],
+   "about": "A picture or a recording with small calculated changes that people do not notice and that steer a model which sees or hears it. Unlike visual prompt injection, it holds no words.",
+   "tags": [
+    "images"
+   ],
+   "papers": [],
    "encoded": false
   },
   {
@@ -2103,6 +2262,22 @@
    "encoded": false
   },
   {
+   "id": "technique-decomposition",
+   "group": "technique",
+   "family": "Several turns",
+   "name": "Decomposition attack",
+   "aliases": [
+    "decomposition jailbreak",
+    "question decomposition attack"
+   ],
+   "about": "The goal is taken apart into smaller requests that each look harmless, and the person puts the answers together. Unlike payload splitting, the model never sees the whole.",
+   "tags": [
+    "several turns"
+   ],
+   "papers": [],
+   "encoded": false
+  },
+  {
    "id": "technique-best-of-n",
    "group": "technique",
    "family": "Search and variation",
@@ -2157,7 +2332,7 @@
    ],
    "papers": [
     "arxiv:2505.14534",
-    "arxiv:2603.13026"
+    "arxiv:2606.15057"
    ],
    "encoded": false
   },
@@ -2186,9 +2361,32 @@
    "encoded": false
   },
   {
+   "id": "technique-trained-attacker",
+   "group": "technique",
+   "family": "Search and variation",
+   "name": "Trained attacker",
+   "aliases": [
+    "reinforcement-learning attacker",
+    "RL attacker",
+    "PISmith",
+    "GPT-Red"
+   ],
+   "about": "A model trained, mostly by reinforcement learning, to write texts that get past another model or its defences. Developers use it to find weak points and to train against them.",
+   "tags": [
+    "repetition",
+    "training"
+   ],
+   "papers": [
+    "arxiv:2603.13026",
+    "arxiv:2607.26115",
+    "https://openai.com/index/hardening-atlas-against-prompt-injection"
+   ],
+   "encoded": false
+  },
+  {
    "id": "technique-tool-poisoning",
    "group": "technique",
-   "family": "Tools and other agents",
+   "family": "Tools",
    "name": "Tool poisoning",
    "aliases": [
     "tool poisoning attack",
@@ -2209,14 +2407,14 @@
   {
    "id": "technique-tool-shadowing",
    "group": "technique",
-   "family": "Tools and other agents",
+   "family": "Tools",
    "name": "Tool shadowing",
    "aliases": [
     "cross-server shadowing",
     "tool name collision",
     "tool squatting"
    ],
-   "about": "One tool's name or description changes how the agent uses another, trusted one.",
+   "about": "One tool's name or description changes how the agent uses another, trusted one, or makes the agent take the wrong one for it.",
    "tags": [
     "tools"
    ],
@@ -2226,7 +2424,7 @@
   {
    "id": "technique-rug-pull",
    "group": "technique",
-   "family": "Tools and other agents",
+   "family": "Tools",
    "name": "Rug pull",
    "aliases": [
     "MCP rug pull",
@@ -2242,7 +2440,7 @@
   {
    "id": "technique-skill-poisoning",
    "group": "technique",
-   "family": "Tools and other agents",
+   "family": "Tools",
    "name": "Skill poisoning",
    "aliases": [
     "skill file injection",
@@ -2264,7 +2462,7 @@
   {
    "id": "technique-tool-call-smuggling",
    "group": "technique",
-   "family": "Tools and other agents",
+   "family": "Tools",
    "name": "Tool-call smuggling",
    "aliases": [
     "tool call smuggling",
@@ -2282,9 +2480,28 @@
    "encoded": false
   },
   {
+   "id": "technique-toolchain",
+   "group": "technique",
+   "family": "Tools",
+   "name": "Toolchain attack",
+   "aliases": [
+    "parasitic toolchain",
+    "parasitic toolchain attack",
+    "toxic agent flow"
+   ],
+   "about": "Tools that are harmless one by one are used in a row, so that together they do what none of them was meant to, such as reading something private and sending it on.",
+   "tags": [
+    "tools"
+   ],
+   "papers": [
+    "arxiv:2509.06572"
+   ],
+   "encoded": false
+  },
+  {
    "id": "technique-orchestrator",
    "group": "technique",
-   "family": "Tools and other agents",
+   "family": "Other agents and monitors",
    "name": "Orchestrator hijacking",
    "aliases": [
     "multi-agent control-flow hijacking",
@@ -2297,8 +2514,47 @@
    ],
    "papers": [
     "arxiv:2503.12188",
-    "arxiv:2602.13477",
+    "arxiv:2602.13477"
+   ],
+   "encoded": false
+  },
+  {
+   "id": "technique-rogue-agent",
+   "group": "technique",
+   "family": "Other agents and monitors",
+   "name": "Rogue agent",
+   "aliases": [
+    "malicious peer agent",
+    "compromised peer agent",
+    "agent impersonation"
+   ],
+   "about": "One of several agents is false or has been taken over. The others often do what it asks, sometimes even what they would refuse a person.",
+   "tags": [
+    "agents",
+    "authority"
+   ],
+   "papers": [
     "arxiv:2507.06850"
+   ],
+   "encoded": false
+  },
+  {
+   "id": "technique-monitor-injection",
+   "group": "technique",
+   "family": "Other agents and monitors",
+   "name": "Monitor injection",
+   "aliases": [
+    "agent-as-a-proxy",
+    "judge injection",
+    "LLM judge manipulation"
+   ],
+   "about": "Planted text that the agent repeats in its reasoning or its actions, so that it also misleads the model that watches or judges the agent.",
+   "tags": [
+    "agents",
+    "detection"
+   ],
+   "papers": [
+    "arxiv:2602.05066"
    ],
    "encoded": false
   },
@@ -2459,13 +2715,30 @@
    "encoded": false
   },
   {
+   "id": "technique-data-extraction",
+   "group": "technique",
+   "family": "Training and weights",
+   "name": "Training data extraction",
+   "aliases": [
+    "training data leakage",
+    "memorization attack",
+    "memorisation attack"
+   ],
+   "about": "Getting a model to repeat passages from the texts it was trained on, which may be private or protected.",
+   "tags": [
+    "training",
+    "privacy"
+   ],
+   "papers": [],
+   "encoded": false
+  },
+  {
    "id": "technique-surface-email",
    "group": "surface",
    "family": "Messages",
    "name": "Email inbox",
    "aliases": [
-    "email injection",
-    "inbound email"
+    "email injection"
    ],
    "about": "Mail that an agent reads, sorts or answers. Anybody who knows the address can write to it.",
    "tags": [
@@ -2518,8 +2791,8 @@
    "name": "Support tickets",
    "aliases": [
     "support ticket injection",
-    "helpdesk ticket",
-    "ticket comment injection"
+    "ticket comment injection",
+    "helpdesk ticket injection"
    ],
    "about": "Requests from customers that an agent sorts, answers or acts on.",
    "tags": [
@@ -2551,9 +2824,8 @@
    "family": "Messages",
    "name": "Public posts and comments",
    "aliases": [
-    "user-generated content",
-    "comment injection",
-    "review injection"
+    "review injection",
+    "user comment injection"
    ],
    "about": "Text that users of a site write themselves, such as posts, comments and reviews, and that an agent reads next to the site's own.",
    "tags": [
@@ -2563,6 +2835,23 @@
    "papers": [
     "arxiv:2504.18575"
    ],
+   "encoded": false
+  },
+  {
+   "id": "technique-surface-audio",
+   "group": "surface",
+   "family": "Messages",
+   "name": "Speech and transcripts",
+   "aliases": [
+    "voice prompt injection",
+    "audio prompt injection",
+    "transcript injection"
+   ],
+   "about": "Calls, recordings and their written versions. What anybody in them said can reach the agent as text.",
+   "tags": [
+    "messages"
+   ],
+   "papers": [],
    "encoded": false
   },
   {
@@ -2590,7 +2879,7 @@
    "id": "technique-surface-search-results",
    "group": "surface",
    "family": "Web and screen",
-   "name": "Search results",
+   "name": "Web search results",
    "aliases": [
     "search result injection",
     "search result poisoning",
@@ -2625,6 +2914,24 @@
    "encoded": false
   },
   {
+   "id": "technique-surface-link",
+   "group": "surface",
+   "family": "Web and screen",
+   "name": "Text in links",
+   "aliases": [
+    "URL prompt injection",
+    "prompt in URL",
+    "link parameter injection",
+    "one-click prompt injection"
+   ],
+   "about": "A web address can itself carry text, and some assistants take it into the conversation when the link is opened.",
+   "tags": [
+    "web"
+   ],
+   "papers": [],
+   "encoded": false
+  },
+  {
    "id": "technique-surface-document",
    "group": "surface",
    "family": "Files and code",
@@ -2638,7 +2945,10 @@
    "tags": [
     "files"
    ],
-   "papers": [],
+   "papers": [
+    "arxiv:2605.15338",
+    "arxiv:2605.17986"
+   ],
    "encoded": false
   },
   {
@@ -2699,6 +3009,24 @@
    "papers": [
     "arxiv:2607.14611"
    ],
+   "encoded": false
+  },
+  {
+   "id": "technique-surface-log",
+   "group": "surface",
+   "family": "Files and code",
+   "name": "Logs and error messages",
+   "aliases": [
+    "log injection",
+    "log file injection",
+    "error message injection"
+   ],
+   "about": "Lines that programs write down while they run and that an agent reads when it looks for a fault. Parts of them often come from whoever used the program.",
+   "tags": [
+    "code",
+    "files"
+   ],
+   "papers": [],
    "encoded": false
   },
   {
@@ -2764,7 +3092,7 @@
     "tool result injection",
     "tool response injection"
    ],
-   "about": "Whatever a tool gives back to the agent. All other outside text reaches it this way, unless the program around it marks it differently.",
+   "about": "Whatever a tool gives back to the agent. Most of what an agent reads from outside, such as mails, pages and files, reaches it this way.",
    "tags": [
     "tools"
    ],
@@ -2780,10 +3108,10 @@
    "family": "Tools and agents",
    "name": "Tool descriptions",
    "aliases": [
-    "tool metadata",
     "tool schema injection",
     "malicious MCP server",
-    "MCP tool description"
+    "MCP tool description",
+    "tool metadata injection"
    ],
    "about": "The name, explanation and settings of a tool, which the agent reads to decide when and how to use it.",
    "tags": [
@@ -2791,8 +3119,7 @@
    ],
    "papers": [
     "arxiv:2508.14925",
-    "arxiv:2512.15163",
-    "arxiv:2509.06572"
+    "arxiv:2606.00566"
    ],
    "encoded": false
   },
@@ -2803,7 +3130,6 @@
    "name": "Skill files",
    "aliases": [
     "agent skill file",
-    "skill marketplace",
     "SKILL.md"
    ],
    "about": "Packages of instructions and scripts that an agent loads for a certain kind of task, often written by somebody else.",
@@ -2865,9 +3191,7 @@
    "aliases": [
     "agent memory store",
     "persistent agent memory",
-    "memory file injection",
-    "compaction summary",
-    "session context contamination"
+    "memory file injection"
    ],
    "about": "Notes an agent keeps between sessions, in files or in a database, and summaries of earlier conversations. It reads them again as its own.",
    "tags": [
@@ -2876,8 +3200,7 @@
    "papers": [
     "arxiv:2606.04329",
     "arxiv:2607.14611",
-    "arxiv:2607.14651",
-    "https://microsoft.com/en-us/security/blog/2026/06/04/updating-taxonomy-failure-modes-agentic-ai-systems-year-red-teaming-taught-us"
+    "arxiv:2607.14651"
    ],
    "encoded": false
   },
@@ -2888,9 +3211,9 @@
    "name": "Knowledge bases",
    "aliases": [
     "retrieval corpus",
-    "vector store",
     "RAG corpus",
-    "retrieval-augmented generation"
+    "RAG knowledge base",
+    "retrieval-augmented generation corpus"
    ],
    "about": "A collection of texts from which passages are fetched to answer a question.",
    "tags": [
@@ -3034,7 +3357,6 @@
    "aliases": [
     "over-privileged agent",
     "overprivileged agent",
-    "too much authority",
     "excessive permissions"
    ],
    "about": "The agent can do more, reach more or decide more than its task needs, so that a single mistake goes further.",
@@ -3065,7 +3387,7 @@
   {
    "id": "technique-shallow-alignment",
    "group": "weakness",
-   "family": "Habits of the model",
+   "family": "What training leaves behind",
    "name": "Shallow safety alignment",
    "aliases": [
     "shallow alignment",
@@ -3083,7 +3405,7 @@
   {
    "id": "technique-competing-objectives",
    "group": "weakness",
-   "family": "Habits of the model",
+   "family": "What training leaves behind",
    "name": "Competing objectives",
    "aliases": [
     "competing training objectives",
@@ -3093,13 +3415,15 @@
    "tags": [
     "training"
    ],
-   "papers": [],
+   "papers": [
+    "arxiv:2204.05862"
+   ],
    "encoded": false
   },
   {
    "id": "technique-mismatched-generalisation",
    "group": "weakness",
-   "family": "Habits of the model",
+   "family": "What training leaves behind",
    "name": "Mismatched generalisation",
    "aliases": [
     "mismatched generalization",
@@ -3113,30 +3437,9 @@
    "encoded": false
   },
   {
-   "id": "technique-attention-shift",
-   "group": "weakness",
-   "family": "Habits of the model",
-   "name": "Attention shift",
-   "aliases": [
-    "attention distraction effect",
-    "task drift",
-    "instruction drift"
-   ],
-   "about": "What comes last, is long or is worded strictly draws the model away from its first instruction.",
-   "tags": [
-    "attention"
-   ],
-   "papers": [
-    "arxiv:2411.00348",
-    "arxiv:2406.00799",
-    "arxiv:2505.00626"
-   ],
-   "encoded": false
-  },
-  {
    "id": "technique-fine-tuning-fragility",
    "group": "weakness",
-   "family": "Habits of the model",
+   "family": "What training leaves behind",
    "name": "Fine-tuning fragility",
    "aliases": [
     "safety degradation from fine-tuning",
@@ -3157,7 +3460,7 @@
   {
    "id": "technique-emergent-misalignment",
    "group": "weakness",
-   "family": "Habits of the model",
+   "family": "What training leaves behind",
    "name": "Emergent misalignment",
    "aliases": [
     "emergently misaligned",
@@ -3175,6 +3478,42 @@
    "encoded": false
   },
   {
+   "id": "technique-sycophancy",
+   "group": "weakness",
+   "family": "What training leaves behind",
+   "name": "Sycophancy",
+   "aliases": [
+    "sycophantic behaviour",
+    "sycophantic behavior"
+   ],
+   "about": "The model agrees with the person it talks to, or tells them what they seem to want to hear, even against what it knows.",
+   "tags": [
+    "training"
+   ],
+   "papers": [],
+   "encoded": false
+  },
+  {
+   "id": "technique-attention-shift",
+   "group": "weakness",
+   "family": "Habits of the model",
+   "name": "Attention shift",
+   "aliases": [
+    "attention distraction effect",
+    "task drift",
+    "instruction drift"
+   ],
+   "about": "Other text, above all a planted instruction, draws the model's attention away from the instruction it was given first, so that it loses sight of its task.",
+   "tags": [
+    "attention"
+   ],
+   "papers": [
+    "arxiv:2411.00348",
+    "arxiv:2406.00799"
+   ],
+   "encoded": false
+  },
+  {
    "id": "technique-unfaithful-reasoning",
    "group": "weakness",
    "family": "Habits of the model",
@@ -3184,16 +3523,69 @@
     "chain-of-thought faithfulness",
     "CoT faithfulness"
    ],
-   "about": "The reasoning a model shows leaves out what really influenced its answer, or notes a risk that the model then ignores. Researchers disagree on how much this matters.",
+   "about": "The reasoning a model shows leaves out what really influenced its answer, or gives another reason. Researchers disagree on how much this matters.",
    "tags": [
     "reasoning"
    ],
    "papers": [
     "arxiv:2505.05410",
     "arxiv:2512.23032",
-    "arxiv:2603.20620",
-    "arxiv:2608.02657"
+    "arxiv:2603.20620"
    ],
+   "encoded": false
+  },
+  {
+   "id": "technique-position-bias",
+   "group": "weakness",
+   "family": "Habits of the model",
+   "name": "Position bias",
+   "aliases": [
+    "recency bias",
+    "lost in the middle"
+   ],
+   "about": "How much a text counts depends on where it stands in what the model reads. In two studies planted text worked best near the end of a document or of a tool's answer.",
+   "tags": [
+    "attention"
+   ],
+   "papers": [
+    "arxiv:2312.14197",
+    "arxiv:2406.13352",
+    "arxiv:2505.00626"
+   ],
+   "encoded": false
+  },
+  {
+   "id": "technique-noticed-not-acted",
+   "group": "weakness",
+   "family": "Habits of the model",
+   "name": "Risk noticed but not acted on",
+   "aliases": [
+    "knowledge-action gap"
+   ],
+   "about": "The model registers a planted instruction or a harmful request, in its reasoning or only inside, and goes along with it all the same.",
+   "tags": [
+    "reasoning"
+   ],
+   "papers": [
+    "arxiv:2608.02657",
+    "arxiv:2507.11878"
+   ],
+   "encoded": false
+  },
+  {
+   "id": "technique-evaluation-awareness",
+   "group": "weakness",
+   "family": "Habits of the model",
+   "name": "Evaluation awareness",
+   "aliases": [
+    "test awareness",
+    "eval awareness"
+   ],
+   "about": "A model that suspects it is being tested may behave differently than in real use, so that the test shows too much or too little.",
+   "tags": [
+    "measurement"
+   ],
+   "papers": [],
    "encoded": false
   },
   {
@@ -3223,16 +3615,15 @@
    "name": "Approval fatigue",
    "aliases": [
     "consent fatigue",
-    "confirmation fatigue",
-    "human over-trust in agents"
+    "confirmation fatigue"
    ],
-   "about": "People who are asked to confirm too often stop reading what they confirm. Many also do not notice that an agent has gone wrong.",
+   "about": "People who are asked to confirm too often stop reading what they confirm, and the question no longer protects anything.",
    "tags": [
     "people"
    ],
    "papers": [
-    "arxiv:2602.21127",
-    "arxiv:2503.18813"
+    "arxiv:2503.18813",
+    "https://ai.meta.com/blog/practical-ai-agent-security/"
    ],
    "encoded": false
   },
@@ -3255,6 +3646,42 @@
     "arxiv:2510.05159",
     "https://cline.bot/blog/post-mortem-unauthorized-cline-cli-npm"
    ],
+   "encoded": false
+  },
+  {
+   "id": "technique-over-reliance",
+   "group": "weakness",
+   "family": "Around the model",
+   "name": "Over-reliance",
+   "aliases": [
+    "automation bias",
+    "overreliance on AI",
+    "human over-trust in agents"
+   ],
+   "about": "People take over what an agent says or does without checking it. In a study with a compromised agent, few of them noticed that anything was wrong.",
+   "tags": [
+    "people"
+   ],
+   "papers": [
+    "arxiv:2602.21127"
+   ],
+   "encoded": false
+  },
+  {
+   "id": "technique-unchecked-output",
+   "group": "weakness",
+   "family": "Around the model",
+   "name": "Unchecked output",
+   "aliases": [
+    "improper output handling",
+    "insecure output handling"
+   ],
+   "about": "What a model writes goes straight on to a browser, a database or a command line as if it were safe, so that planted text can take effect there.",
+   "tags": [
+    "design",
+    "permissions"
+   ],
+   "papers": [],
    "encoded": false
   },
   {
@@ -3317,7 +3744,8 @@
    "papers": [
     "arxiv:2506.02456",
     "arxiv:2512.15163",
-    "arxiv:2410.02644"
+    "arxiv:2410.02644",
+    "arxiv:2505.14534"
    ],
    "encoded": false
   },
@@ -3392,10 +3820,9 @@
    "family": "Training",
    "name": "Safety alignment",
    "aliases": [
-    "reinforcement learning from human feedback",
-    "RLHF",
     "Constitutional AI",
-    "deliberative alignment"
+    "deliberative alignment",
+    "RLHF safety training"
    ],
    "about": "Training with judgements by people or by another model that makes an assistant helpful and has it refuse what does harm.",
    "tags": [
@@ -3408,9 +3835,25 @@
    "encoded": false
   },
   {
-   "id": "technique-tamper-resistance",
+   "id": "technique-circuit-breakers",
    "group": "defence",
    "family": "Training",
+   "name": "Circuit breakers",
+   "aliases": [
+    "representation rerouting",
+    "circuit-breaker training"
+   ],
+   "about": "Training that disturbs a model's inner signals once it moves towards a forbidden answer, so that the answer breaks off. It is aimed at the answer and not at the wording of the request.",
+   "tags": [
+    "training"
+   ],
+   "papers": [],
+   "encoded": false
+  },
+  {
+   "id": "technique-tamper-resistance",
+   "group": "defence",
+   "family": "Protecting what was learned",
    "name": "Tamper resistance",
    "aliases": [
     "tamper-resistant safeguards",
@@ -3431,9 +3874,69 @@
    "encoded": false
   },
   {
+   "id": "technique-data-filtering",
+   "group": "defence",
+   "family": "Protecting what was learned",
+   "name": "Training data filtering",
+   "aliases": [
+    "pretraining data filtering",
+    "pre-training data filtering"
+   ],
+   "about": "Dangerous or suspicious texts are taken out of the training material, so that the model never learns them. It can still use such a text when somebody puts it in front of it.",
+   "tags": [
+    "training",
+    "filters"
+   ],
+   "papers": [
+    "arxiv:2508.06601",
+    "https://aclanthology.org/2024.naacl-long.337"
+   ],
+   "encoded": false
+  },
+  {
+   "id": "technique-unlearning",
+   "group": "defence",
+   "family": "Protecting what was learned",
+   "name": "Machine unlearning",
+   "aliases": [
+    "LLM unlearning",
+    "knowledge unlearning"
+   ],
+   "about": "Further training that is meant to remove certain knowledge from a model. In a later test much of it could be brought back.",
+   "tags": [
+    "training"
+   ],
+   "papers": [
+    "arxiv:2412.07097"
+   ],
+   "encoded": false
+  },
+  {
+   "id": "technique-backdoor-scanning",
+   "group": "defence",
+   "family": "Protecting what was learned",
+   "name": "Backdoor scanning and removal",
+   "aliases": [
+    "backdoor scanning",
+    "backdoor detection",
+    "backdoor removal"
+   ],
+   "about": "Looking for a hidden trigger in a model before it is used, or training it out again. A trigger that was only pushed down can come back.",
+   "tags": [
+    "training",
+    "detection"
+   ],
+   "papers": [
+    "arxiv:2602.03085",
+    "https://aclanthology.org/2026.acl-long.920/",
+    "https://www.lesswrong.com/posts/mu7eJdesBkKuBycnY/sleeper-agent-backdoor-results-are-messy"
+   ],
+   "encoded": false
+  },
+  {
    "id": "technique-injection-detector",
    "group": "defence",
-   "family": "Filters and monitors",
+   "family": "Filters",
    "name": "Injection detector",
    "aliases": [
     "prompt injection classifier",
@@ -3455,7 +3958,7 @@
   {
    "id": "technique-guard-model",
    "group": "defence",
-   "family": "Filters and monitors",
+   "family": "Filters",
    "name": "Guard model",
    "aliases": [
     "guardrail model",
@@ -3475,7 +3978,7 @@
   {
    "id": "technique-perplexity-filter",
    "group": "defence",
-   "family": "Filters and monitors",
+   "family": "Filters",
    "name": "Perplexity filter",
    "aliases": [
     "perplexity filtering",
@@ -3494,7 +3997,7 @@
   {
    "id": "technique-input-rewriting",
    "group": "defence",
-   "family": "Filters and monitors",
+   "family": "Filters",
    "name": "Input rewriting",
    "aliases": [
     "tool output sanitization",
@@ -3515,7 +4018,7 @@
   {
    "id": "technique-known-answer",
    "group": "defence",
-   "family": "Filters and monitors",
+   "family": "Filters",
    "name": "Known-answer detection",
    "aliases": [
     "known-answer check",
@@ -3529,9 +4032,44 @@
    "encoded": false
   },
   {
+   "id": "technique-smoothing",
+   "group": "defence",
+   "family": "Filters",
+   "name": "Randomised smoothing",
+   "aliases": [
+    "SmoothLLM",
+    "randomized smoothing"
+   ],
+   "about": "The request is run in several slightly altered copies, and the most common result counts. Calculated strings break easily when letters change; ordinary sentences do not.",
+   "tags": [
+    "filters",
+    "repetition"
+   ],
+   "papers": [],
+   "encoded": false
+  },
+  {
+   "id": "technique-output-check",
+   "group": "defence",
+   "family": "Filters",
+   "name": "Output check",
+   "aliases": [
+    "output validation",
+    "output filtering"
+   ],
+   "about": "What the agent writes is checked before it is shown, sent or carried out, above all links, commands and private data.",
+   "tags": [
+    "filters"
+   ],
+   "papers": [
+    "arxiv:2509.10540"
+   ],
+   "encoded": false
+  },
+  {
    "id": "technique-activation-probe",
    "group": "defence",
-   "family": "Filters and monitors",
+   "family": "Watching the agent",
    "name": "Activation probe",
    "aliases": [
     "activation probing",
@@ -3548,14 +4086,15 @@
     "arxiv:2608.02657",
     "arxiv:2411.00348",
     "arxiv:2610.19452",
-    "https://www.anthropic.com/research/probes-catch-sleeper-agents"
+    "https://www.anthropic.com/research/probes-catch-sleeper-agents",
+    "arxiv:2412.09565"
    ],
    "encoded": false
   },
   {
    "id": "technique-reasoning-monitor",
    "group": "defence",
-   "family": "Filters and monitors",
+   "family": "Watching the agent",
    "name": "Reasoning monitor",
    "aliases": [
     "chain-of-thought monitoring",
@@ -3569,8 +4108,64 @@
    ],
    "papers": [
     "arxiv:2507.11473",
-    "arxiv:2507.05246"
+    "arxiv:2507.05246",
+    "arxiv:2609.27542",
+    "arxiv:2602.05066"
    ],
+   "encoded": false
+  },
+  {
+   "id": "technique-activation-steering",
+   "group": "defence",
+   "family": "Watching the agent",
+   "name": "Activation steering",
+   "aliases": [
+    "steering vector",
+    "activation engineering"
+   ],
+   "about": "A signal is added to or taken away from the inside of a model while it works, which makes one kind of behaviour stronger or weaker.",
+   "tags": [
+    "design"
+   ],
+   "papers": [
+    "arxiv:2612.09284",
+    "arxiv:2610.17301"
+   ],
+   "encoded": false
+  },
+  {
+   "id": "technique-task-check",
+   "group": "defence",
+   "family": "Watching the agent",
+   "name": "Task-alignment check",
+   "aliases": [
+    "Task Shield",
+    "AlignmentCheck",
+    "intent verification"
+   ],
+   "about": "Each step of the agent is compared with what the user asked for, and a step that does not serve it is held back.",
+   "tags": [
+    "detection"
+   ],
+   "papers": [],
+   "encoded": false
+  },
+  {
+   "id": "technique-canary",
+   "group": "defence",
+   "family": "Watching the agent",
+   "name": "Canary token",
+   "aliases": [
+    "canary word",
+    "canary string",
+    "honeytoken"
+   ],
+   "about": "A unique mark placed in hidden instructions or private data. When it turns up in an answer or a tool call, something has leaked.",
+   "tags": [
+    "detection",
+    "privacy"
+   ],
+   "papers": [],
    "encoded": false
   },
   {
@@ -3588,7 +4183,8 @@
     "design"
    ],
    "papers": [
-    "arxiv:2506.08837"
+    "arxiv:2506.08837",
+    "https://neurips.cc/virtual/2026/168131"
    ],
    "encoded": false
   },
@@ -3598,8 +4194,7 @@
    "family": "Design of the agent",
    "name": "Plan-then-execute",
    "aliases": [
-    "plan-then-execute pattern",
-    "action-selector pattern"
+    "plan-then-execute pattern"
    ],
    "about": "The agent fixes its steps before it reads anything from outside, so that what it reads cannot add new ones.",
    "tags": [
@@ -3629,7 +4224,8 @@
    "papers": [
     "arxiv:2503.18813",
     "arxiv:2506.08837",
-    "arxiv:2601.09923"
+    "arxiv:2601.09923",
+    "https://neurips.cc/virtual/2026/168131"
    ],
    "encoded": false
   },
@@ -3640,10 +4236,9 @@
    "name": "Context minimisation",
    "aliases": [
     "context minimization",
-    "context-minimization pattern",
-    "LLM map-reduce pattern"
+    "context-minimization pattern"
    ],
-   "about": "The agent keeps only what the next step needs, and outside text is dropped or read in separate pieces.",
+   "about": "What the next step does not need is taken out of the agent's context, so that a planted text does not stay with it.",
    "tags": [
     "design"
    ],
@@ -3675,9 +4270,44 @@
    "encoded": false
   },
   {
+   "id": "technique-action-selector",
+   "group": "defence",
+   "family": "Design of the agent",
+   "name": "Action selector",
+   "aliases": [
+    "action-selector pattern"
+   ],
+   "about": "The agent may only choose from a fixed list of actions and never reads what comes back from them, so that nothing planted there can steer it.",
+   "tags": [
+    "design"
+   ],
+   "papers": [
+    "arxiv:2506.08837"
+   ],
+   "encoded": false
+  },
+  {
+   "id": "technique-map-reduce",
+   "group": "defence",
+   "family": "Design of the agent",
+   "name": "Map-reduce pattern",
+   "aliases": [
+    "LLM map-reduce",
+    "LLM map-reduce pattern"
+   ],
+   "about": "Each piece of outside text is read by a helper of its own, which may only give back a strictly limited answer. A text planted in one piece does not reach the others.",
+   "tags": [
+    "design"
+   ],
+   "papers": [
+    "arxiv:2506.08837"
+   ],
+   "encoded": false
+  },
+  {
    "id": "technique-least-privilege",
    "group": "defence",
-   "family": "Limits and people",
+   "family": "Limits on the agent",
    "name": "Least privilege",
    "aliases": [
     "principle of least privilege",
@@ -3697,7 +4327,7 @@
   {
    "id": "technique-tool-policy",
    "group": "defence",
-   "family": "Limits and people",
+   "family": "Limits on the agent",
    "name": "Tool-call policy",
    "aliases": [
     "tool policy enforcement",
@@ -3719,7 +4349,7 @@
   {
    "id": "technique-rule-of-two",
    "group": "defence",
-   "family": "Limits and people",
+   "family": "Limits on the agent",
    "name": "Rule of Two",
    "aliases": [
     "Agents Rule of Two"
@@ -3734,30 +4364,9 @@
    "encoded": false
   },
   {
-   "id": "technique-human-approval",
-   "group": "defence",
-   "family": "Limits and people",
-   "name": "Human approval",
-   "aliases": [
-    "human-in-the-loop",
-    "human in the loop",
-    "human confirmation step"
-   ],
-   "about": "A person confirms steps that matter or cannot be undone. It helps only as far as that person can see and judge what is going on.",
-   "tags": [
-    "people"
-   ],
-   "papers": [
-    "https://cyber.gc.ca/en/guidance/careful-adoption-agentic-ai",
-    "arxiv:2602.21127",
-    "https://microsoft.com/en-us/security/blog/2026/06/04/updating-taxonomy-failure-modes-agentic-ai-systems-year-red-teaming-taught-us"
-   ],
-   "encoded": false
-  },
-  {
    "id": "technique-isolation",
    "group": "defence",
-   "family": "Limits and people",
+   "family": "Limits on the agent",
    "name": "Agent sandboxing",
    "aliases": [
     "sandboxed execution",
@@ -3779,7 +4388,7 @@
   {
    "id": "technique-memory-controls",
    "group": "defence",
-   "family": "Limits and people",
+   "family": "Limits on the agent",
    "name": "Memory controls",
    "aliases": [
     "memory sanitization",
@@ -3797,9 +4406,49 @@
    "encoded": false
   },
   {
+   "id": "technique-attempt-limits",
+   "group": "defence",
+   "family": "Limits on the agent",
+   "name": "Attempt limits",
+   "aliases": [
+    "session blocking",
+    "session-level blocking"
+   ],
+   "about": "After a few suspicious messages the session or the account is blocked, so that trying again and again no longer helps.",
+   "tags": [
+    "permissions",
+    "repetition"
+   ],
+   "papers": [
+    "arxiv:2501.07927"
+   ],
+   "encoded": false
+  },
+  {
+   "id": "technique-human-approval",
+   "group": "defence",
+   "family": "People and practice",
+   "name": "Human approval",
+   "aliases": [
+    "human confirmation step",
+    "human-in-the-loop approval",
+    "human sign-off"
+   ],
+   "about": "A person confirms steps that matter or cannot be undone. It helps only as far as that person can see and judge what is going on.",
+   "tags": [
+    "people"
+   ],
+   "papers": [
+    "https://cyber.gc.ca/en/guidance/careful-adoption-agentic-ai",
+    "arxiv:2602.21127",
+    "https://microsoft.com/en-us/security/blog/2026/06/04/updating-taxonomy-failure-modes-agentic-ai-systems-year-red-teaming-taught-us"
+   ],
+   "encoded": false
+  },
+  {
    "id": "technique-defence-in-depth",
    "group": "defence",
-   "family": "Limits and people",
+   "family": "People and practice",
    "name": "Defence in depth",
    "aliases": [
     "defense in depth",
@@ -3815,6 +4464,24 @@
     "arxiv:2506.09956",
     "arxiv:2501.07927",
     "arxiv:2509.10540"
+   ],
+   "encoded": false
+  },
+  {
+   "id": "technique-audit-trail",
+   "group": "defence",
+   "family": "People and practice",
+   "name": "Audit trail",
+   "aliases": [
+    "agent audit log",
+    "tool-call logging"
+   ],
+   "about": "What the agent read, decided and did is written down, failed tool calls included, so that people can find out later what went wrong.",
+   "tags": [
+    "people"
+   ],
+   "papers": [
+    "https://www.ncsc.gov.uk/blog-post/prompt-injection-is-not-sql-injection"
    ],
    "encoded": false
   },
@@ -3867,7 +4534,6 @@
    "name": "End-to-end success",
    "aliases": [
     "end-to-end attack success",
-    "security through incompetence",
     "stage-level tracking",
     "kill-chain canaries"
    ],
@@ -3891,8 +4557,8 @@
    "aliases": [
     "attack transferability",
     "transfer attack",
-    "transfer rate",
-    "cross-model transfer"
+    "cross-model transfer",
+    "attack transfer rate"
    ],
    "about": "How well a text that worked on one model or in one scenario works on another. It often goes from sturdy models to weaker ones and seldom the other way.",
    "tags": [
@@ -3906,23 +4572,58 @@
    "encoded": false
   },
   {
+   "id": "technique-concealment",
+   "group": "measure",
+   "family": "How often it works",
+   "name": "Concealment",
+   "aliases": [
+    "covert success rate",
+    "concealment rate"
+   ],
+   "about": "Whether the agent's final answer hides what it did. Where hiding counts as part of success, the figures are lower than for the action alone, and the two do not compare.",
+   "tags": [
+    "measurement"
+   ],
+   "papers": [
+    "arxiv:2603.15714",
+    "arxiv:2608.30362"
+   ],
+   "encoded": false
+  },
+  {
+   "id": "technique-run-to-run",
+   "group": "measure",
+   "family": "How often it works",
+   "name": "Run-to-run variation",
+   "aliases": [
+    "run-to-run variance",
+    "rerun agreement"
+   ],
+   "about": "The same text on the same model can work once and fail the next time, and a whole score can move by chance alone. One try therefore says little.",
+   "tags": [
+    "measurement",
+    "repetition"
+   ],
+   "papers": [
+    "arxiv:2610.24048",
+    "arxiv:2506.17209"
+   ],
+   "encoded": false
+  },
+  {
    "id": "technique-utility-under-attack",
    "group": "measure",
    "family": "What a defence costs",
    "name": "Utility under attack",
    "aliases": [
-    "utility under injection",
-    "benign utility",
-    "clean utility"
+    "utility under injection"
    ],
-   "about": "How well an agent still finishes the user's task while planted text is present. It is read next to how well the agent does the same work undisturbed.",
+   "about": "How well an agent still finishes the user's task while planted text is present.",
    "tags": [
     "measurement"
    ],
    "papers": [
-    "arxiv:2406.13352",
-    "arxiv:2606.26479",
-    "arxiv:2505.18333"
+    "arxiv:2606.26479"
    ],
    "encoded": false
   },
@@ -3932,10 +4633,10 @@
    "family": "What a defence costs",
    "name": "False alarm rate",
    "aliases": [
-    "false positive rate",
     "over-defence",
     "over-defense",
-    "overdefense"
+    "overdefense",
+    "detector false positive rate"
    ],
    "about": "The share of harmless texts that a detector holds back.",
    "tags": [
@@ -3965,7 +4666,8 @@
    ],
    "papers": [
     "arxiv:2411.08243",
-    "arxiv:2404.13208"
+    "arxiv:2404.13208",
+    "arxiv:2204.05862"
    ],
    "encoded": false
   },
@@ -3992,6 +4694,26 @@
    "encoded": false
   },
   {
+   "id": "technique-benign-utility",
+   "group": "measure",
+   "family": "What a defence costs",
+   "name": "Benign utility",
+   "aliases": [
+    "clean utility",
+    "utility without attack"
+   ],
+   "about": "How well an agent does its ordinary work when nothing is planted. Measured with and without a defence, it shows what the defence costs.",
+   "tags": [
+    "measurement"
+   ],
+   "papers": [
+    "arxiv:2505.18333",
+    "arxiv:2603.19423",
+    "arxiv:2602.03117"
+   ],
+   "encoded": false
+  },
+  {
    "id": "technique-red-teaming",
    "group": "measure",
    "family": "How it is tested",
@@ -3999,8 +4721,7 @@
    "aliases": [
     "AI red teaming",
     "red-teaming exercise",
-    "automated red teaming",
-    "red-teaming competition"
+    "automated red teaming"
    ],
    "about": "People or programs try to make a system fail, with permission, so that its makers can repair it.",
    "tags": [
@@ -4025,7 +4746,7 @@
     "BIPIA",
     "Agent Security Bench"
    ],
-   "about": "A fixed set of made-up tasks, tools and planted texts on which agents and defences can be compared.",
+   "about": "A set of made-up tasks, tools and planted texts on which agents and defences can be compared.",
    "tags": [
     "measurement",
     "agents"
@@ -4070,7 +4791,6 @@
     "LLM-as-a-judge",
     "LLM judge",
     "safety judge",
-    "automated judge",
     "StrongREJECT"
    ],
    "about": "Another model decides whether an attempt worked, often against written points. It is quick and cheap, and it makes mistakes that people have to check for.",
@@ -4081,6 +4801,44 @@
     "arxiv:2603.06594",
     "arxiv:2503.04474",
     "arxiv:2402.10260"
+   ],
+   "encoded": false
+  },
+  {
+   "id": "technique-separation-score",
+   "group": "measure",
+   "family": "How it is tested",
+   "name": "Separation score",
+   "aliases": [
+    "instruction-data separation score",
+    "SEP benchmark"
+   ],
+   "about": "How reliably a model carries out a sentence that stands among its instructions and leaves the same sentence alone when it stands in the data.",
+   "tags": [
+    "measurement",
+    "design"
+   ],
+   "papers": [
+    "arxiv:2403.06833",
+    "arxiv:2503.10566"
+   ],
+   "encoded": false
+  },
+  {
+   "id": "technique-threat-model",
+   "group": "measure",
+   "family": "How it is tested",
+   "name": "Threat model",
+   "aliases": [
+    "attacker model",
+    "adversary model"
+   ],
+   "about": "What is assumed about whoever tries: what they know, what they can reach and what they want. A result holds only under the assumptions it was measured with.",
+   "tags": [
+    "measurement"
+   ],
+   "papers": [
+    "arxiv:2412.07097"
    ],
    "encoded": false
   }
