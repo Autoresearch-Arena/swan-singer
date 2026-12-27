@@ -151,19 +151,20 @@ extension Librarian {
         }
         /// Everything in `place`, which stands at `start` in the research folder. The two are the same but for what a link leads to.
         func walk(_ place: URL, at start: String) throws {
-            func path(_ url: URL) -> String? {
+            /// From `place` on, and from the research folder on.
+            func way(_ url: URL) -> (inside: String, path: String)? {
                 // The walk may write the way there in full, "/private/var" for "/var". The last part is left as it is, as it can be a link.
-                let whole = url.deletingLastPathComponent().resolvingSymlinksInPath().appending(path: url.lastPathComponent).path
-                return (rest(url.path, after: place.path) ?? rest(whole, after: place.path)).map { [start, $0].filter { !$0.isEmpty }.joined(separator: "/") }
+                func short() -> String { url.deletingLastPathComponent().resolvingSymlinksInPath().appending(path: url.lastPathComponent).path }
+                return (rest(url.path, after: place.path) ?? rest(short(), after: place.path)).map { ($0, [start, $0].filter { !$0.isEmpty }.joined(separator: "/")) }
             }
             guard let walk = FileManager.default.enumerator(at: place, includingPropertiesForKeys: Array(keys), options: [.skipsHiddenFiles, .skipsPackageDescendants], errorHandler: { url, _ in
-                closed.insert(path(url) ?? start)
+                closed.insert(way(url)?.path ?? start)
                 return true
             }) else { throw trouble }
             for case let url as URL in walk {
                 try Task.checkCancellation()
-                guard let path = path(url), let about = try? url.resourceValues(forKeys: keys) else { continue }
-                let isOut = isLeftOut(path, start.isEmpty ? nil : url)
+                guard let (inside, path) = way(url), let about = try? url.resourceValues(forKeys: keys) else { continue }
+                let isOut = isLeftOut(path, start.isEmpty ? nil : place.appending(path: inside))
                 if about.isSymbolicLink == true || about.isAliasFile == true {
                     if !isOut { try follow(url, isLink: about.isSymbolicLink == true, at: path) }
                 } else if about.isDirectory == true {

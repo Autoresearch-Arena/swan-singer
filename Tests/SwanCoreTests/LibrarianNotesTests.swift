@@ -136,7 +136,7 @@ private struct Desk {
     #expect(try store.text(ofNote: desk.id("old/moved.md")) == "Moved")
     // By where it really stands, too.
     #expect(try Librarian.readNotes(in: desk.folder, leavingOut: [disk.id("old").uppercased()], terms: [], into: store).gone == 1)
-    try Librarian.readNotes(in: desk.folder, leavingOut: ["old/private"], terms: [], into: store)
+    #expect(try Librarian.readNotes(in: desk.folder, leavingOut: [disk.id("old/private/")], terms: [], into: store).read == 1)
 
     // The other disk is not there: what was read from it stays, and the screen can name the links.
     let away = disk.folder.appendingPathExtension("away")
