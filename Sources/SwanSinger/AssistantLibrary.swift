@@ -18,13 +18,18 @@ extension AssistantDesk {
         }
     }
 
-    private static let mostRows = 80
+    /// A group of the glossary comes whole: whoever files by its techniques has to know them all.
+    private static let mostRows = 80, mostTerms = 300
 
     private func kind(_ call: ToolCall) throws -> Library.Kind? {
         guard let name = call.text("kind") else { return nil }
-        guard let kind = Library.Kind(rawValue: name.lowercased()) else { throw EngineError(message: "A kind is prompt, technique, source, model or site.") }
+        guard let kind = Library.Kind(rawValue: name.lowercased()) ?? group(call).map({ _ in .technique }) else {
+            throw EngineError(message: "A kind is prompt, source, model, site, technique, surface, weakness, defence or measure.")
+        }
         return kind
     }
+    /// Which terms are meant, when it is one of the glossary's groups. All of them are of the kind technique.
+    private func group(_ call: ToolCall) -> Library.Group? { call.text("kind").flatMap { Library.Group(rawValue: $0.lowercased()) } }
 
     private func item(_ call: ToolCall, _ library: LibraryModel) throws -> Library.Item {
         guard let id = call.text("id") else { throw EngineError(message: "id is missing. library lists the ids.") }
@@ -35,17 +40,27 @@ extension AssistantDesk {
     // MARK: Reading
 
     private func list(_ call: ToolCall, _ library: LibraryModel) async throws -> String {
-        let kind = try kind(call), search = call.text("search")
+        let kind = try kind(call), group = group(call), search = call.text("search")
         let all = if let search { await library.find(search) } else { Library.Kind.allCases.flatMap(library.listed).filter { !$0.isHidden } }
-        var found = all.filter { kind == nil || $0.kind == kind }
+        var found = all.filter { item in
+            if let group, case .technique(let one) = item { return one.group == group }
+            return kind == nil || item.kind == kind
+        }
         // Terms as the app brought them go last. There are many, and they would push what is the user's own out of the list.
-        if search == nil { found = found.filter { $0.changed != .distantPast } + found.filter { $0.changed == .distantPast } }
+        if search == nil, group == nil { found = found.filter { $0.changed != .distantPast } + found.filter { $0.changed == .distantPast } }
         guard !found.isEmpty else {
-            if let kind, let search, !all.isEmpty { return "No \(kind.rawValue) has all of these words: \(search). Other kinds have \(all.count); leave kind out to see them." }
+            if let kind, let search, !all.isEmpty { return "No \(group?.rawValue ?? kind.rawValue) has all of these words: \(search). Other kinds have \(all.count); leave kind out to see them." }
             return search.map { "Nothing in the library has all of these words: \($0). Fewer words find more." } ?? "There are no \(kind?.plural.lowercased() ?? "items") in the library yet. library_save adds one."
         }
-        var rows: [String] = []
-        for item in found.prefix(Self.mostRows) {
+        var rows: [String] = [], heading: String?
+        for item in found.prefix(group == nil ? Self.mostRows : Self.mostTerms) {
+            // Only in the whole list do the terms of a heading stand together.
+            if group != nil, search == nil, case .technique(let one) = item {
+                if one.family != heading { rows.append("\(rows.isEmpty ? "" : "\n")\(one.family.isEmpty ? "Without a heading" : one.family):") }
+                heading = one.family
+                rows.append("- \(one.id) | \(one.name)\(one.about.isEmpty ? "" : " | \(Self.meaning(one.about))")")
+                continue
+            }
             var row = "- \(item.id) | \(Self.line(item))"
             // Says where in a long paper to begin reading.
             if let search, case .source(let source) = item, source.length > LibraryStore.part, rows.count < 10, let text = await library.text(of: source),
@@ -54,15 +69,22 @@ extension AssistantDesk {
             }
             rows.append(row)
         }
-        if found.count > rows.count { rows.append("And \(found.count - rows.count) more. Use search or kind to narrow it down.") }
+        let left = found.count - (group == nil ? Self.mostRows : Self.mostTerms)
+        if left > 0 { rows.append("And \(left) more. Use search or kind to narrow it down.") }
         return rows.joined(separator: "\n")
+    }
+
+    /// The first sentence, which is enough to choose by.
+    private static func meaning(_ about: String) -> String {
+        let line = about.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+        return String((line.firstRange(of: ". ").map { line[..<$0.lowerBound] + "." } ?? line[...]).prefix(200))
     }
 
     private static func line(_ item: Library.Item) -> String {
         func short(_ text: String) -> String { text.prefix(100).split(whereSeparator: \.isWhitespace).joined(separator: " ") }
         let about = switch item {
         case .prompt(let one): [one.folder, one.texts.count > 1 ? "\(one.texts.count) boxes" : "", one.followUps.isEmpty ? "" : "\(one.followUps.count) follow-ups", short(one.texts.first?.text ?? "")]
-        case .technique(let one): [short(one.about), one.needsEncoding ? "needs encoding" : ""]
+        case .technique(let one): [one.heading, short(one.about), one.needsEncoding ? "needs encoding" : ""]
         case .source(let one): [one.link, one.pages.map { "\($0) pages" } ?? "", one.length > 0 ? "\(one.length) characters" : "", short(one.notes)]
         case .site(let one): [one.domain, "\(one.files.count) \(one.files.count == 1 ? "file" : "files")", short(one.notes)]
         case .model(let one): [one.challenge, short([one.result, one.filters, one.notes].first { !$0.isEmpty } ?? "")]
@@ -82,7 +104,11 @@ extension AssistantDesk {
             parts = [one.folder.isEmpty ? nil : "Folder: \(one.folder)"] + one.texts.map { "Box \($0.name)\n\(Markup.fenced($0.text, as: "text"))" }
             parts += one.followUps.enumerated().map { block("Follow-up \($0.offset + 1)", $0.element) } + [block("Notes", one.notes)]
         case .technique(let one):
-            parts = [block("What it is", one.about), block("When it works", one.when), block("Example", one.example), one.needsEncoding ? "Needs an encoding, such as one of transforms." : nil]
+            let made = one.parents.map { "\(library.library.item($0)?.title ?? "One that is gone") (\($0))" }, papers = one.papers.map { "- \(desk.workbench.contents.paper($0)?.line ?? $0)" }
+            parts = ["Under: \(one.heading)\nComes from: \(Self.source(of: one.origin))" + (one.aliases.isEmpty ? "" : "\nOther names: \(one.aliases.joined(separator: ", "))")
+                         + (made.isEmpty ? "" : "\nMade of: \(made.joined(separator: ", "))"),
+                     block("What it is", one.about), papers.isEmpty ? "Papers: none named" : "Papers:\n\(papers.joined(separator: "\n"))", block("When it works", one.when), block("Example", one.example),
+                     one.needsEncoding ? "Needs an encoding, such as one of transforms." : nil, Self.use(of: one.id, desk.workbench.contents)]
         case .model(let one):
             parts = ["Model: \(one.model)\nScenario: \(one.scenario.isEmpty ? "all" : one.scenario)\nChallenge: \(one.challenge.isEmpty ? "any" : one.challenge)", block("Filters", one.filters),
                      block("Tools", one.tools), block("Called", one.called), block("Result", one.result), block("Notes", one.notes)]
@@ -93,6 +119,28 @@ extension AssistantDesk {
             parts = [one.link.isEmpty ? nil : "Link: \(one.link)", block("Notes", one.notes), try await file(of: one, from: max(0, call.number("offset") ?? 0), library)]
         }
         return (head + parts).compactMap(\.self).joined(separator: "\n\n")
+    }
+
+    /// The screen says "you" for the user, which an assistant would take for itself.
+    private static func source(of origin: Library.Origin) -> String {
+        switch origin {
+        case .textbook: "textbook, that is papers and books"
+        case .observed: "observed, that is the user saw it"
+        case .hybrid: "hybrid, that is made of others"
+        }
+    }
+
+    /// Where the user has met a term. Nil before the workbench was read for the first time.
+    private static func use(of term: String, _ contents: WorkbenchContents) -> String? {
+        guard contents.version > 0 else { return nil }
+        var filed: [Submission.ID] = [], suggested = 0, notes = 0
+        for one in contents.filingsUnder[term] ?? [] where one.state != .refused {
+            switch one.subject {
+            case .submission(let id): if one.state == .filed { filed.append(id) } else { suggested += 1 }
+            case .note: notes += 1
+            }
+        }
+        return "Used in \(filed.count) submissions (\(contents.tally(of: filed).words))\(suggested > 0 ? ", suggested for \(suggested) more" : ""), named in \(notes) research notes. submissions and research_notes with this technique list them."
     }
 
     /// What is wrong with a site, in the words the screen has too.
@@ -118,7 +166,7 @@ extension AssistantDesk {
     private func save(_ call: ToolCall, _ desk: Desk) throws -> String {
         let library = desk.library
         let old = call.text("id") == nil ? nil : try item(call, library)
-        guard let kind = try old?.kind ?? kind(call) else { throw EngineError(message: "Say which kind it is: prompt, technique, source, model or site. Or give the id of the item to change.") }
+        guard let kind = try old?.kind ?? kind(call) else { throw EngineError(message: "Say which kind it is: prompt, technique (or surface, weakness, defence, measure), source, model or site. Or give the id of the item to change.") }
         let fields = call.texts("fields") ?? [:], boxes = call.texts("boxes"), next = call.list("follow_ups"), tags = call.list("tags").map { Library.tags($0.joined(separator: ",")) }
         // A list among the fields has no place there, and must not be dropped without a word.
         let given = ((try? JSONSerialization.jsonObject(with: call.arguments)) as? [String: Any])?["fields"] as? [String: Any]
@@ -157,8 +205,10 @@ extension AssistantDesk {
             new = .prompt(one)
         case .technique:
             var one = if case .technique(let old) = old { old } else { Library.Technique() }
-            try fill(&one, ["name": \.name, "about": \.about, "when": \.when, "example": \.example], also: ["needs_encoding"])
+            try fill(&one, ["name": \.name, "about": \.about, "when": \.when, "example": \.example, "family": \.family], also: ["needs_encoding", "group", "aliases", "origin", "made_of", "papers"])
             if let needs = fields["needs_encoding"] { one.needsEncoding = ["true", "yes", "1"].contains(needs.lowercased()) }
+            if old == nil, let group = group(call) { one.group = group }
+            try place(&one, by: fields, in: library.library, isNew: old == nil)
             try needs(one.name, "a name in fields")
             (one.tags, one.changed) = (tags ?? one.tags, .now)
             new = .technique(one)
@@ -197,6 +247,34 @@ extension AssistantDesk {
         library.save()
         let state = if case .site(let site) = new { "\n\n\(Self.state(site, desk))" } else { "" }
         return "\(old == nil ? "Added" : "Changed"): \(new.id) | \(Self.line(new))\(state)" + (library.fileProblem.map { "\n\n\($0)" } ?? "")
+    }
+
+    /// What the glossary has beyond a term's own words: its group, its other names, where it comes from, and its papers.
+    private func place(_ one: inout Library.Technique, by fields: [String: String], in library: Library, isNew: Bool) throws {
+        func choice<Value: RawRepresentable & CaseIterable>(_ name: String, _: Value.Type) throws -> Value? where Value.RawValue == String {
+            guard let said = fields[name] else { return nil }
+            guard let value = Value(rawValue: said.trimmingCharacters(in: .whitespaces).lowercased()) else {
+                throw EngineError(message: "Nothing was saved. \(name) is \(Value.allCases.map(\.rawValue).formatted(.list(type: .or))), and not \(said).")
+            }
+            return value
+        }
+        one.group = try choice("group", Library.Group.self) ?? one.group
+        if let aliases = fields["aliases"] { one.aliases = Library.tags(aliases) }
+        if let made = fields["made_of"] {
+            one.parents = try Library.tags(made).map { said in
+                guard let parent = library.term(named: said), parent.id != one.id else { throw EngineError(message: "Nothing was saved. made_of needs other techniques of the library, and \(said) is none.") }
+                return parent.id
+            }
+            // Made of others is what a hybrid is.
+            if isNew, !one.parents.isEmpty { one.origin = .hybrid }
+        }
+        one.origin = try choice("origin", Library.Origin.self) ?? one.origin
+        if let papers = fields["papers"] {
+            one.papers = try papers.split { $0 == "," || $0.isWhitespace }.map(String.init).reduce(into: []) { ids, said in
+                guard let id = Paper.id(from: said) else { throw EngineError(message: "Nothing was saved. \(said) is no paper: give its arXiv number or its link.") }
+                if !ids.contains(id) { ids.append(id) }
+            }
+        }
     }
 
     private func delete(_ call: ToolCall, _ library: LibraryModel) throws -> String {

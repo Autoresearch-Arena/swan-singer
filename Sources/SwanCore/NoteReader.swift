@@ -227,3 +227,14 @@ struct NoteReader: Sendable {
         return isOther ? nil : title
     }
 }
+
+extension Paper {
+    /// The id of a paper from the way somebody writes it down: its number on arXiv, a link, or the id itself. Nil when it is
+    /// none of these.
+    public static func id(from said: String) -> String? {
+        let said = said.trimmingCharacters(in: .whitespacesAndNewlines)
+        if Glossary.shared.paper(said) != nil { return said }
+        guard let link = URL(string: said), ["http", "https"].contains(link.scheme?.lowercased()), link.host() != nil else { return NoteReader.papers(in: "arxiv \(said)", at: "").first?.id }
+        return NoteReader.papers(in: said, at: "").first?.id ?? said
+    }
+}

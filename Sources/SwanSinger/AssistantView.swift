@@ -1,8 +1,9 @@
 // Author: Claude Opus 5.6 Low, on behalf of Mark Barney
 // Date: 26-December-2026, changed 27-December-2026
 // PURPOSE: What you see of the connection for assistants: a step in Settings with a switch and a Connect button for each
-//          assistant on this Mac, and a button in the Arena and Chat toolbars that lists what was asked.
-// SRP/DRY check: Pass - the switch and the list are AssistantDesk; adding the connection is SwanCore's AssistantClient.
+//          assistant on this Mac, a button in the Arena and Chat toolbars that lists what was asked, and one in the Library
+//          that lists what they filed, each call with its own way back.
+// SRP/DRY check: Pass - the switch and the list are AssistantDesk, what was filed and taking it back WorkbenchModel; adding the connection is SwanCore's AssistantClient.
 import SwanCore
 import SwiftUI
 
@@ -13,7 +14,7 @@ struct AssistantStep: View {
         let found = AssistantClient.installed(), missing = AssistantClient.Kind.allCases.filter { kind in !found.contains { $0.kind == kind } }
         Step(number: 6, emoji: Emoji.tool, title: "Let an assistant work here", done: assistants.isOn && assistants.problem == nil, state: assistants.isOn ? "On" : "Off") {
             HStack {
-                Words("Claude Code, Codex, Gemini or OpenCode can read scenarios and attempts, fill in the form and use Transform. What an assistant reads goes to whoever runs its model.")
+                Words("Claude Code, Codex, Gemini or OpenCode can read scenarios and attempts, fill in the form, use Transform, and be the librarian: sort what you sent and read your research notes. What an assistant reads goes to whoever runs its model.")
                 Spacer(minLength: 8)
                 Toggle("Let an assistant work here", isOn: $assistants.isOn).toggleStyle(.switch).labelsHidden()
             }
@@ -128,5 +129,40 @@ private struct AssistantCalls: View {
         .font(.system(size: 12))
         .padding(12)
         .frame(width: 420, height: 300)
+    }
+}
+
+/// Over the Library, once an assistant has filed something. The bar there only has the last change, and an assistant that goes
+/// through hundreds of submissions makes many.
+struct AssistantFilings: View {
+    let bench: WorkbenchModel
+    @State private var isOpen = false
+
+    var body: some View {
+        let steps = bench.byAssistants
+        if !steps.isEmpty {
+            Button("Filed by Assistants, \(steps.count)", systemImage: "bolt.horizontal.circle") { isOpen.toggle() }
+                .controlSize(.small).fixedSize().help("Everything assistants filed since the app was opened, to take back one by one")
+                .popover(isPresented: $isOpen, arrowEdge: .bottom) {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("What assistants filed").font(.headline)
+                        Text("What you changed since stays the way you left it.").foregroundStyle(Palette.quiet)
+                        ScrollView {
+                            LazyVStack(alignment: .leading, spacing: 6) {
+                                ForEach(steps) { step in
+                                    HStack(alignment: .firstTextBaseline, spacing: 6) {
+                                        Text(step.date, format: .dateTime.hour().minute()).monospacedDigit().foregroundStyle(Palette.quiet)
+                                        Text(step.said).strikethrough(step.isBack).fixedSize(horizontal: false, vertical: true)
+                                        Spacer(minLength: 4)
+                                        Button(step.isBack ? "Do Again" : "Take Back") { bench.turnAround(step) }.controlSize(.small)
+                                            .accessibilityLabel("\(step.isBack ? "Do again" : "Take back"): \(step.said)")
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    .font(.system(size: 12)).padding(12).frame(width: 440, height: 300)
+                }
+        }
     }
 }
