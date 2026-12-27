@@ -1,9 +1,10 @@
 // Author: Claude Opus 5.6 Low, on behalf of Mark Barney
 // Date: 27-December-2026
 // PURPOSE: The state behind the Library's workbench. Each time your past attempts were read again it sorts the new ones into
-//          submissions and reads what changed in your research folder, without a click and away from the main thread. Every
-//          change to a filing or a proposed name, whoever makes it, goes through `file` and its neighbours here, so it shows at
-//          once and can be taken back in the Edit menu and with the bar on top.
+//          submissions and reads what changed in your research folder, without a click and away from the main thread. A folder
+//          is only read once you chose it and said that it may be, after seeing what is left out. Every change to a filing or a
+//          proposed name, whoever makes it, goes through `file` and its neighbours here, so it shows at once and can be taken
+//          back in the Edit menu and with the bar on top.
 // SRP/DRY check: Pass - sorting and reading are SwanCore's Librarian, the rules on who may change what WorkbenchStore's, what
 //          the screens look up WorkbenchContents, asking a model LibrarianRun. What each view shows is kept with that view.
 import SwanCore
@@ -40,7 +41,7 @@ final class WorkbenchModel {
     private(set) var hasRead = false
     private(set) var work: Work?
     private(set) var step: Step?
-    /// What assistants filed since the app was opened, newest first. The bar holds only the last change, and an assistant can
+    /// What assistants filed since the app was opened, newest first. What they changed in the library itself is LibraryModel's. The bar holds only the last change, and an assistant can
     /// make many while you are elsewhere.
     private(set) var byAssistants: [Step] = []
     /// What went wrong with the last thing somebody did, with the workbench itself, and with the research folder. Kept apart,
@@ -50,20 +51,31 @@ final class WorkbenchModel {
     private(set) var notesProblem: String?
     /// How the last round went, for what could not be read. Nil before the first.
     private(set) var sorted: Librarian.Sorted?
+    /// Nil also from the moment you choose another folder, or something else to leave out, until the notes are as you want them.
+    /// Till then nobody can say that there are none, and no assistant gets any.
     private(set) var notesRead: Librarian.NotesRead?
 
-    /// Your own choice of research folder. Nil means the folder chosen under Results.
-    var ownFolder: URL? { didSet { if ownFolder != oldValue { settings.set(ownFolder, forKey: "researchFolder"); again() } } }
-    /// Folders and files in it that are not read, by their path in the folder.
-    var leavingOut: [String] { didSet { if leavingOut != oldValue { settings.set(leavingOut, forKey: "researchLeaveOut"); again(after: .seconds(1)) } } }
-    var folder: URL? { ownFolder ?? results() }
+    /// The folder your notes are read from. Nil until you chose one and said that it may be read, and nothing stands in for it: a
+    /// connected assistant can read every note the app has.
+    private(set) var folder: URL?
+    /// Chosen, but nothing in it is read before you say so, because what to leave out comes first.
+    private(set) var picked: URL?
+    /// Folders and files that are not read, by where they really stand on this Mac. So they are left out whichever folder is
+    /// chosen, also one around them or inside the last one.
+    private(set) var leavingOut: [String]
 
     let librarian = LibrarianRun()
     let list = SubmissionListModel()
     let reader = NoteListModel()
     let map = MapModel()
 
-    @ObservationIgnored weak var library: LibraryModel? { didSet { library?.terms.bench = self } }
+    @ObservationIgnored weak var library: LibraryModel? {
+        didSet {
+            library?.terms.bench = self
+            // What stands under a technique that went is unsorted from then on, and has its place again when it comes back.
+            library?.termsChanged = { [weak self] in if self?.hasRead == true { Task { try? await self?.readFilings() } } }
+        }
+    }
     /// The folder of saved results, or nil when none was chosen.
     @ObservationIgnored var results: () -> URL? = { nil }
     /// Your past attempts as they were read last.
@@ -79,15 +91,14 @@ final class WorkbenchModel {
     @ObservationIgnored private var isWanted = false
     /// A round was interrupted and may have written things that the screens do not have. The next one does not find them new.
     @ObservationIgnored private var isBehind = false
-    @ObservationIgnored private var soon: Task<Void, Never>?
     @ObservationIgnored private var last: Task<Void, Never>?
 
     /// Nothing is opened here: that waits for the first attempts, so an app that only draws a picture or runs a test leaves the
     /// workbench alone.
     init(folder: URL = .applicationSupportDirectory.appending(path: "Swan Singer"), settings: UserDefaults = .standard) {
         (place, self.settings) = (folder, settings)
-        leavingOut = settings.object(forKey: "researchLeaveOut") as? [String] ?? []
-        ownFolder = settings.url(forKey: "researchFolder")
+        let folder = settings.url(forKey: "researchFolder"), left = settings.stringArray(forKey: "researchLeaveOut") ?? []
+        (self.folder, leavingOut) = (folder, folder.map { Self.inFull(left, in: $0) } ?? left)
         librarian.bench = self
         list.bench = self
         reader.bench = self
@@ -99,6 +110,46 @@ final class WorkbenchModel {
 
     /// Where the full texts of past attempts are kept.
     var past: PastAttempts { PastAttempts(folder: place) }
+
+    // MARK: The research folder
+
+    /// Chooses a folder. Reading waits for `readPicked`, and until then the one before stays as it is.
+    func pick(_ url: URL) {
+        // The first build of the workbench kept paths from the folder of that time, which was the results folder unless you chose one.
+        leavingOut = Self.inFull(leavingOut, in: folder ?? results() ?? url)
+        picked = url.path == folder?.path ? nil : url
+    }
+    func forgetPicked() { picked = nil }
+    /// You have seen what is left out, and the folder may be read.
+    func readPicked() { if let picked { changeNotes { (folder, self.picked) = (picked, nil) } } }
+    /// Takes the folder away, and with it every note that the app and its assistants have. What was filed for them is kept.
+    func stopReading() { changeNotes { (folder, picked) = (nil, nil) } }
+
+    func leaveOut(_ places: [URL]) {
+        let known = Set(leavingOut.map { $0.lowercased() }), new = places.map { $0.resolvingSymlinksInPath().path }.filter { !known.contains($0.lowercased()) }
+        if !new.isEmpty { changeNotes { leavingOut += new } }
+    }
+    func leaveIn(_ path: String) { changeNotes { leavingOut.removeAll { $0 == path } } }
+
+    private func changeNotes(_ change: () -> Void) {
+        change()
+        settings.set(folder, forKey: "researchFolder")
+        settings.set(leavingOut, forKey: "researchLeaveOut")
+        (notesRead, notesProblem) = (nil, nil)
+        again()
+    }
+
+    private static func inFull(_ paths: [String], in folder: URL) -> [String] {
+        paths.map { $0.hasPrefix("/") || $0.hasPrefix("~") ? $0 : folder.appending(path: $0).resolvingSymlinksInPath().path }
+    }
+
+    /// Where something that is left out stands in a folder: empty for the folder itself or one around it, so that all of it is
+    /// left out, and nil for what is not in there.
+    static func place(_ path: String, in folder: URL) -> String? {
+        let place = path.lowercased(), root = folder.resolvingSymlinksInPath().path, start = root == "/" ? root : root + "/"
+        if start.lowercased().hasPrefix(place == "/" ? place : place + "/") { return "" }
+        return place.hasPrefix(start.lowercased()) ? String(path.dropFirst(start.count)) : nil
+    }
 
     // MARK: Away from the main thread
 
@@ -158,15 +209,11 @@ final class WorkbenchModel {
     }
 
     /// The folder or what is left out has changed. What is under way was for the old ones.
-    private func again(after wait: Duration = .zero) {
-        soon?.cancel()
-        soon = Task {
-            guard (try? await Task.sleep(for: wait)) != nil else { return }
-            // Before the first attempts were read there is nothing to do again.
-            guard opening != nil else { return }
-            inner?.cancel()
-            look()
-        }
+    private func again() {
+        // Before the first attempts were read there is nothing to do again.
+        guard opening != nil else { return }
+        inner?.cancel()
+        look()
     }
 
     /// Waits until nothing is under way. For the tests, and for an assistant that asks right after something was sent.
@@ -178,7 +225,15 @@ final class WorkbenchModel {
     private func sortAndRead() async {
         defer { work = nil }
         do {
-            let store = try await store(), attempts = attempts, past = past, repository = results()
+            let store = try await store(), attempts = attempts, past = past, repository = results(), chosen = folder
+            // Notes of a folder that is not the chosen one any more go first, before anything that takes long and also when the new
+            // one cannot be opened. With no folder that is all of them.
+            let gone = try await Self.away { try store.forgetNotes(outside: chosen) }
+            if gone > 0, hasRead {
+                isBehind = true
+                try await readContents()
+                isBehind = false
+            }
             work = .sorting(done: 0, of: 0)
             let report = progress { .sorting(done: $0, of: $1) }
             let wasBehind = isBehind
@@ -195,24 +250,22 @@ final class WorkbenchModel {
     }
 
     private func readNotes(into store: WorkbenchStore) async throws {
-        // Notes of a folder that is not the chosen one any more go first, also when the new one cannot be opened, so that nobody can
-        // read them here. With no folder that is all of them.
-        let chosen = folder
-        isBehind = true
-        let gone = try await Self.away { try store.forgetNotes(outside: chosen) }
-        if gone > 0 { try await readContents() }
-        isBehind = false
-        guard let folder else { (notesRead, notesProblem) = (nil, nil); return }
+        guard let folder else { return }
         work = .reading(done: 0, of: 0)
-        let left = leavingOut, terms = library?.library.techniques ?? Glossary.shared.terms, report = progress { .reading(done: $0, of: $1) }
+        let leavingOut = leavingOut, terms = library?.library.techniques ?? Glossary.shared.terms, report = progress { .reading(done: $0, of: $1) }
+        // A folder inside one that is left out is left out as well.
+        let left = leavingOut + (leavingOut.contains { Self.place($0, in: folder) == "" } ? [folder.path] : [])
+        /// You chose otherwise while this was under way. The next round, which waits already, reads that.
+        func isOld() -> Bool { folder != self.folder || leavingOut != self.leavingOut }
         isBehind = true
         do {
             let read = try await Self.away(.utility) { try Librarian.readNotes(in: folder, leavingOut: left, terms: terms, into: store, progress: report) }
-            (notesRead, notesProblem) = (read, nil)
             // An old note can also name something new, such as a scenario that was not known before.
             try await readContents(isNew: read.read + read.gone > 0 || !read.changes.isEmpty)
-            isBehind = false
-        } catch let error where !(error is CancellationError) { notesProblem = error.localizedDescription }
+            // Only now, when what is left out is gone from the screens as well.
+            if isOld() { return }
+            (isBehind, notesRead, notesProblem) = (false, read, nil)
+        } catch let error where !(error is CancellationError) { if !isOld() { notesProblem = error.localizedDescription } }
     }
 
     /// Tells the screen how far it is, but not for every single note, because each time is a stop on the main thread.
@@ -237,12 +290,13 @@ final class WorkbenchModel {
             let isCurrent = try await Self.away { try old.isCurrent(with: attempts, in: store) }
             if isCurrent { return }
         }
-        var seen = contents.version, new = try await Self.away { try WorkbenchContents(store, attempts: attempts) }
+        let terms = library?.termIDs
+        var seen = contents.version, new = try await Self.away { try WorkbenchContents(store, attempts: attempts, terms: terms) }
         // Something may have been filed while it was read, and must not be shown as it was before.
         while contents.version != seen {
-            let read = new
+            let read = new, terms = library?.termIDs
             seen = contents.version
-            new = try await Self.away { try read.withFilings(from: store) }
+            new = try await Self.away { try read.withFilings(from: store, terms: terms) }
         }
         (contents, hasRead) = (new, true)
     }
@@ -252,7 +306,7 @@ final class WorkbenchModel {
         let store = try await store()
         guard hasRead else { return try await readContents() }
         while true {
-            let old = contents, new = try await Self.away { try old.withFilings(from: store) }
+            let old = contents, terms = library?.termIDs, new = try await Self.away { try old.withFilings(from: store, terms: terms) }
             if contents.version == old.version { contents = new; return }
         }
     }
@@ -309,8 +363,8 @@ final class WorkbenchModel {
         try await file(filings, proposing: proposals, about: term) { _, _ in said }.changes
     }
 
-    /// The same for an assistant. `asked` notes down which submissions it has read, so that those it could not place are not the
-    /// first ones again the next time. `said` is made from what came of it, because the rules may have kept some of it out. The
+    /// The same for an assistant. `asked` notes down which submissions it has read, so that none of them is among the first ones
+    /// again the next time, whatever came of it. `said` is made from what came of it, because the rules may have kept some of it out. The
     /// answer has the names that are proposed now, too; one that you dropped before is missing.
     func file(_ filings: [Filing], proposing proposals: [Proposal], asked: [Asked] = [], about term: String? = nil,
               said: @escaping @MainActor ([FilingChange], [Proposal]) -> String) async throws -> (changes: [FilingChange], proposed: [Proposal]) {
@@ -327,6 +381,19 @@ final class WorkbenchModel {
             }
             try await readFilings()
             return (changes.filings, proposed)
+        }
+    }
+
+    /// Notes down that somebody has read these, which files nothing.
+    func note(_ asked: [Asked]) async throws {
+        guard !asked.isEmpty else { return }
+        try await inTurn { [self] in
+            let store = try await store()
+            var batch = WorkbenchStore.Batch()
+            batch.asked = asked
+            let all = batch
+            try await Self.away { _ = try store.add(all) }
+            try await readFilings()
         }
     }
 

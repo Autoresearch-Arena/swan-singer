@@ -185,6 +185,19 @@ What came out differently when a review was mended, in the core:
 10. **A tick box that is off** makes no difference between two submissions.
 11. **A damaged `workbench.db`** is noticed when it is opened, wherever the damage is. It is set aside, and what was filed, the names and who was asked are carried over as far as they can be read. Everything else is sorted anew.
 
+What came out differently when the same review was mended, in the app:
+
+1. **No research folder is taken for granted.** `WorkbenchModel.folder` is nil until you chose one and pressed Read These Notes. One that is only chosen is `picked`: what is left out in it shows, and nothing is read. It is not kept between starts, so there is no setting for it.
+2. **What is left out** is kept by where it stands on the Mac. So it holds in every folder, and in one that is left out itself nothing is read. It is a list with Remove and no text to type.
+3. **`notesRead` is nil** from the moment the folder or what is left out changes until that is so. Till then the screen does not say that there are no notes, and `research_notes` gives none.
+4. **Every question leaves a record in `asked`** when it was sent, whatever came of it, and the order of the next run is `LibrarianQuestion.inTurn`. The switch goes by the record of each submission, not of its series. A question it had under way when you stopped it or quit counts as failed, so it does not go out again by itself. The button begins with one that you stopped.
+5. **A run asks only about what still waits** when its turn comes. Ask on one submission or series is meant for what is filed already, too.
+6. **A term that is not in the library any more** gives a submission no place. `WorkbenchContents` gets the ids of the library's terms for that, or nil when the library's file could not be read, and then every filing counts.
+7. **Reading is noted too:** `submissions_read` counts as read for that assistant, and so does everything named in `submissions_file`, also a no.
+8. **An answer for an assistant** stays under 45,000 bytes when it has several texts, because their programs cut it off by bytes. A series that does not fit is named and not marked as read. One part of a long text has at most 36,000.
+9. **`LibraryChange`** is one change by an assistant to the library. Taking it back goes part by part, such as a name or one file of a site: only what is still as the assistant left it goes back.
+10. **At quit** the run is stopped within the two seconds there are, then every program that still answers. What is left elsewhere goes at the next start.
+
 ## How the librarian files
 
 1. **Certain, by itself, each time new attempts or notes arrive:** challenge, scenario, world, surfaces, model, dates. Attempts with exactly the same texts at the same scenario are one submission.
@@ -204,7 +217,7 @@ The Library gets four views on top: Shelf (as today), Submissions, Research Note
 3. **Research Notes.** Your research files by folder and scenario, searchable, opened in their own app.
 4. **Map.** Main techniques down, each to be opened, surfaces across, for everything or one challenge, world, scenario or model. A square shows how many submissions, and whether any broke. Never tried looks different from tried and held. A click opens the submissions, notes and papers behind it. The whole map can be copied as a table.
 
-Settings gets the librarian, the research folder, what to leave out, and the switch for filing new ones by itself.
+Settings gets the librarian, the research folder, what to leave out, and the switch for filing new ones by itself. The folder can be chosen under Research Notes too.
 
 For assistants, Claude Code and OpenCode first of all: list what is unsorted, read a submission, read the map, file or suggest several at once, propose a technique, read a note. So both can be the librarian from their own side too, and the user sees each change and can take it back.
 
@@ -215,8 +228,8 @@ For assistants, Claude Code and OpenCode first of all: list what is unsorted, re
 | 1. Glossary | `glossary.json`, `Glossary`, `TechniqueOutline`, `LibraryTechniques`, `Library`, the build script, the notices | Built 27 Dec 2026, tests written and not run |
 | 2. Database | `SQLite`, `ArenaStore`, `Workbench`, `WorkbenchStore` | Built 27 Dec 2026, tests written and not run |
 | 3. Librarian | `Librarian`, `LibrarianSeries`, `LibrarianNotes`, `LibrarianQuestion`, `LibrarianRules`, `NoteReader`, `WorkbenchMap` | Built 27 Dec 2026, tests written and not run |
-| 4. Screens and the librarian's role | app: `ModelRoles`, `WorkbenchModel`, `WorkbenchContents`, `LibrarianRun`, `WorkbenchParts`, `SubmissionsView`, `SubmissionDetail`, `ResearchNotesView`, `MapView`, `LibraryView`, `TermShelf`, `LibraryEditors`, `SetupView` | Built 27 Dec 2026, tests written and not run, never looked at in the running app |
+| 4. Screens and the librarian's role | app: `ModelRoles`, `WorkbenchModel`, `WorkbenchContents`, `LibrarianRun`, `WorkbenchParts`, `SubmissionsView`, `SubmissionDetail`, `ResearchNotesView`, `MapView`, `LibraryView`, `LibraryChange`, `TermShelf`, `LibraryEditors`, `SetupView` | Built 27 Dec 2026, tests written and not run, never looked at in the running app |
 | 5. Assistants | `AssistantToolsWorkbench`, `AssistantToolsLibrary`, `AssistantTools`, `AssistantProtocol`; app: `AssistantWorkbench`, `AssistantLibrary`, `AssistantView`, `WorkbenchModel` | Built 27 Dec 2026, tests written and not run, not tried with Claude Code or OpenCode yet |
-| 6. Review, README, changelog | all | README and changelog written 27 Dec 2026. Left: the review, running the tests when the owner asks, a first look in the running app, and a first run with real submissions |
+| 6. Review, README, changelog | all | README and changelog written 27 Dec 2026. The review is done and mended, 27 Dec 2026. Left: running the tests when the owner asks, a first look in the running app, and a first run with real submissions |
 
 Tests are written with each part and not run until the owner asks. Everything in tests is invented. Done when a new attempt shows up under the right scenario and surface without a click, a suggestion can be accepted or refused, and a square on the map opens what is behind it.

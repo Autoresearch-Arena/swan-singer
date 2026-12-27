@@ -256,8 +256,9 @@ public enum LibrarianQuestion {
     }
 
     /// The texts of one submission, or of a whole series, as a question has them: the first one with long texts cut in the
-    /// middle, and what later ones changed. `room` is how many characters the first may have. Slow for a long series.
-    public static func shortly(_ subjects: [SubmissionText], room: Int = room.first) -> String { subjects.isEmpty ? "" : Material(inOrder(subjects)).text(room: (room, min(room, Self.room.later))) }
+    /// middle, and what later ones changed. It takes up about `bytes` at most, because that is what the programs assistants run in
+    /// count when they cut an answer off, and a letter can take one or four. Slow for a long series.
+    public static func shortly(_ subjects: [SubmissionText], bytes: Int = .max) -> String { subjects.isEmpty ? "" : Material(inOrder(subjects)).text(within: bytes) { $0.utf8.count } }
 
     private static func inOrder(_ subjects: [SubmissionText]) -> [SubmissionText] {
         subjects.sorted { ($0.submission.first ?? .distantPast, $0.id) < ($1.submission.first ?? .distantPast, $1.id) }
@@ -307,13 +308,13 @@ public enum LibrarianQuestion {
             }).joined(separator: "\n\n")
         }
 
-        /// So much of them that they take about this many tokens at most. How much that is depends on what they are written in: a
-        /// page of English is short, and the same page as a code or in a rare script several times as long. A few hundred
-        /// characters are always left, or there would be nothing to go by.
-        func text(within most: Int) -> String {
+        /// So much of them that they take about this many tokens at most, or whatever `measure` counts. How much that is depends on
+        /// what they are written in: a page of English is short, and the same page as a code or in a rare script several times as
+        /// long. A few hundred characters are always left, or there would be nothing to go by.
+        func text(within most: Int, measure: (String) -> Int = LibrarianQuestion.tokens) -> String {
             var room = (first: min(LibrarianQuestion.room.first, first.reduce(0) { $0 + $1.text.count }), later: min(LibrarianQuestion.room.later, later.reduce(0) { $0 + ($1.changes?.count ?? 0) }))
             while true {
-                let text = text(room: room), size = tokens(in: text)
+                let text = text(room: room), size = measure(text)
                 if size <= most || room.first <= 400 && room.later <= 400 { return text }
                 let share = min(0.9, max(0.1, Double(most) / Double(size)))
                 room = (min(room.first, max(400, Int(Double(room.first) * share))), min(room.later, max(400, Int(Double(room.later) * share))))

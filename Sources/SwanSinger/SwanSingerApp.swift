@@ -67,14 +67,16 @@ struct SwanSingerApp: App {
                 .frame(minWidth: 960, minHeight: 560)
                 .task {
                     quitting.before = { [desk] in
-                        // Side by side, as there are two seconds for both.
+                        // Side by side, as there are two seconds for all of it.
                         async let look: Void = desk.tabs.lastLook()
                         async let worlds: Void = desk.explore.endAll()
-                        _ = await (look, worlds)
+                        async let librarian: Void = desk.workbench.librarian.quit()
+                        _ = await (look, worlds, librarian)
                     }
                 }
-                // Catches words typed in the half second before Quit.
-                .onReceive(NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification)) { _ in desk.save() }
+                // Catches words typed in the half second before Quit. A program that is still answering would go on without the app,
+                // with the whole question in its files.
+                .onReceive(NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification)) { _ in desk.save(); LibrarianCall.quit() }
         }
         .defaultSize(width: 1320, height: 820)
         .onChange(of: phase) { _, now in if now != .active { desk.notes.save() } }
@@ -113,6 +115,7 @@ private struct MainWindow: View {
     var body: some View {
         RootView(desk: desk).task {
             desk.start()
+            Task(priority: .utility) { await LibrarianCall.tidyUp() }   // what a question left behind when the app crashed or was quit too fast
             if !desk.setupShown, desk.roles.nonePicked { openSettings() }
         }
         .onChange(of: desk.compare.asked) { openWindow(id: CompareView.window) }

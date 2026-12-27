@@ -4,7 +4,7 @@
 //          a change back, and adding files. Also what the rest of the app does with it: keeping a past attempt or a text as
 //          a prompt, and putting a prompt in the Arena's form.
 // SRP/DRY check: Pass - the items are SwanCore's Library, the files LibraryStore, searching LibraryIndex; what the list of techniques shows is TermShelf; uploading a site is SitesModel; assistants change
-//          things through here too, so they show at once and can be taken back.
+//          things through here too, so they show at once and can be taken back, each by itself: how is LibraryChange.
 import SwanCore
 import SwiftUI
 
@@ -26,6 +26,8 @@ final class LibraryModel {
         var files: [Library.Site.File] = []
         /// You typed on in this item since.
         var isTypedOver = false
+        /// The same in the list of what assistants did, when one of them did it.
+        var change: LibraryChange?
     }
     /// What Undo holds on to, one for each item, so that typing in one item leaves the way back of the others alone.
     private final class Mark {
@@ -39,8 +41,14 @@ final class LibraryModel {
             // Only when it is another one, so that typing in a text does not draw everything that goes by it.
             let now = TechniqueOutline(library.techniques)
             if now != outline { outline = now }
+            lookAtTerms()
         }
     }
+    /// The ids of every technique and other term. Nil while the library's own file could not be read, because then nobody knows
+    /// which of your own there are.
+    @ObservationIgnored private(set) var termIDs: Set<String>?
+    /// Told when a term came or went, whichever way: the workbench goes by them.
+    @ObservationIgnored var termsChanged: @MainActor () -> Void = {}
     /// Which technique is beneath which.
     private(set) var outline = TechniqueOutline.builtIn
     /// Another number after every change, so that the map can tell that it is out of date.
@@ -67,6 +75,9 @@ final class LibraryModel {
     /// How many files are being added now.
     private(set) var adding = 0
     private(set) var step: Step?
+    /// What assistants changed since the app was opened, newest first. The bar has only the last change, and Undo works only while
+    /// the Library shows, but an assistant can make many while you are elsewhere.
+    private(set) var byAssistants: [LibraryChange] = []
 
     /// The window's own, so Undo in the Edit menu reaches the library. Typing in a box has an Undo of its own. Nil while
     /// another screen shows, so that Undo there cannot change a library you are not looking at.
@@ -96,16 +107,22 @@ final class LibraryModel {
 
     /// For the tests: another folder, so that nobody's real library is touched.
     func use(_ store: LibraryStore) {
-        (self.store, index, reading, isUnreadable, fileProblem, actionProblem, step) = (store, LibraryIndex(), nil, false, nil, nil, nil)
+        (self.store, index, reading, isUnreadable, fileProblem, actionProblem, step, byAssistants) = (store, LibraryIndex(), nil, false, nil, nil, nil, [])
         read()
     }
 
     private func read() {
         do { library = try store.read() } catch {
-            (library, isUnreadable) = (Library(), true)
+            isUnreadable = true   // first, as what comes of a new library goes by it
+            library = Library()
             fileProblem = "Your library file could not be read. It will be kept under another name when you change something here."
         }
         for item in library.all { index.put(item) }
+    }
+
+    private func lookAtTerms() {
+        let now = isUnreadable ? nil : Set(library.techniques.map(\.id))
+        if now != termIDs { termIDs = now; termsChanged() }
     }
 
     // MARK: Saving
@@ -118,6 +135,7 @@ final class LibraryModel {
             // The news of a file set aside stays until you close it, however often is saved after it.
             if aside != nil || isUnreadable || didFail { fileProblem = aside.map { "Your earlier library could not be read. It was kept as \($0), and a new one was started." } }
             (isChanged, isUnreadable, didFail) = (false, false, false)
+            lookAtTerms()
         } catch { (fileProblem, didFail) = ("The library was not saved: \(error.localizedDescription)", true) }
     }
 
@@ -301,7 +319,8 @@ final class LibraryModel {
         }
     }
 
-    func delete(_ id: String) throws {
+    /// `assistant` is the name of the one that asked for it, if one did.
+    func delete(_ id: String, byAssistant assistant: String? = nil) throws {
         guard let item = library.item(id) else { throw EngineError(message: "The library has nothing with the id \(id).") }
         var trial = library
         try trial.remove(id)   // says why when it may not go
@@ -310,6 +329,7 @@ final class LibraryModel {
         // Its file could not be moved to the Trash.
         guard library.item(id) == nil else { throw EngineError(message: actionProblem ?? "“\(item.title)” could not be deleted.") }
         step = Step(id: id, said: "“\(item.title.prefix(60))” was deleted.", before: item)
+        if let assistant { remember("\(assistant) deleted “\(item.title.prefix(60))”.", id, before: item) }
         // The one below takes its place, so several can be deleted one after another.
         func next(_ ids: [String]) -> String? { ids.firstIndex(of: id).flatMap { ids[($0 + 1)...].first ?? ids[..<$0].last } }
         if picked[item.kind] == id { picked[item.kind] = next(before) }
@@ -318,8 +338,35 @@ final class LibraryModel {
     }
 
     /// A change by an assistant, which nobody watched being made.
-    func put(byAssistant item: Library.Item) {
-        put(item, said: "An assistant \(library.item(item.id) == nil ? "added" : "changed") “\(item.title.prefix(60))”.")
+    func put(byAssistant item: Library.Item, named assistant: String = "An assistant") {
+        let before = library.item(item.id), said = "\(assistant) \(before == nil ? "added" : "changed") “\(item.title.prefix(60))”."
+        put(item, said: said)
+        remember(said, item.id, before: before)
+    }
+
+    /// The change that was just made, with a way back of its own.
+    private func remember(_ said: String, _ id: String, before: Library.Item?) {
+        let change = LibraryChange(said, item: id, before: before, after: library.item(id))
+        byAssistants.insert(change, at: 0)
+        if byAssistants.count > 200 { byAssistants.removeLast() }
+        step?.change = change
+    }
+
+    /// Takes a change by an assistant back, or does it again. What was changed in the same place since stays as it is now.
+    func turnAround(_ change: LibraryChange) {
+        let now = library.item(change.item)
+        change.trouble = nil
+        switch Library.Item.takingBack(change.before, change.after, in: now) {
+        case .done(let wanted):
+            set(change.item, to: wanted, named: "Library Change")
+            // Its file may not have gone to the Trash, or not have come back; then the shelf says why.
+            guard (library.item(change.item) == nil) == (wanted == nil) else { change.trouble = "Its file could not be moved, so it stays."; return }
+            (change.before, change.after) = (now, library.item(change.item))
+        case .isBack: (change.before, change.after) = (change.after, now)   // by Undo, or by hand
+        case .changedSince: change.trouble = "It was changed since, so it stays as it is now."; return
+        }
+        change.isBack.toggle()
+        save()
     }
 
     /// Any other change that is worth a way back in sight.
@@ -355,6 +402,11 @@ final class LibraryModel {
 
     func takeBack() {
         guard let step else { return }
+        if let change = step.change {   // so that the list of what assistants did knows of it too
+            turnAround(change)
+            if library.item(step.id) != nil { show(step.id) }
+            return
+        }
         if !step.files.isEmpty, case .site(var site) = library.item(step.id), step.isTypedOver {
             step.files.forEach { site.put($0) }
             set(step.id, to: .site(site), named: "Library Change")

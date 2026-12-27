@@ -21,7 +21,7 @@ final class ModelRoles {
     var translateTemperature: Double { didSet { UserDefaults.standard.set(translateTemperature, forKey: "translateTemperature") } }
     var translateTopP: Double { didSet { UserDefaults.standard.set(translateTopP, forKey: "translateTopP") } }
     static let usualTemperature = 1.2, usualTopP = 1.0
-    /// Who files submissions and notes in the Library. Nil means nobody: no other model steps in, because a text meant for a
+    /// Who files submissions in the Library. Nil means nobody: no other model steps in, because a text meant for a
     /// model of your own must not leave your network unasked.
     var librarian: ModelChoice? { didSet { Self.keep(librarian, "librarianModel") } }
 

@@ -8,8 +8,12 @@ SRP/DRY check: Pass - the only file of its kind here.
 
 ## Not yet in a download - 27-December-2026 (Claude Opus 5.6 Low, on behalf of Mark Barney)
 
-- What: a review of the Library's workbench found 47 faults, and those in the part that sorts, files and asks were mended before any of it went out. The tests for them are written and were not run.
+- What: a review of the Library's workbench found 47 faults, and they were mended before any of it went out. The tests for them are written and were not run, and nobody has looked at the changed screens yet.
+- 🔎 Nothing in your research notes is read before you say so. Until now the folder of your saved results was read by itself. You choose a folder in the Library or in Settings, see what is left out in it, and press Read These Notes. Stop Reading Notes takes them out of the app and out of reach of your assistants. If you tried the workbench before this change, choose your folder once more.
 - 🦉 The librarian:
+  - Questions that fail, are refused or do not fit are written down now. Before, three of them in front ended every run, and none of the others was ever asked about. Ask Again goes on with what was asked longest ago, in place of beginning anew each time.
+  - File New Submissions by Itself sends nothing to the same librarian twice. A run leaves out what you or an assistant filed since it began, and a name you accepted or dropped in the meantime is not counted as a new one.
+  - Quitting in the middle of a question ends it. What is left of it in OpenCode or in the temporary folder is taken away at the next start.
   - A question now fits into the 8,000 tokens that many small models of your own are loaded with. Long texts are cut to fit, the instructions never. Before, a server could cut the instructions away, and the app then said that nothing on the list fitted.
   - "Nothing fits", "the answer could not be read" and "the question did not fit" are told apart. "I cannot tell" is no refusal any more, and a stop by a company's own safeguards is one.
   - A model cannot propose a name that the library has already, and accepting such a name files under the technique that is there.
@@ -19,10 +23,17 @@ SRP/DRY check: Pass - the only file of its kind here.
 - 📖 What you sent:
   - A scenario is there once, whether it became known from the page, from saved results or because you opened its challenge.
   - The same text is one submission, also when a tick box was turned on and off again. A chat that goes on after it was sorted is read again. An attempt whose saved copy has only the beginning of the text is sorted by the full text from the page.
-- 🔎 Your research notes:
+- 🔎 Your research notes, once they are read:
+  - What you leave out is a list now, each with Remove, and stays left out whichever folder you choose. A comma in a name does no harm. Whatever you pick shows in that list, also the folder itself.
+  - "No notes found" is only said after somebody has looked.
   - When you choose another folder, or none, the notes of the old one are taken out, so that no assistant can read them. What you decided about them is kept, and never passes to another folder's file with the same name.
   - Folders and files that are links are read, and a link that leads nowhere is named. A folder to leave out can be typed as a full path in any capitals.
   - A scenario code in a new contest's folder no longer counts for an older contest.
+- 🔌 Assistants:
+  - Everything Claude Code or OpenCode has read counts as read, so it gets the next ones when it asks again. Before, some came first every time, and "none waits to be read" was never reached.
+  - Several long series in one call fit into what they take in one answer. What does not fit is named as not read.
+  - Each change they make to the library itself, such as a rewritten or deleted technique, has a Take Back of its own beside what they filed, under By Assistants. What you typed in the same place since stays. Before, only the last one could be taken back.
+- On the screens: the version of a series you look at stays open after your Yes, so that the next one is not for another version. What stood under a technique you deleted is unsorted again and not hidden. The box to add a technique says why one is not there. The list no longer says that everything has its place beside what has none.
 - Taking back: a call of an assistant can be taken back also when you accepted, dropped or renamed a name it had proposed. What you did with the name stays. A name you dropped stays dropped.
 - A workbench file that is damaged anywhere is set aside when the app starts, and what was filed in it is carried over as far as it can be read. Before, damage in the middle left the workbench unusable for good.
 - Good to know: the ids of some submissions and of all notes are made differently now. Whoever tried the workbench before this change may find a few decisions missing.
@@ -44,8 +55,8 @@ SRP/DRY check: Pass - the only file of its kind here.
 - How it helps: everything you sent is sorted by challenge, scenario, surface and model by itself. The same text sent to many models is one entry, and a line of versions is one series. The map shows techniques against surfaces, and tells never tried from tried and held. How an attempt ended is read each time and never copied, so it cannot go stale.
 - What: a textbook glossary of 188 terms with 163 papers, in place of 19 names. It explains and gives no recipes. A technique says whether it comes from a textbook, from what you saw yourself, or is made of others.
 - What: 🦉 plug in your own librarian. Any model the app can reach can read what you sent and say which techniques it uses: one on your own machine, Claude Code, Codex, Gemini, or OpenCode with any model. You pick it in Settings, and it is asked only when you press the button or turn a switch on. What it is not sure of waits for your Yes or No, and what you decided is never changed. A refusal is counted, nothing is guessed, and no other model steps in.
-- What: Claude Code and OpenCode can also be the librarian from their own side. They can list what is unsorted, read it, file hundreds in a few calls, propose a name for something new, and read the map and your research notes. The answer tells them what was kept because you had decided it. Each call has its own Take Back, under Filed by Assistants in the Library.
-- What: your research notes are read where they are and never changed. By default that is the folder of your saved results. Settings has a new fifth step for another folder and for what to leave out, and says "six short steps" now.
+- What: Claude Code and OpenCode can also be the librarian from their own side. They can list what is unsorted, read it, file hundreds in a few calls, propose a name for something new, and read the map and your research notes. The answer tells them what was kept because you had decided it. Each call has its own Take Back, under By Assistants in the Library.
+- What: your research notes are read where they are and never changed. Settings has a new fifth step for the folder and for what to leave out, and says "six short steps" now.
 - Not tried yet: all of this compiles, and its tests are written but were not run. Nobody has looked at the new views in the running app, no model has been asked, and it has not met a large number of real submissions.
 
 ## Not yet in a download - 27-December-2026 (Claude Opus 5.6 High, on behalf of Mark Barney)

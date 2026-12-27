@@ -23,7 +23,7 @@ struct SubmissionDetail: View {
     private struct Wanted: Equatable { let id: Submission.ID; let attempt: PastAttempt.ID? }
 
     var body: some View {
-        let contents = bench.contents, id = bench.list.member ?? row.members[0]
+        let contents = bench.contents, id = bench.list.shown(in: row)
         if let one = contents.submission[id] {
             let series = contents.together(with: id), isSeries = series.count > 1, subjects = isSeries && isWhole ? series : [id]
             let attempts = contents.attempts(of: one), now = read?.id == id ? read : nil

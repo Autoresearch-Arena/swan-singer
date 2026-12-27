@@ -2,10 +2,11 @@
 // Date: 27-December-2026
 // PURPOSE: The Library's Research Notes: your own files from the folder you chose, listed by folder, narrowed down by folder or
 //          scenario, and searched through their whole text. The picked one is shown on the right with the scenarios, papers and
-//          terms it names. It opens in its own app; nothing here ever changes a file.
+//          terms it names. It opens in its own app; nothing here ever changes a file. Also the choice of that folder, here and in
+//          Settings: what is left out shows first, and nothing in it is read before you say so.
 // SRP/DRY check: Pass - reading the files and what they name is SwanCore's Librarian, searching WorkbenchStore's; the folder and
-//          what is left out are in WorkbenchModel, and picked in Settings. The Notes screen in the sidebar is another thing:
-//          one text of your own that you write in the app.
+//          what is left out are kept in WorkbenchModel. The Notes screen in the sidebar is another thing: one text of your own
+//          that you write in the app.
 import AppKit
 import SwanCore
 import SwiftUI
@@ -106,15 +107,18 @@ struct ResearchNotesView: View {
             if bench.folder == nil {
                 VStack(spacing: 10) {
                     EmptyPane(emoji: Emoji.pane(.notes), title: "No research folder yet",
-                              text: "Choose the folder your notes are in. Markdown, text and PDF files show up here, with the scenarios, papers and techniques they name. They are only read, where they are, and never changed.")
+                              text: "Choose the folder your notes are in. Markdown, text and PDF files show up here, with the scenarios, papers and techniques they name. They are only read, where they are, and never changed. An assistant you connected can read them too.")
                         .fixedSize(horizontal: false, vertical: true)
-                    Button("Choose Folder…") { bench.chooseFolder() }
+                    Card { NotesFolder(bench: bench) }.font(.system(size: 12)).frame(maxWidth: 460)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else if contents.notes.isEmpty {
-                if case .reading = bench.work { ProgressView("Reading your notes").controlSize(.small).frame(maxWidth: .infinity, maxHeight: .infinity) } else {
+                // Nobody can say that there are none before somebody has looked. What went wrong stands above, or on top of the Library.
+                if bench.notesRead != nil, bench.notesProblem == nil, bench.fileProblem == nil {
                     EmptyPane(emoji: Emoji.pane(.notes), title: "No notes found", text: "There is no Markdown, text or PDF file in \(bench.folder?.lastPathComponent ?? "the folder"), or all of it is left out in Settings.")
-                }
+                } else if bench.notesProblem == nil, bench.fileProblem == nil {
+                    ProgressView("Reading your notes").controlSize(.small).frame(maxWidth: .infinity, maxHeight: .infinity)
+                } else { Color.clear }
             } else {
                 HSplitView {
                     NoteList(bench: bench, list: bench.reader)
@@ -130,6 +134,55 @@ struct ResearchNotesView: View {
             }
         }
         .onChange(of: contents.version, initial: true) { bench.reader.renew() }
+    }
+}
+
+/// Which folder is read, and what in it is not. A folder you just chose waits here until you have seen what is left out in it.
+struct NotesFolder: View {
+    let bench: WorkbenchModel
+
+    var body: some View {
+        let picked = bench.picked, results = bench.results()
+        VStack(alignment: .leading, spacing: 6) {
+            if let picked {
+                Words("Nothing in “\(picked.lastPathComponent)” has been read yet. First choose what in it is not to be read.\(bench.folder.map { " Until then the notes in “\($0.lastPathComponent)” stay as they are." } ?? "")")
+            }
+            if let folder = picked ?? bench.folder {
+                ForEach(bench.leavingOut, id: \.self) { path in
+                    HStack(spacing: 6) {
+                        Text("Left out").foregroundStyle(Palette.quiet)
+                        Text(Self.words(path, in: folder)).lineLimit(1).truncationMode(.middle).help(path)
+                        Spacer(minLength: 4)
+                        Button("Remove") { bench.leaveIn(path) }.accessibilityLabel("Do not leave out \(path) any more")
+                    }
+                }
+                HStack {
+                    Words(bench.leavingOut.isEmpty ? "Everything in it is read." : "Everything else in it is read.")
+                    Spacer(minLength: 8)
+                    Button("Leave Out…") { bench.chooseWhatToLeaveOut() }.help("Folders and files that are not read")
+                }
+            }
+            HStack {
+                Spacer(minLength: 0)
+                if picked != nil {
+                    Button("Cancel") { bench.forgetPicked() }
+                    Button("Read These Notes") { bench.readPicked() }.buttonStyle(.borderedProminent)
+                } else {
+                    if bench.folder != nil { Button("Stop Reading Notes") { bench.stopReading() }.help("Takes them out of the app, and out of reach of your assistants. The files stay as they are.") }
+                    if let results, results.path != bench.folder?.path { Button("Use the Results Folder") { bench.pick(results) }.help("The one your saved results are in. You see first what is left out.") }
+                    Button("Choose Folder…") { bench.chooseFolder() }
+                }
+            }
+        }
+        .controlSize(.small)
+    }
+
+    private static func words(_ path: String, in folder: URL) -> String {
+        switch WorkbenchModel.place(path, in: folder) {
+        case "": "Everything in this folder"
+        case let place?: place
+        case nil: "\((path as NSString).abbreviatingWithTildeInPath), which is not in this folder. It counts only where a link leads there"
+        }
     }
 }
 
@@ -288,26 +341,24 @@ private struct NotePage: View {
 }
 
 extension WorkbenchModel {
-    /// The folder with your notes. Also behind the button in Settings.
+    /// The folder with your notes. It is only chosen by this, and read after another button.
     func chooseFolder() {
         let panel = NSOpenPanel()
         (panel.canChooseDirectories, panel.canChooseFiles) = (true, false)
-        panel.message = "Choose the folder your research notes are in. They are only read."
-        panel.directoryURL = folder
-        if panel.runModal() == .OK, let url = panel.url { ownFolder = url }
+        panel.message = "Choose the folder your research notes are in. Before it is read, you can say what to leave out."
+        panel.directoryURL = picked ?? folder ?? results()
+        if panel.runModal() == .OK, let url = panel.url { pick(url) }
     }
 
-    /// Adds something in the folder to what is left out.
+    /// Adds something to what is left out. Whatever was chosen shows in the list, also the folder itself, which leaves out all of
+    /// it, and something elsewhere, which counts where a link leads there.
     func chooseWhatToLeaveOut() {
-        guard let folder else { return }
+        guard let folder = picked ?? folder else { return }
         let panel = NSOpenPanel()
         (panel.canChooseDirectories, panel.canChooseFiles, panel.allowsMultipleSelection) = (true, true, true)
         panel.message = "Choose what is not to be read"
         panel.prompt = "Leave Out"
         panel.directoryURL = folder
-        guard panel.runModal() == .OK else { return }
-        let root = folder.resolvingSymlinksInPath().path + "/"
-        let paths = panel.urls.map { $0.resolvingSymlinksInPath().path }.filter { $0.hasPrefix(root) }.map { String($0.dropFirst(root.count)) }
-        leavingOut += paths.filter { !leavingOut.contains($0) }
+        if panel.runModal() == .OK { leaveOut(panel.urls) }
     }
 }

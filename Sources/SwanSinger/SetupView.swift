@@ -229,26 +229,14 @@ private struct ResultsStep: View {
 }
 
 private struct WorkbenchStep: View {
-    @Bindable var bench: WorkbenchModel
+    let bench: WorkbenchModel
     let roles: ModelRoles
 
     var body: some View {
         let librarian = roles.librarian, costs = librarian?.costsMoney == true
-        Step(number: 5, emoji: Section.library.emoji, title: "Your research notes", state: bench.folder?.lastPathComponent ?? "None") {
-            HStack {
-                Words("The Library finds the techniques, scenarios and papers your notes name. They are only read, never changed, and the librarian does not get them.")
-                Spacer(minLength: 8)
-                if bench.ownFolder != nil { Button("Use the Results Folder") { bench.ownFolder = nil }.help("The one in step 4") }
-                Button("Choose Folder…") { bench.chooseFolder() }
-            }
-            if bench.folder != nil {
-                HStack {
-                    Text("Leave out").fixedSize()
-                    TagField(tags: $bench.leavingOut).textFieldStyle(.roundedBorder).help("Folders and files in it, with commas between them")
-                    Button("Choose…") { bench.chooseWhatToLeaveOut() }
-                }
-                .controlSize(.small)
-            }
+        Step(number: 5, emoji: Section.library.emoji, title: "Your research notes", state: bench.folder?.lastPathComponent ?? (bench.picked == nil ? "None" : "Not read yet")) {
+            Words("The Library finds the techniques, scenarios and papers your notes name. They are only read, never changed. The librarian does not get them, but an assistant you connect can read them. Without a folder nothing is read.")
+            NotesFolder(bench: bench)
             if let problem = bench.notesProblem { ProblemBar(text: problem) }
             HStack {
                 Text("File new submissions by itself")

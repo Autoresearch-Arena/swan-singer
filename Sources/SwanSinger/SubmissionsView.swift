@@ -72,9 +72,11 @@ final class SubmissionListModel {
     /// False until the first list was made, so that "nothing here" is not said too early.
     private(set) var hasLooked = false
     var selection: SubmissionRow.ID? { didSet { if selection != oldValue { member = nil } } }
-    /// Which one of the picked series is shown. Nil is the newest that fits.
+    /// Which one of the picked series is shown. Nil is the newest that fits, until something changes in the list.
     var member: Submission.ID?
     var selected: SubmissionRow? { rows.first { $0.id == selection } }
+    /// The one that is open. A chat that went on is another submission then, so the one you picked may be gone.
+    func shown(in row: SubmissionRow) -> Submission.ID { member.flatMap { bench?.contents.submission[$0] == nil ? nil : $0 } ?? row.members[0] }
 
     @ObservationIgnored weak var bench: WorkbenchModel?
     @ObservationIgnored private var finding: Task<Void, Never>?
@@ -87,11 +89,16 @@ final class SubmissionListModel {
             // The next letter makes this one useless.
             if wait > .zero, (try? await Task.sleep(for: wait)) == nil { return }
             guard let contents = bench?.contents else { return }
+            // The one you look at stays the one you look at. After a Yes it may not fit any more, or a newer one came, and the next Yes
+            // would be for another one of the series, which looks nearly the same.
+            if keeping, member == nil { member = selected?.members.first }
             let filter = filter, query = query, kept = keeping ? selection : nil, outline = bench?.library?.outline ?? .builtIn
             let found = await Task.detached(priority: .userInitiated) { Self.rows(contents, filter, query, keeping: kept, outline: outline) }.value
             guard !Task.isCancelled else { return }
             (rows, count, hasLooked) = (found, found.reduce(0) { $0 + $1.members.count }, bench?.hasRead == true)
-            if !found.contains(where: { $0.id == selection }) { selection = found.first?.id }
+            guard let row = found.first(where: { $0.id == selection }) else { selection = found.first?.id; return }
+            // Another filter begins again with the newest that fits it.
+            if !keeping, let member, !row.members.contains(member) { self.member = nil }
         }
     }
 
@@ -159,6 +166,8 @@ struct SubmissionsView: View {
                                 SubmissionDetail(row: row, bench: bench, library: library).id(row.id)   // another one starts at the top
                             } else if !bench.list.hasLooked {
                                 Color.clear
+                            } else if !bench.list.rows.isEmpty {
+                                EmptyPane(emoji: Emoji.pane(.submissions), title: "Pick a submission")   // a click beside the rows picks none
                             } else if bench.list.filter == SubmissionListModel.Filter(), bench.list.query.isEmpty {
                                 EmptyPane(emoji: Emoji.librarian, title: "Everything has its place", text: "All shows what you have sent so far.")
                             } else {
@@ -356,7 +365,7 @@ private struct ListFoot: View {
                 AskButton(title: isAgain ? "Ask Again" : "Ask the Librarian", count: groups.count) { bench.librarian.askAll(most: $0) }
                 Text(some == 0 ? "Nothing waits to be asked" : "\(some.formatted()) in \(groups.count.formatted()) \(groups.count == 1 ? "question" : "questions")").monospacedDigit()
                     .foregroundStyle(Palette.quiet).lineLimit(1)
-                    .help("A series is one question. What has a suggestion waits for you and is not asked about.\(isAgain ? " The librarian was asked about all of these before, and could not place them." : "")")
+                    .help("A series is one question. What has a suggestion waits for you and is not asked about.\(isAgain ? " The librarian was asked about all of these before, and did not place them. It begins with the ones from longest ago." : "")")
             }
         }
         .font(.system(size: 11)).controlSize(.small)
@@ -364,7 +373,7 @@ private struct ListFoot: View {
     }
 }
 
-/// What the librarian refused, or answered in a way that could not be read. They are still unsorted.
+/// What the librarian refused, never got to answer, or answered in a way that could not be read. They are still unsorted.
 private struct UnreadButton: View {
     let bench: WorkbenchModel
     @Environment(Desk.self) private var desk
@@ -372,7 +381,7 @@ private struct UnreadButton: View {
     var body: some View {
         if let name = desk.roles.librarian?.name, let ids = bench.contents.unread[name], !ids.isEmpty {
             Button("\(ids.count.formatted()) not read") { bench.list.open(ids, named: "Not read by \(name)") }
-                .help("\(name) refused these, or its answer could not be read. Another librarian may read them, or you can file them yourself.")
+                .help("\(name) refused these, did not get to an answer, or its answer could not be read. Each says which. Another librarian may read them, or you can file them yourself.")
         }
     }
 }

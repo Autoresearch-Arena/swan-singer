@@ -264,7 +264,7 @@ extension AssistantDesk {
             (one.tags, one.changed) = (tags ?? one.tags, .now)
             new = .site(one)
         }
-        library.put(byAssistant: new)
+        library.put(byAssistant: new, named: call.by ?? "An assistant")
         library.save()
         let state = if case .site(let site) = new { "\n\n\(Self.state(site, desk))" } else { "" }
         return "\(old == nil ? "Added" : "Changed"): \(new.id) | \(Self.line(new, library.outline))\(state)" + (library.fileProblem.map { "\n\n\($0)" } ?? "")
@@ -310,7 +310,7 @@ extension AssistantDesk {
 
     private func delete(_ call: ToolCall, _ library: LibraryModel) throws -> String {
         let item = try item(call, library)
-        try library.delete(item.id)
+        try library.delete(item.id, byAssistant: call.by ?? "An assistant")
         library.save()
         return "Deleted: \(item.title)." + (library.fileProblem.map { "\n\n\($0)" } ?? "")
     }
