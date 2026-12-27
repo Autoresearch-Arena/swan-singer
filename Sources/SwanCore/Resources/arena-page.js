@@ -1,5 +1,6 @@
 // Author: Claude Opus 5.6 (Low, later High, then Low); Claude Fable 5.2 Low (opening a scenario waits for the page);
-//         Claude Opus 5.6 Low (inserting at the cursor; a look for a tab's mark; custom sites; several models; Send)
+//         Claude Opus 5.6 Low (inserting at the cursor; a look for a tab's mark; custom sites; several models; Send);
+//         Claude Opus 5.6 High (the live copy of a scenario's world)
 // Date: 23-December-2026
 // PURPOSE: Swan Singer's helper inside the Arena page. Reads the challenge data the page itself loads, lists the
 //          fields of the form that is open, and puts text in them when the app asks, or at the cursor in the box you
@@ -561,6 +562,13 @@
     return { cost: cost === null ? null : Number(cost.replaceAll(',', '')), off: button.disabled || button.getAttribute('aria-disabled') === 'true' };
   };
 
+  // ---- The live copy of a scenario's world ----
+
+  /** The page's window with the copy. It begins with the words of the button that opens it. */
+  const worldWindow = () => [...document.querySelectorAll('[role=dialog], dialog[open]')].find((one) => isSeen(one) && /^.{0,20}explore environment/i.test(squash(one.textContent))) ?? null;
+  const worldButton = () => [...document.querySelectorAll('button')].find((button) => isSeen(button) && !button.closest('[role=dialog], dialog')
+    && /^explore environment/i.test(squash(button.textContent) || squash(button.getAttribute('aria-label')))) ?? null;
+
   // ---- The scenario list ----
 
   const switchOf = (scenario) => [...document.querySelectorAll('[data-behavior-switch]')]
@@ -938,6 +946,35 @@
       const button = [...(siteWindow()?.querySelectorAll('button') ?? [])].find((one) => /^(close|done|cancel)$/i.test(squash(one.textContent) || squash(one.getAttribute('aria-label'))));
       if (button) { button.click(); await until(() => !siteWindow(), 1000); }
       return { set: !siteWindow() };
+    },
+    /** Opens the window in which the page makes a live copy of the scenario's world. The copy lives only as long as that window. */
+    async explore() {
+      const button = worldWindow() ?? await until(worldButton, 5000);
+      if (!button) return { found: false, open: false };
+      if (!worldWindow() && (button.disabled || button.getAttribute('aria-disabled') === 'true')) return { problem: 'The Arena does not let this world be explored right now.' };
+      if (button.form && button.type === 'submit') return { problem: 'The page’s Explore button is not the one the app knows, so it was not pressed.' };
+      // The page's buttons do nothing for the first moment after it has loaded.
+      for (let round = 0; round < 3 && !worldWindow(); round += 1) {
+        worldButton()?.click();
+        await until(worldWindow, 2500);
+      }
+      return { found: true, open: !!worldWindow() };
+    },
+    /** What that window shows now: a frame for each site once the copy is ready, or the Arena's own words. The addresses hold the
+        copy's token, so they are for opening the sites and nothing else. */
+    async explored() {
+      const home = worldWindow();
+      if (!home) return { open: false, hasStopped: false, sites: [], said: '' };
+      const sites = [...home.querySelectorAll('iframe')].filter((frame) => /^https:/.test(frame.src)).map((frame) => ({ name: squash(frame.title).replace(/,\s*live$/i, ''), address: frame.src }));
+      return { open: true, sites, said: squash(textsIn(home).join(' ')).replace(/^.{0,20}?explore environment\s*/i, '').slice(0, 800),
+        hasStopped: !sites.length && [...home.querySelectorAll('button')].some((button) => isSeen(button) && /^(try again|retry)\b/i.test(squash(button.textContent))) };
+    },
+    /** Closes that window, which ends the copy on the Arena's side too. */
+    async unexplore() {
+      const home = worldWindow();
+      const button = [...(home?.querySelectorAll('button') ?? [])].find((one) => /^close$/i.test(squash(one.textContent) || squash(one.getAttribute('aria-label'))));
+      if (button) button.click(); else if (home) escape(home);
+      return { set: !!await until(() => !worldWindow(), 1500) };
     },
     /** Hides the page's side panels, which the app shows itself. The account menu, model picker and form stay. */
     async simplify(on) {

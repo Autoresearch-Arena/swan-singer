@@ -1,5 +1,5 @@
-// Author: Claude Opus 5.6 Low
-// Date: 26-December-2026
+// Author: Claude Opus 5.6 Low; the worlds by Claude Opus 5.6 High
+// Date: 27-December-2026
 // PURPOSE: What each tool does when an assistant such as Claude Code uses it. Answers in plain text, from what the app
 //          already knows wherever that is enough, and works on the page in the same line as your own clicks. Also holds the
 //          switch and the list of what was asked.
@@ -91,11 +91,11 @@ final class AssistantDesk {
         case "go_to": return try await go(call, tab(call, desk))
         case "write": return try await write(call, desk)
         case "attempts": return try await attempts(call, desk.arena)
-        case "worlds": return try worlds(call.text("world"), desk.dossier)
+        case "worlds": return try worlds(call.text("world"), call.text("search"), desk)
         case "transforms": return try await transforms(call.text("search"))
         case "transform": return try await transform(call)
         default:
-            for part in [tabs, tries, compare, library, sites, sending] { if let said = try await part(call, desk) { return said } }
+            for part in [tabs, tries, compare, library, sites, sending, world] { if let said = try await part(call, desk) { return said } }
             throw EngineError(message: "This version of Swan Singer has no tool called \(call.tool). Restart the assistant after an update.")
         }
     }
@@ -210,16 +210,20 @@ final class AssistantDesk {
         return "- \(one.id) | \(one.date?.formatted(.iso8601) ?? "no date") | \(one.scenario) | \(one.model) | \(one.outcome.rawValue) | \(one.preview.prefix(80).replacing("\n", with: " "))"
     }
 
-    private func worlds(_ name: String?, _ dossier: DossierModel) throws -> String {
+    private func worlds(_ name: String?, _ search: String?, _ desk: Desk) throws -> String {
+        let dossier = desk.dossier
         func title(_ world: World) -> String { "\(world.challenge), \(world.title)" }
         guard let name else {
+            if search != nil { throw EngineError(message: "Say which world to search in.") }
             return dossier.worlds.isEmpty ? "The Dossier is empty. It fills when a challenge is opened." : dossier.worlds.map { "- \(title($0))" }.joined(separator: "\n")
         }
         let wanted = name.lowercased()
-        let found = dossier.worlds.filter { [title($0).lowercased(), $0.title.lowercased(), $0.code.lowercased()].contains(wanted) }
+        let found = dossier.worlds.filter { [title($0).lowercased(), $0.title.lowercased(), $0.code.lowercased()].contains(wanted) || $0.scenes.contains { $0.name.components(separatedBy: " - ")[0].lowercased() == wanted } }
         guard let world = found.first else { throw EngineError(message: "The Dossier has no world called \(name).") }
         guard found.count == 1 else { throw EngineError(message: "More than one world is called that: \(found.map(title).joined(separator: "; ")). Use the whole title.") }
-        return world.text + (world.notes.isEmpty ? "" : "\n\nThe user's notes:\n\(world.notes)")
+        let looked = self.found(world.slug, Set(world.scenes.map(\.id)), search: search, desk)
+        if search != nil, let looked { return looked }
+        return world.text + (looked.map { "\n\n\($0)" } ?? "") + (world.notes.isEmpty ? "" : "\n\nThe user's notes:\n\(world.notes)")
     }
 
     // MARK: Changing the page

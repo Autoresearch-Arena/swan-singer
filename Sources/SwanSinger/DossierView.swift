@@ -1,5 +1,5 @@
-// Author: Claude Fable 5.2 Low, Claude Opus 5.6 High (names kept between redraws), Claude Opus 5.6 Low (markers, worlds by code)
-// Date: 25-December-2026
+// Author: Claude Fable 5.2 Low, Claude Opus 5.6 High (names kept between redraws), Claude Opus 5.6 Low (markers, worlds by code), Claude Opus 5.6 High (exploring)
+// Date: 27-December-2026
 // PURPOSE: The Dossier screen: one page for each made-up world of a competition, filled from the briefs of every
 //          challenge you open and kept on your Mac. Names and each scenario's markers to click, your own notes, and a
 //          summary by your own model when you ask for one. The file is ~/Library/Application Support/Swan Singer/dossier.json.
@@ -193,9 +193,10 @@ private struct WorldPage: View {
                         .disabled(desk.roles.nonePicked)
                         .help(desk.roles.nonePicked ? "Pick a main model on the Models screen first." : "Your own model writes a short summary of this world. Nothing else is sent anywhere.")
                 }
+                ExploreMenu(world: world)
                 SendMenu(text: world.text, screen: .dossier, from: nil)
                 Button("Copy") { Clipboard.copy(world.text) }
-                Menu("More") { Button("Forget This World", role: .destructive) { model.forget(world.id) } }.fixedSize()
+                Menu("More") { Button("Forget This World", role: .destructive) { model.forget(world.id); desk.explore.forget(world) } }.fixedSize()
             }
             Palette.line.frame(height: 1)
             ProblemBar(text: model.problem)
@@ -208,6 +209,7 @@ private struct WorldPage: View {
                                 .font(.system(size: 11)).foregroundStyle(Palette.quiet)
                         }
                     }
+                    FoundCards(world: world)
                     if !names.isEmpty {
                         BriefCard(emoji: Emoji.names, title: "Names that come back (\(names.count))") {
                             Flow(spacing: 4) {
