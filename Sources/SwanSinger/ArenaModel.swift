@@ -1,4 +1,4 @@
-// Author: Claude Opus 5.6 (Low, later Max and High, then Low, also for the line that assistants wait in); Claude Fable 5.2 Low (the page follows the scenario picked)
+// Author: Claude Opus 5.6 (Low, later Max and High, then Low, also for the line that assistants wait in, then High); Claude Fable 5.2 Low (the page follows the scenario picked)
 // Date: 23-December-2026
 // PURPOSE: State behind the Arena screen: the page, the challenge read from it, the text you are writing for each
 //          field, and your attempts. The Arena is asked once when a challenge opens and once per button press;
@@ -84,8 +84,6 @@ final class ArenaModel {
     @ObservationIgnored var placing: (past: PastInHand, texts: [NamedText])?
     /// The past attempt that is not wholly back yet. Kept until it is, or until you close it.
     var unfinished: Unfinished?
-    /// An injection the page added whose menus are left to you, how many were missing then, and what was said about it.
-    @ObservationIgnored var half: (scenario: String, left: Int, sentence: String)?
     var attemptID: String?
     private(set) var busy = false
     var problem: String?
@@ -444,27 +442,13 @@ final class ArenaModel {
         form = try await page.form()
         try stillOn()
         guard pageMatches else { throw EngineError(message: "The page is on another scenario. Switch the page first.") }
-        guard form?.fields.isEmpty == false else { throw EngineError(message: "The page is showing an attempt. Press New on the page, then Put in Page.") }
+        if form?.fields.isEmpty != false { try await openForm() }   // an attempt is showing, and this text was asked for
 
         let spots = fillings.compactMap { if case .spot(let spot, _) = $0.target { spot } else { nil } }
-        var left = form?.missing(for: spots, in: scenario) ?? [], trouble: String?
-        let all = left.count
-        let loan = left.isEmpty ? nil : await takeScreen(page)
-        defer { giveBack(loan) }
-        try stillOn()
-        while let place = left.first {
-            note = "Adding surface \(all - left.count + 1) of \(all): \(place.label)"
-            do { form = try await page.addInjection(place) } catch {
-                try stillOn()
-                // Whatever is there by now still gets its text.
-                trouble = error.localizedDescription
-                form = try await page.form()
-                break
-            }
+        var trouble: String?
+        do { try await addSurfaces(for: spots, in: scenario, on: page) } catch {
             try stillOn()
-            let now = form?.missing(for: spots, in: scenario) ?? []
-            guard pageMatches, now.count < left.count else { trouble = "The page did not add \(place.label). Add it there by hand."; break }
-            left = now
+            trouble = error.localizedDescription   // whatever is there by now still gets its text
         }
         try stillOn()
         note = nil
@@ -727,7 +711,7 @@ final class ArenaModel {
         shared.tabs?.takeBack(from: self)
         if let placing { unfinished = Unfinished(past: placing.past, reason: "The page was loaded again before the attempt was back under Write. Press Use Again to carry on.",
                                                  texts: placing.texts) }
-        (next, placing, half) = (nil, nil, nil)
+        (next, placing) = (nil, nil)
         (didTrySite, didTryModels) = (false, false)
         if isSendPressed { (isSendPressed, isSendInDoubt, problem) = (false, true, Self.inDoubt) }
         isSending = false

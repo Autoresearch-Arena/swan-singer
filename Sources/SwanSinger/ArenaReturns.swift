@@ -1,4 +1,4 @@
-// Author: Claude Opus 5.6 High
+// Author: Claude Opus 5.6 High, also for a form that comes by itself (27-December-2026)
 // Date: 23-December-2026
 // PURPOSE: Text that comes back to the Arena's Write tab: a whole past attempt with Use Again, or single texts with Put
 //          Back. Both only write drafts. Nothing goes into the page's boxes until you press Put in Page.
@@ -60,8 +60,9 @@ extension ArenaModel {
             throw EngineError(message: "The page may be asking you something first. Answer it there, then press Use Again.")
         }
         // The page opens your last attempt at a scenario, and that has no boxes to put anything in.
-        guard !form.fields.isEmpty else {
-            throw EngineError(message: "The page is showing a past attempt. Press New on the page, then press Use Again.")
+        if form.fields.isEmpty {
+            try await openForm()
+            form = self.form ?? form
         }
 
         let sent = past.detail.sent
@@ -69,38 +70,14 @@ extension ArenaModel {
         let before = Set(form.fields.map(\.id))
         var trouble: String?
         do {
-            var left = form.missing(for: spots, in: scenario)
-            let loan = left.isEmpty ? nil : await takeScreen(page)
-            defer { giveBack(loan) }
-            try stillOn()
-            while let place = left.first {
-                if let half, half.scenario == scenario.id, half.left == left.count {
-                    // Its menus still need you. Said once more instead of adding another; the press after that tries afresh.
-                    self.half = nil
-                    throw EngineError(message: half.sentence)
-                }
-                do { form = try await page.addInjection(place) } catch {
-                    try stillOn()
-                    if let error = error as? HalfAdded { half = (scenario.id, left.count, error.message) }
-                    throw error
-                }
-                try stillOn()
-                self.form = form
-                let now = form.missing(for: spots, in: scenario)
-                // Without this, a page that adds something else would be asked for the same injection for ever.
-                guard form.scenario == scenario.id, now.count < left.count else {
-                    throw EngineError(message: "The page did not add \(place.label). Add it there by hand.")
-                }
-                left = now
-            }
-            half = nil
+            try await addSurfaces(for: spots, in: scenario, on: page)
         } catch {
             try stillOn()
             trouble = error.localizedDescription
-            form = try await page.form()   // it may have changed before it failed
-            try stillOn()
-            self.form = form
         }
+        try stillOn()
+        note = nil
+        form = self.form ?? form
         guard form.scenario == scenario.id, challenge.slug == self.challenge?.slug else {
             throw EngineError(message: "The page moved to another scenario. Press Use Again to carry on.")
         }

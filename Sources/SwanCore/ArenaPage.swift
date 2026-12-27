@@ -242,6 +242,8 @@ public final class ArenaPage {
     public func glance() async throws -> Glance { try await ask("glance") }
     /// The form, after pressing the page's own New button if an attempt is showing. It has no boxes when there is no such button.
     public func fresh() async throws -> ArenaForm { try await ask("fresh") }
+    /// The form, once the page is done drawing it.
+    public func settled() async throws -> ArenaForm { try await ask("settled") }
     public func simplify(_ on: Bool) async throws { _ = try await reply("simplify", [on]) }
 
     /// Puts text in the given fields. The problem is set when the page did not keep the text exactly.

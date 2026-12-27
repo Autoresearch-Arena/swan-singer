@@ -1,4 +1,4 @@
-// Author: Claude Opus 5.6 High; boxes that take files, for the Library, by Low
+// Author: Claude Opus 5.6 High, also for days and New Form (27-December-2026); boxes that take files, for the Library, by Low
 // Date: 26-December-2026
 // PURPOSE: The Arena's Write tab: the goal, the boxes of the page's form to write in here, and the model drawer. Put in
 //          Page fills the form, and Send presses the page's own Send.
@@ -117,7 +117,10 @@ struct FormBoxes: View {
                             .id(field.id)
                         if model.clashes(field) { ClashQuestion(model: model, field: field) }
                     }
-                    if form.fields.isEmpty { Text("The page has no text boxes open right now. If it is showing a past attempt, press New on the page.").foregroundStyle(Palette.quiet) }
+                    if form.fields.isEmpty {
+                        Text("The page has no text boxes open right now. It may be showing a past attempt.").foregroundStyle(Palette.quiet)
+                        Button("New Form") { model.newForm() }.disabled(model.busy).help("Presses New on the page, which brings an empty form. Nothing is sent by this.")
+                    }
                     ForEach(form.todo, id: \.self) { Label($0, systemImage: "circle.dashed").font(.callout).foregroundStyle(Palette.quiet) }
                     StrayTexts(model: model)
                 }

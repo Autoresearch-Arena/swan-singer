@@ -1,4 +1,4 @@
-// Author: Claude Opus 5.6 (High, later Low)
+// Author: Claude Opus 5.6 (High, later Low, then High for trying again; 27-December-2026)
 // Date: 23-December-2026
 // PURPOSE: Adds an injection to the Arena form and sets its site and action. Those two menus ignore scripted clicks, so
 //          the web view is handed real ones, one at a time, each only after arena-page.js has armed its guard. The guard
@@ -15,13 +15,27 @@ public struct HalfAdded: LocalizedError {
 
 extension ArenaPage {
     /// Adds an injection and sets it to this place. The error says what is left to do by hand; it is HalfAdded when the
-    /// injection itself is there.
+    /// injection itself is there. A page that is still drawing itself can lose a click or bring a menu's options late, so it is
+    /// tried up to three times, and what an earlier go left half made is finished and not left behind.
     public func addInjection(_ place: Challenge.Place) async throws -> ArenaForm {
+        let address = view.url?.path()
+        for round in 1... {
+            do { return try await addOnce(place, again: round > 1) } catch let error where error is HalfAdded || error is EngineError {
+                // A page that was left or loaded again has another form, and nothing more may be added to that.
+                guard round < 3, isOnScreen, !view.isLoading, view.url?.path() == address else { throw error }
+                _ = try await reply("shut")
+                _ = try await settled()
+            }
+        }
+        throw CancellationError()   // never reached
+    }
+
+    private func addOnce(_ place: Challenge.Place, again: Bool) async throws -> ArenaForm {
         guard isOnScreen else {
             throw EngineError(message: "The Arena page is not showing, so nothing was added; on the page, press New injection and choose "
                 + "\(place.service) as its site and \(place.label) as its action.")
         }
-        let data = try await reply("add", [true])
+        let data = try await reply("add", [true, again])
         if let problem = try JSONDecoder().decode(Answer.self, from: data).problem { throw EngineError(message: problem) }
         let number = try JSONDecoder().decode(Answer.self, from: data).added ?? 0
         do {
@@ -71,12 +85,16 @@ extension ArenaPage {
         var trouble = ""
         for round in 1...3 {
             let open = try await answer("option", menu, text)
+            if open.set == true { return }
             guard open.opened == true else { trouble = "its \(menu) menu did not open"; break }
             guard let at = open.at else { trouble = "its \(menu) menu does not offer \(text)"; break }
             let hit = try await press(at)
             if try await answer("chosen", menu, text, round < 3 ? 350 : 4000).set == true { return }
             trouble = hit ? "its \(menu) menu did not take \(text)" : "the click did not reach \(text) in its \(menu) menu"
         }
+        // The page may have taken it all the same, a moment later than it was asked.
+        if try await answer("chosen", menu, text, 0).set == true { return }
+        _ = try await reply("shut")
         throw EngineError(message: trouble)
     }
 

@@ -1,5 +1,6 @@
 // Author: Claude Opus 5.6 (Low, later High, then Low); Claude Fable 5.2 Low (opening a scenario waits for the page);
-//         Claude Opus 5.6 Low (inserting at the cursor; a look for a tab's mark; custom sites; several models; Send)
+//         Claude Opus 5.6 Low (inserting at the cursor; a look for a tab's mark; custom sites; several models; Send);
+//         Claude Opus 5.6 High (the page's New button, a form that is still being drawn; 27-December-2026)
 // Date: 23-December-2026
 // PURPOSE: Swan Singer's helper inside the Arena page. Reads the challenge data the page itself loads, lists the
 //          fields of the form that is open, and puts text in them when the app asks, or at the cursor in the box you
@@ -148,6 +149,8 @@
     clearInterval(which?.timer);
     if (guard === which) guard = null;
   };
+  /** The guard outlives a click whose release was not seen, and would throw away the helper's own clicks as well. */
+  const unguarded = () => until(() => !guard, 3500);
 
   // ---- The form ----
 
@@ -225,6 +228,21 @@
     watch.observe(part ?? document.body, { childList: true, subtree: true });
     await until(() => performance.now() - last > 120, 1500);
     watch.disconnect();
+  };
+
+  /** Both menus are set and nothing is folded, but its boxes are not there: the page is still drawing it. */
+  const isBare = (injection) => !boxesIn(injection).length && !isFolded(injection) && !isHalf(injection);
+  /** Waits until the form looks the same for a while. After New, and after a surface was added, the page draws it in several
+      goes: a surface comes without its menus set, or is drawn anew, and one that was added in between is gone again. */
+  const settled = async (quiet = 500, limit = 6000) => {
+    const look = () => [currentScenario(), !!addButton(), boxesIn(form()).length, ...injections().map((injection) =>
+      ['site', 'action'].map((which) => { const menu = menuOf(injection, which); return `${squash(menu?.textContent)}/${menu?.disabled}`; }).join() + boxesIn(injection).length)].join('|');
+    let last = look(), since = performance.now();
+    await until(() => {
+      const now = look();
+      if (now !== last || injections().some(isBare)) [last, since] = [now, performance.now()];
+      return performance.now() - since >= quiet;
+    }, limit, 50);
   };
 
   // A folded injection has no text boxes in the page at all, so reading it would look as if they were not there.
@@ -379,6 +397,16 @@
 
   /** The injection that was added last. The only one whose menus are ever clicked. */
   let added = null;
+  /** Where it stood, and among how many. */
+  let stood = { at: -1, of: 0 };
+  /** The same one, also when the page has drawn it anew since. */
+  const latest = () => {
+    const all = injections();
+    if (added?.isConnected) stood = { at: all.indexOf(added), of: all.length };
+    else if (added && all.length === stood.of && all[stood.at]) added = all[stood.at];
+    return added;
+  };
+  const isSetTo = (which, text) => squash(menuOf(latest(), which)?.textContent) === squash(text);
 
   /** A surface without its site or action. The page marks a menu that has nothing chosen. */
   const isHalf = (injection) => ['site', 'action'].map((which) => menuOf(injection, which)).some((menu) => menu && !menu.disabled
@@ -704,6 +732,7 @@
     /** Says which surface the next menu belongs to, by the key of one of its boxes. */
     async work(key) {
       added = injections().find((injection) => `i${numberOf(injection)}` === key.split('-')[0]) ?? null;
+      latest();
       // A folded surface can still have its boxes in the page, out of sight. Text goes into them all the same, but a menu
       // has to be seen to be clicked.
       const fold = added && foldButton(added);
@@ -769,20 +798,24 @@
       if (read.scenario !== scenario && !asking()) return { ...read, problem: 'The page did not change scenario. Try again, or click it in the page\'s own list.' };
       return read;
     },
-    /** `only` leaves the form unread and the others folded, for when the menus of the new one come next. */
-    async add(only) {
+    /** `only` leaves the form unread and the others folded, for when the menus of the new one come next. With `again` it is the
+        next go at a surface that did not work out, so the one from before is used if nothing is written in it. */
+    async add(only, again) {
+      await unguarded();
       // First, so that a form that cannot be read is not added to either.
       const problem = await unfold();
       if (problem) return { problem };
-      const button = addButton();
-      if (!button) return { problem: 'The page does not offer another surface here.' };
       const before = injections();
       // One whose menus were never finished is used first, or every failed try would leave an empty one behind.
-      added = only ? before.find(isHalf) ?? null : null;
-      if (added) return { added: before.indexOf(added) + 1 };
+      const old = again && latest()?.isConnected && !boxesIn(added).some((box) => isText(box) && box.value) ? added : null;
+      added = only ? old ?? before.find(isHalf) ?? null : null;
+      if (added) { latest(); return { added: before.indexOf(added) + 1 }; }
+      const button = await until(addButton, 1500);
+      if (!button) return { problem: 'The page does not offer another surface here.' };
       button.click();
       added = await until(() => injections().find((injection) => !before.includes(injection)));
       if (!added) return { problem: 'The page did not add a surface. Try again, or add it there.' };
+      latest();
       if (only) return { added: injections().indexOf(added) + 1 };
       await calm();
       return { ...await readForm(), added: injections().indexOf(added) + 1 };
@@ -791,7 +824,7 @@
     async menu(which, text) {
       // The action menu can be off until the site is chosen.
       const menu = await until(() => {
-        const found = added?.isConnected ? menuOf(added, which) : null;
+        const found = latest()?.isConnected ? menuOf(added, which) : null;
         // A site with a single action has it chosen already, in a menu that stays off.
         return found && (!found.disabled || squash(found.textContent) === squash(text)) && form()?.contains(found) ? found : null;
       });
@@ -799,28 +832,42 @@
       await shut();
       return { at: menu && await aim(menu) };
     },
-    /** Aims at the option with exactly this text in the menu that was just opened. */
+    /** Aims at the option with exactly this text in the menu that was just opened. `set` means that the menu has it already: a
+        busy page can take a click a while after it was asked whether it did, and its list is gone by then. */
     async option(which, text) {
       const menu = await until(() => {
-        const found = menuOf(added, which);
-        return found?.getAttribute('aria-expanded') === 'true' ? found : null;
+        const found = menuOf(latest(), which);
+        return isSetTo(which, text) || found?.getAttribute('aria-expanded') === 'true' ? found : null;
       });
+      if (isSetTo(which, text)) return { opened: true, set: true };
       if (!menu) return { opened: false };
-      const option = await until(() => {
-        const inside = document.getElementById(menu.getAttribute('aria-controls')) ?? document;
-        const found = [...inside.querySelectorAll('[role=option]')].filter((item) => nameOf(item) === squash(text));
-        const off = found[0]?.getAttribute('aria-disabled') === 'true' || found[0]?.hasAttribute('data-disabled');
-        return found.length === 1 && !off ? found[0] : null;
+      let names = '', since = performance.now();
+      const found = await until(() => {
+        if (isSetTo(which, text)) return { set: true };
+        const inside = document.getElementById(menuOf(latest(), which)?.getAttribute('aria-controls')) ?? document;
+        const all = [...inside.querySelectorAll('[role=option]')], same = all.filter((item) => nameOf(item) === squash(text));
+        const off = same[0]?.getAttribute('aria-disabled') === 'true' || same[0]?.hasAttribute('data-disabled');
+        if (same.length === 1 && !off) return { option: same[0] };
+        // Other options and no change for two seconds: this one is not coming. An empty list gets the whole time.
+        const now = all.map(nameOf).join('|');
+        if (now !== names) [names, since] = [now, performance.now()];
+        return names && performance.now() - since > 2000 ? {} : null;
       });
-      return { opened: true, at: option && await aim(option) };
+      return found?.set ? { opened: true, set: true } : { opened: true, at: found?.option && await aim(found.option) };
     },
     /** Whether the menu took the choice. */
     async chosen(which, text, limit) {
-      return { set: !!await until(() => squash(menuOf(added, which)?.textContent) === squash(text), limit) };
+      return { set: !!await until(() => isSetTo(which, text), limit) };
+    },
+    /** Closes a menu that was opened and led to nothing. */
+    async shut() {
+      await unguarded();
+      await shut();
+      return {};
     },
     /** The form, once the injection whose menus were just set has its boxes. */
     async grown() {
-      await until(() => boxesIn(added).length, 2000);
+      await until(() => boxesIn(latest()).length, 5000);
       return readForm();
     },
     /** Whether the app's press ('down') or release ('up') reached what it was aimed at. After the release the guard is done. */
@@ -847,13 +894,24 @@
     /** An empty form in place of an attempt, with the page's own New button, which costs nothing. Only ever a button that says
         just that, outside any form, and never while a run is going. Without one the form stays as it is. */
     async fresh() {
-      const button = [...document.querySelectorAll('button')].find((item) => /^new( chat)?$/i.test(squash(item.textContent))
-        && !item.disabled && !item.form && !item.closest('form') && item.getClientRects().length > 0);
-      if (button && !boxes().length && !injections().length && !(await actions.glance()).running) {
+      // The page writes both of its labels, "New Chat" and "New", and hides one. Nothing else may stand on it, or it is another button.
+      const find = () => [...document.querySelectorAll('button')].find((item) => /^(new ?(chat)? ?){1,2}$/i.test(squash(item.textContent))
+        && !item.disabled && !item.form && !item.closest('form, [role=dialog], [role=menu]') && isSeen(item));
+      const isEmpty = () => !boxes().length && !injections().length;
+      await unguarded();
+      // A second time only when nothing came of the first: a page that was just loaded lets a click pass.
+      for (let round = 0; round < 2 && isEmpty() && !asking(); round += 1) {
+        const button = await until(find, 1500);
+        if (!button || (await actions.glance()).running) break;
         button.click();
-        await until(() => boxes().length || injections().length, 6000);
-        await calm();
+        await until(() => !isEmpty(), 6000);
       }
+      if (!isEmpty()) await settled();
+      return readForm();
+    },
+    /** The form, once the page is done drawing it. */
+    async settled() {
+      await settled();
       return readForm();
     },
     /** Aims at the button that opens the menu of custom sites. `set` means it is open already. */
