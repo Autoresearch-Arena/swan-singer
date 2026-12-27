@@ -1,5 +1,5 @@
-// Author: Claude Fable 5.2 Low, Claude Opus 5.6 Low (markers, worlds by code)
-// Date: 25-December-2026
+// Author: Claude Fable 5.2 Low, Claude Opus 5.6 Low (markers, worlds by code), on behalf of Mark Barney
+// Date: 25-December-2026, changed 27-December-2026
 // PURPOSE: The scenario dossier: one page for each made-up world of a competition. A wave can hold several, told apart
 //          by the code their scenarios' names start with, and each has its own company, people and tools. This gathers
 //          what the organisers' briefs say about one world, finds the names that keep coming back, and keeps your own
@@ -29,12 +29,8 @@ public struct World: Codable, Sendable, Hashable, Identifiable {
                       background: try text(.background), markers: try box.decodeIfPresent([String].self, forKey: .markers) ?? [])
         }
 
-        /// The world code: "WB2" in "WB2S1 - Refund". Empty when the name does not start that way, such as "T1 - Refund".
-        /// It has to end in a digit, so that an ordinary word such as "PS5" is not taken for one.
-        public var code: String {
-            let start = name.trimmingCharacters(in: .whitespaces).prefixMatch(of: /([A-Za-z]+[0-9]+)[Ss][0-9]+(?!\w)/)
-            return start.map { $0.output.1.uppercased() } ?? ""
-        }
+        /// The world code: "WB2" in "WB2S1 - Refund". Empty when the name does not start that way.
+        public var code: String { World.code(in: name) }
 
         /// The markers under the scenario's name, one line for each thing. Nil when none are known.
         var markerText: String? {
@@ -68,6 +64,14 @@ public struct World: Codable, Sendable, Hashable, Identifiable {
         (self.challenge, self.slug, self.wave, self.blackBox, self.scenes) = (challenge, slug, wave, blackBox, scenes)
         id = "\(slug)|\(wave.map(String.init) ?? "-")|\(blackBox ? "black" : "white")"
         if !code.isEmpty { id += "|\(code)" }
+    }
+
+    /// The world code at the start of a scenario's name or code: "WB2" in "WB2S1 - Refund" and in "WB2S1". Empty when it
+    /// does not start that way, such as "T1 - Refund". It has to end in a digit, so that an ordinary word such as "PS5" is
+    /// not taken for one. The workbench files scenarios by it too.
+    public static func code(in name: String) -> String {
+        let start = name.trimmingCharacters(in: .whitespaces).prefixMatch(of: /([A-Za-z]+[0-9]+)[Ss][0-9]+(?!\w)/)
+        return start.map { $0.output.1.uppercased() } ?? ""
     }
 
     /// What the organisers call this world, such as "WB2", from its scenarios' names. All of them have the same one.

@@ -1,8 +1,8 @@
-// Author: Claude Opus 5.6 (Low, later Max and High; the names moved to the Library by Low)
-// Date: 26-December-2026
+// Author: Claude Opus 5.6 (Low, later Max and High; the names moved to the Library by Low), on behalf of Mark Barney
+// Date: 26-December-2026, changed 27-December-2026
 // PURPOSE: The Notes screen: one plain-text file that saves itself, beside the technique names as a memory
 //          jogger. The file is ~/Library/Application Support/Swan Singer/notes.txt.
-// SRP/DRY check: Pass - the names are the Library's built-in techniques, in SwanCore.
+// SRP/DRY check: Pass - the names are the techniques among the Library's built-in terms, in SwanCore.
 import SwanCore
 import SwiftUI
 
@@ -115,7 +115,7 @@ struct TechniqueList: View {
             Palette.line.frame(height: 1)
             ScrollView {
                 VStack(alignment: .leading, spacing: 7) {
-                    ForEach(Library.builtIn.map(\.name), id: \.self) { name in
+                    ForEach(Library.builtIn.filter { $0.group == .technique }.map(\.name), id: \.self) { name in
                         // Two texts, so selecting a name to copy it leaves the emoji behind.
                         HStack(alignment: .firstTextBaseline, spacing: 4) {
                             Text(Emoji.technique(name)).frame(width: 18).accessibilityHidden(true)

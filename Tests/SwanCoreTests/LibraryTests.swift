@@ -1,7 +1,7 @@
-// Author: Claude Opus 5.6 Low
-// Date: 26-December-2026
+// Author: Claude Opus 5.6 Low, on behalf of Mark Barney
+// Date: 26-December-2026, changed 27-December-2026
 // PURPOSE: Checks that the library keeps every text exactly, never writes over a file it could not read, finds the best
-//          match first, reads PDFs and text files, and keeps its built-in techniques. All data here is invented.
+//          match first, reads PDFs and text files, and keeps its built-in terms, also from a file of before the glossary. All data here is invented.
 // SRP/DRY check: Pass - the screen's state and the assistants' tools are LibraryDeskTests.
 import AppKit
 import Foundation
@@ -116,12 +116,50 @@ private func paper(_ pages: [String?], at file: URL) throws {
     own.name = "Own"
     library.put(.technique(own))
     try store.write(library)
-    #expect(!String(decoding: try Data(contentsOf: store.file), as: UTF8.self).contains(id))
+    #expect(!String(decoding: try Data(contentsOf: store.file), as: UTF8.self).contains("\"\(id)\""))
     let back = try store.read()
     #expect(back.techniques.count == Library.builtIn.count + 1 && back.techniques[1].example == "My own words" && back.techniques[1].isHidden && back.techniques[1].isBuiltIn)
     library = back
     try library.remove(own.id)
     #expect(library.techniques.count == Library.builtIn.count)
+}
+
+/// What library.json looked like before terms had a group, a family, other names, an origin, parents and papers.
+@Test func anOlderLibraryOpensAsBefore() throws {
+    let store = testStore(), term = Library.builtIn[1]
+    try FileManager.default.createDirectory(at: store.folder, withIntermediateDirectories: true)
+    try Data("""
+        {"prompts":[],"sources":[],"models":[],"techniques":[
+          {"id":"\(term.id)","name":"My name for it","about":"My words","when":"Often","example":"Mine","tags":["own"],"needsEncoding":true,"isHidden":true,"changed":788000000},
+          {"id":"technique-0123456789","name":"Own way","about":"","when":"","example":"","tags":[],"needsEncoding":false,"isHidden":false,"changed":788000001}]}
+        """.utf8).write(to: store.file)
+    let library = try store.read(), mine = library.techniques[1], own = try #require(library.techniques.last)
+    #expect(library.techniques.count == Library.builtIn.count + 1 && library.techniques[0].name == Library.builtIn[0].name)
+    // Your words, with what only the glossary knows.
+    #expect(mine.id == term.id && mine.name == "My name for it" && mine.about == "My words" && mine.when == "Often" && mine.example == "Mine")
+    #expect(mine.tags == ["own"] && mine.needsEncoding && mine.isHidden && mine.changed == Date(timeIntervalSinceReferenceDate: 788_000_000))
+    #expect(mine.group == term.group && mine.family == term.family && mine.aliases == term.aliases && mine.origin == term.origin && mine.papers == term.papers)
+    #expect(own.group == .technique && own.origin == .observed && own.family.isEmpty && own.aliases.isEmpty && !own.isBuiltIn)
+    #expect(Library.Technique().origin == .observed)
+
+    // What is still the glossary's is not saved, so a better glossary reaches a changed term too. What is yours is.
+    try store.write(library)
+    #expect(!String(decoding: try Data(contentsOf: store.file), as: UTF8.self).contains(#""origin":"textbook""#))
+    var changed = library, hybrid = mine
+    (hybrid.family, hybrid.origin, hybrid.parents) = ("My family", .hybrid, [Library.builtIn[0].id])
+    changed.put(.technique(hybrid))
+    try store.write(changed)
+    let back = try store.read().techniques[1]
+    #expect(back.family == "My family" && back.origin == .hybrid && back.parents == [Library.builtIn[0].id] && back.papers == term.papers && back.name == "My name for it")
+}
+
+@Test func otherNamesAreFound() {
+    var index = LibraryIndex(), one = Library.Technique(), other = Library.Technique()
+    (one.name, one.aliases, one.family) = ("Swan song", ["Last Café aria", "SSA"], "Music")
+    (other.name, other.about) = ("Something else", "Not like SSA at all")
+    index.put(.technique(one))
+    index.put(.technique(other))
+    #expect(index.search("ssa") == [one.id, other.id] && index.search("cafe aria") == [one.id] && index.search("music") == [one.id])
 }
 
 @Test func papersAreReadCopiedAndPutBack() throws {

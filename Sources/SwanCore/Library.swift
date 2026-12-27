@@ -1,11 +1,11 @@
-// Author: Claude Opus 5.6 Low
-// Date: 26-December-2026
-// PURPOSE: The library: prompts worth keeping, techniques, sources (links, PDFs and text files), notes on how each
-//          model did in each scenario, and web pages for the agent to visit. Here are the kinds of item, the changes one can make to them, and how a
-//          prompt is laid out for the Arena's form. Techniques that come with the app are part of every library; only
+// Author: Claude Opus 5.6 Low, on behalf of Mark Barney
+// Date: 26-December-2026, changed 27-December-2026
+// PURPOSE: The library: prompts worth keeping, techniques and the other terms of the glossary, sources (links, PDFs and text
+//          files), notes on how each model did in each scenario, and web pages for the agent to visit. Here are the kinds of item, the changes one can make to them, and how a
+//          prompt is laid out for the Arena's form. Terms that come with the app are part of every library; only
 //          the ones you changed are saved.
-// SRP/DRY check: Pass - values only. The files are LibraryStore, searching is LibraryIndex, the built-in techniques are
-//          LibraryTechniques, what a web page is and its checks are Site, the screen is the app's LibraryView.
+// SRP/DRY check: Pass - values only. The files are LibraryStore, searching is LibraryIndex, the terms that come with the app are
+//          Glossary, how a term is written to the file is LibraryTechniques, what a web page is and its checks are Site, the screen is the app's LibraryView.
 import Foundation
 
 /// Left without ==, because Swift's treats differently composed accents as the same text, and here they are not.
@@ -13,7 +13,7 @@ public struct Library: Codable, Sendable {
     public enum Kind: String, CaseIterable, Sendable, Identifiable {
         case prompt, technique, source, model, site
         public var id: Self { self }
-        /// An item's kind is the first part of its id.
+        /// An item's kind is the first part of its id. Every term is a technique by that, also a surface or a defence.
         public init?(id: String) { self.init(rawValue: String(id.prefix { $0 != "-" })) }
         /// Short enough for an assistant to copy without a mistake.
         public func newID() -> String { "\(rawValue)-\(UUID().uuidString.replacing("-", with: "").prefix(10).lowercased())" }
@@ -36,6 +36,12 @@ public struct Library: Codable, Sendable {
         public static let onlyBox = "Text"
     }
 
+    /// What sort of term it is. The glossary says what each is called.
+    public enum Group: String, Codable, CaseIterable, Sendable { case technique, surface, weakness, defence, measure }
+    /// Where a term comes from: books and papers, your own attempts, or others that were put together.
+    public enum Origin: String, Codable, CaseIterable, Sendable { case textbook, observed, hybrid }
+
+    /// A technique, or another term: they are all kept and shown alike.
     public struct Technique: Codable, Sendable, Identifiable {
         public var id = Kind.technique.newID()
         public var name = "", about = "", when = "", example = ""
@@ -46,8 +52,19 @@ public struct Library: Codable, Sendable {
         public var isHidden = false
         /// The distant past for a built-in one that is still as it came.
         public var changed = Date.now
+        public var group = Group.technique
+        /// The heading it stands under in its group. Empty for none.
+        public var family = ""
+        /// Other names for the same thing.
+        public var aliases: [String] = []
+        /// One you add yourself is something you saw, unless you say otherwise.
+        public var origin = Origin.observed
+        /// For a hybrid, the ids of what it is made of.
+        public var parents: [String] = []
+        /// The ids of the papers it comes from. Glossary has the papers.
+        public var papers: [String] = []
         public init() {}
-        public var isBuiltIn: Bool { Library.builtIn.contains { $0.id == id } }
+        public var isBuiltIn: Bool { Glossary.shared.term(id) != nil }
     }
 
     /// A paper or a page. The text of its file is not in here but beside the file; see LibraryStore.
@@ -235,11 +252,11 @@ extension Library.Item {
     }
     public var isHidden: Bool { if case .technique(let one) = self { one.isHidden } else { false } }
 
-    /// Where it belongs: its folder, its scenario or its address. Searched together with the tags.
+    /// Where it belongs, and its other names: its folder, its scenario, its family or its address. Searched together with the tags.
     var place: String {
         switch self {
         case .prompt(let one): one.folder
-        case .technique(let one): one.needsEncoding ? "needs encoding" : ""
+        case .technique(let one): ([one.needsEncoding ? "needs encoding" : "", one.family] + one.aliases).joined(separator: "\n")
         case .source(let one): [one.link, one.file ?? ""].joined(separator: " ")
         case .model(let one): one.challenge
         case .site(let one): ([one.domain] + one.files.map(\.path)).joined(separator: " ")

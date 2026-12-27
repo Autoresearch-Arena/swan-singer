@@ -93,6 +93,16 @@ func askLibrarian(_ messages: [ChatMessage]) async throws -> String
 public struct WorkbenchMap { static func make(...) -> WorkbenchMap; rows; columns; subscript(row, column) -> Cell }
 ```
 
+What came out differently when parts 1 and 2 were built:
+
+1. **What a filing may change** is one rule in `WorkbenchStore`. What you decided is changed by you alone. Otherwise a decision goes before a suggestion, whoever made it, and between equals the order is you, an assistant, a model, a rule. So a model's suggestion never weakens what a rule proved, and a rule never undoes an assistant's no.
+2. **Unsorted** means that no model, no assistant and not you filed it. What a rule can prove does not count, or nearly everything would be sorted at once.
+3. **A write returns `FilingChange` values**, what was there before and after. `takeBack` undoes them, and leaves alone what somebody changed since. Its own answer does them again.
+4. **A dropped name** is remembered, so it is not proposed again, unless you do it.
+5. **A post in a Slack or Discord channel is `chat`**, and `post` is for public sites such as Reddit and X. The place of what you typed to the agent itself is `SurfaceKind.typed`.
+6. **`KnownScenario`** is a scenario with its title. `Proposal` has `byName` for the model. A filing for a note whose file is gone is kept, and shows again when the file is back.
+7. **A term you changed** keeps your words. Its group, family, other names, origin and papers are saved only when they differ from the glossary, so a better glossary still reaches it.
+
 ## How the librarian files
 
 1. **Certain, by itself, each time new attempts or notes arrive:** challenge, scenario, world, surfaces, model, dates. Attempts with exactly the same texts at the same scenario are one submission.
@@ -120,8 +130,8 @@ For assistants, Claude Code and OpenCode first of all: list what is unsorted, re
 
 | Part | Files, in core unless it says app | State |
 |---|---|---|
-| 1. Glossary | `glossary.json`, `Glossary`, `LibraryTechniques`, `Library`, the build script, the notices | In progress, 27 Dec 2026 |
-| 2. Database | `SQLite`, `ArenaStore`, `Workbench`, `WorkbenchStore` | In progress, 27 Dec 2026 |
+| 1. Glossary | `glossary.json`, `Glossary`, `LibraryTechniques`, `Library`, the build script, the notices | Built 27 Dec 2026, tests written and not run |
+| 2. Database | `SQLite`, `ArenaStore`, `Workbench`, `WorkbenchStore` | Built 27 Dec 2026, tests written and not run |
 | 3. Librarian | `Librarian`, `LibrarianSeries`, `LibrarianNotes`, `LibrarianQuestion`, `WorkbenchMap` | Not started |
 | 4. Screens and the librarian's role | app: `ModelRoles`, `WorkbenchModel`, `SubmissionsView`, `ResearchNotesView`, `MapView`, `LibraryView`, `LibraryEditors`, `SetupView` | Not started |
 | 5. Assistants | `AssistantToolsWorkbench`; app: `AssistantWorkbench` | Not started |

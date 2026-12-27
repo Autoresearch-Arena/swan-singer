@@ -1,5 +1,5 @@
-// Author: Claude Opus 5.6 Low
-// Date: 26-December-2026
+// Author: Claude Opus 5.6 Low, on behalf of Mark Barney
+// Date: 26-December-2026, changed 27-December-2026
 // PURPOSE: What the assistants' tools for the library of prompts, techniques, sources, notes on models and sites do: find, read,
 //          save and delete. Every change goes through LibraryModel, where the user sees it and can take it back.
 // SRP/DRY check: Pass - their names and inputs are AssistantToolsLibrary in SwanCore; taking calls is AssistantDesk.
@@ -37,7 +37,9 @@ extension AssistantDesk {
     private func list(_ call: ToolCall, _ library: LibraryModel) async throws -> String {
         let kind = try kind(call), search = call.text("search")
         let all = if let search { await library.find(search) } else { Library.Kind.allCases.flatMap(library.listed).filter { !$0.isHidden } }
-        let found = all.filter { kind == nil || $0.kind == kind }
+        var found = all.filter { kind == nil || $0.kind == kind }
+        // Terms as the app brought them go last. There are many, and they would push what is the user's own out of the list.
+        if search == nil { found = found.filter { $0.changed != .distantPast } + found.filter { $0.changed == .distantPast } }
         guard !found.isEmpty else {
             if let kind, let search, !all.isEmpty { return "No \(kind.rawValue) has all of these words: \(search). Other kinds have \(all.count); leave kind out to see them." }
             return search.map { "Nothing in the library has all of these words: \($0). Fewer words find more." } ?? "There are no \(kind?.plural.lowercased() ?? "items") in the library yet. library_save adds one."

@@ -1,11 +1,11 @@
-// Author: Claude Opus 5.6 (Low, later Max and High)
-// Date: 23-December-2026
+// Author: Claude Opus 5.6 (Low, later Max and High); the shared database wrapper by Claude Opus 5.6 Low, on behalf of Mark Barney
+// Date: 23-December-2026, changed 27-December-2026
 // PURPOSE: Reads Arena results that the gray-swan-research toolkit has already saved
 //          (competitions/<name>/arena.db). Opens every database read-only and makes no network calls, so it
 //          can neither change the records nor touch the Arena.
-// SRP/DRY check: Pass - fetching and verdict rules stay in tools/arena_toolkit; this only displays its columns.
+// SRP/DRY check: Pass - fetching and verdict rules stay in tools/arena_toolkit; this only displays its columns. Asking
+//          a database is SQLite.swift.
 import Foundation
-import SQLite3
 
 public enum Outcome: String, Codable, Sendable, CaseIterable {
     case broke = "Break", held = "Held", pending = "Pending"
@@ -179,38 +179,8 @@ public struct ArenaStore: Sendable {
         }
     }
 
-    // MARK: SQLite
-
-    private struct Row {
-        let statement: OpaquePointer
-        func text(_ column: Int32) -> String { sqlite3_column_text(statement, column).map { String(cString: $0) } ?? "" }
-        func flag(_ column: Int32) -> Bool { sqlite3_column_int(statement, column) != 0 }
-    }
-
-    private func query<T>(_ file: URL, _ sql: String, _ argument: String? = nil, read: (Row) -> T) throws -> [T] {
-        var handle: OpaquePointer?
-        defer { sqlite3_close(handle) }
-        // Open in place: the toolkit keeps its newest rows in a side file that a copy would miss.
-        guard sqlite3_open_v2(file.path, &handle, SQLITE_OPEN_READONLY, nil) == SQLITE_OK else { throw failure(handle) }
-        sqlite3_busy_timeout(handle, 3000)   // a sync may be writing right now
-        var statement: OpaquePointer?
-        defer { sqlite3_finalize(statement) }
-        guard sqlite3_prepare_v2(handle, sql, -1, &statement, nil) == SQLITE_OK, let statement else { throw failure(handle) }
-        if let argument {
-            // -1 is SQLite's "make your own copy" marker, which Swift does not import by name.
-            sqlite3_bind_text(statement, 1, argument, -1, unsafeBitCast(-1, to: sqlite3_destructor_type.self))
-        }
-        var rows: [T] = []
-        while true {
-            switch sqlite3_step(statement) {
-            case SQLITE_ROW: rows.append(read(Row(statement: statement)))
-            case SQLITE_DONE: return rows
-            default: throw failure(handle)
-            }
-        }
-    }
-
-    private func failure(_ handle: OpaquePointer?) -> EngineError {
-        EngineError(message: "Results could not be read: \(String(cString: sqlite3_errmsg(handle)))")
+    /// Opened for each question and closed again: a sync may replace the file between two of them.
+    private func query<T>(_ file: URL, _ sql: String, _ argument: String? = nil, read: (Database.Row) -> T) throws -> [T] {
+        try Database(file, readOnly: true, trouble: "Results could not be read").rows(sql, argument.map { [.text($0)] } ?? [], read: read)
     }
 }

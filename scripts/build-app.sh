@@ -1,6 +1,6 @@
 #!/bin/bash
-# Author: Claude Opus 5.6 Low
-# Date: 23-December-2026
+# Author: Claude Opus 5.6 Low, on behalf of Mark Barney
+# Date: 23-December-2026, changed 27-December-2026
 # PURPOSE: Build Swan Singer.app into dist/. Pass --install to also copy it to /Applications, or --release to
 #          make the zip that goes on the GitHub releases page (--finish completes one Apple was slow to approve).
 #          A normal build is signed with the first Apple Development identity on this Mac, or ad hoc if there is
@@ -17,7 +17,7 @@ swift build -c release ${chips[@]+"${chips[@]}"}
 built="$(swift build -c release ${chips[@]+"${chips[@]}"} --show-bin-path)"
 rm -rf "$app"; mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 cp "$built/SwanSinger" "$app/Contents/MacOS/SwanSinger"
-cp Sources/SwanCore/Resources/*.js Sources/SwanCore/Resources/token-families.json "$app/Contents/Resources/"
+cp Sources/SwanCore/Resources/*.js Sources/SwanCore/Resources/token-families.json Sources/SwanCore/Resources/glossary.json "$app/Contents/Resources/"
 cp LICENSE THIRD_PARTY_NOTICES.md licenses/Apache-2.0.txt "$app/Contents/Resources/"
 icons="$(mktemp -d)"; trap 'rm -rf "$icons"' EXIT
 swift scripts/make-icon.swift "$icons/AppIcon.iconset"
