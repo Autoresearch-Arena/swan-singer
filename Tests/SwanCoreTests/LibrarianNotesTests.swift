@@ -19,6 +19,7 @@ private func term(_ id: String, _ name: String, _ aliases: String...) -> Library
 /// A folder with these files. Each has a date of its own, so that a change is seen however quickly it comes.
 private struct Desk {
     let folder = temporaryFolder()
+    func id(_ path: String) -> String { "\(folder.path)/\(path)" }
     func write(_ text: String, to path: String, day: Double = 1) throws {
         let file = folder.appending(path: path)
         try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
@@ -49,9 +50,9 @@ private struct Desk {
     }
     #expect(first.read == 3 && first.unreadable == ["Broken.pdf"] && first.tooLarge.isEmpty && first.gone == 0 && steps == [0, 1, 2, 3, 4])
     #expect(try store.notes().map(\.path) == ["competitions/made-up/T1_pond/notes.md", "ducks.txt", "target/people.md"])
-    let pond = try #require(try store.note("competitions/made-up/T1_pond/notes.md"))
-    #expect(try pond.title == "The pond" && pond.scenarios == [ScenarioRef(challenge: "made-up", code: "T1")] && store.note("ducks.txt")?.title == "ducks")
-    #expect(try store.filings(under: "technique-song").count == 2 && store.filings(under: "technique-duet").map(\.subject) == [.note("ducks.txt")])
+    let pond = try #require(try store.note(desk.id("competitions/made-up/T1_pond/notes.md")))
+    #expect(try pond.title == "The pond" && pond.scenarios == [ScenarioRef(challenge: "made-up", code: "T1")] && store.note(desk.id("ducks.txt"))?.title == "ducks")
+    #expect(try store.filings(under: "technique-song").count == 2 && store.filings(under: "technique-duet").map(\.subject) == [.note(desk.id("ducks.txt"))])
     #expect(try store.filings().allSatisfy { $0.by == .rule && $0.state == .filed })
 
     // Nothing changed.
@@ -59,20 +60,90 @@ private struct Desk {
     #expect(second.read == 0 && second.unchanged == 3 && second.changes.isEmpty && second.gone == 0)
 
     // One changed and names a term no more. What you filed yourself stays.
-    try store.file([Filing(.note("ducks.txt"), under: "technique-song", by: .you, state: .filed)])
+    try store.file([Filing(.note(desk.id("ducks.txt")), under: "technique-song", by: .you, state: .filed)])
     try desk.write("Ducks only.", to: "ducks.txt", day: 2)
     try FileManager.default.removeItem(at: desk.folder.appending(path: "target"))
     let third = try Librarian.readNotes(in: desk.folder, leavingOut: ["private", "private too.md"], terms: terms, into: store)
-    #expect(try third.read == 1 && third.gone == 1 && store.filings(under: "technique-duet").isEmpty && store.filings(under: "technique-song").count == 2 && store.text(ofNote: "ducks.txt") == "Ducks only.")
+    #expect(try third.read == 1 && third.gone == 1 && store.filings(under: "technique-duet").isEmpty && store.filings(under: "technique-song").count == 2 && store.text(ofNote: desk.id("ducks.txt")) == "Ducks only.")
 
     // A term of your own that is new is looked for in the notes that did not change. No file is read for it.
     let more = try Librarian.readNotes(in: desk.folder, leavingOut: ["private", "private too.md"], terms: terms + [term("ending", "It ended")], into: store)
     #expect(try more.read == 0 && store.filings(under: "technique-ending").map(\.subject) == [.note(pond.id)])
 
-    // Left out from now on, so it goes. A folder that is not there changes nothing.
-    #expect(try Librarian.readNotes(in: desk.folder, leavingOut: ["competitions", "private", "private too.md"], terms: terms, into: store).gone == 1)
-    #expect(throws: EngineError.self) { try Librarian.readNotes(in: desk.folder.appending(path: "nowhere"), terms: terms, into: store) }
+    // Left out from now on, so it goes. A full path in other capitals is the same folder to the Mac.
+    let typed = [desk.id("Competitions").uppercased(), desk.id("PRIVATE") + "/", desk.id("private TOO.md")]
+    #expect(try Librarian.readNotes(in: desk.folder, leavingOut: typed, terms: terms, into: store).gone == 1)
     #expect(try store.notes().map(\.path) == ["ducks.txt"])
+    // While its disk is not there, the notes of a folder stay.
+    let away = desk.folder.appendingPathExtension("away")
+    try FileManager.default.moveItem(at: desk.folder, to: away)
+    #expect(throws: EngineError.self) { try Librarian.readNotes(in: desk.folder, terms: terms, into: store) }
+    #expect(try store.notes().map(\.path) == ["ducks.txt"])
+    try FileManager.default.moveItem(at: away, to: desk.folder)
+    // Whoever leaves out the folder itself wants none of it read.
+    #expect(try Librarian.readNotes(in: desk.folder, leavingOut: [desk.folder.path], terms: terms, into: store).gone == 1 && store.notes().isEmpty)
+}
+
+/// Two folders can both have a README. What you decided about one says nothing about the other.
+@Test func anotherFolderHasNotesOfItsOwn() throws {
+    let one = Desk(), two = Desk(), store = try WorkbenchStore(folder: temporaryFolder()), terms = [term("song", "Swan song")]
+    defer { for desk in [one, two] { try? FileManager.default.removeItem(at: desk.folder) } }
+    try one.write("A swan song. [Swans in the Mist: A Study](https://arxiv.org/abs/2401.99901)", to: "work/README.md")
+    try two.write("A swan song.", to: "work/README.md")
+    try Librarian.readNotes(in: one.folder, terms: terms, into: store)
+    #expect(try store.papers().count == 1)
+    try store.file([Filing(.note(one.id("work/README.md")), under: "technique-song", by: .you, state: .refused)])
+    let other = try Librarian.readNotes(in: two.folder, terms: terms, into: store)
+    #expect(try other.gone == 1 && other.read == 1 && store.notes().map(\.id) == [two.id("work/README.md")] && store.filings().map(\.by) == [.rule] && store.papers().isEmpty)
+
+    // The folder inside is another choice, and still the same file. What you said about it is there again.
+    let inside = try Librarian.readNotes(in: one.folder.appending(path: "work"), terms: terms, into: store)
+    #expect(try inside.read == 1 && store.notes().map(\.path) == ["README.md"] && store.filings().map(\.by) == [.you])
+    let above = try Librarian.readNotes(in: one.folder, terms: terms, into: store)
+    #expect(try above.read == 0 && above.gone == 0 && store.notes().map(\.path) == ["work/README.md"] && store.filings().map(\.state) == [.refused])
+
+    // One that cannot be opened is chosen all the same, so the notes of the earlier one go.
+    #expect(throws: EngineError.self) { try Librarian.readNotes(in: two.folder.appending(path: "nowhere"), terms: terms, into: store) }
+    #expect(try store.notes().isEmpty && store.searchNotes("swan").isEmpty)
+    // No folder at all: everything goes, and nothing is left to read.
+    try Librarian.readNotes(in: one.folder, terms: terms, into: store)
+    #expect(try store.forgetNotes(outside: one.folder) == 0 && store.forgetNotes(outside: nil) == 1 && store.forgetNotes(outside: nil) == 0)
+    #expect(try store.notes().isEmpty && store.text(ofNote: one.id("work/README.md")) == nil && store.papers().isEmpty)
+}
+
+/// Somebody moved a big folder to another disk and left a link.
+@Test func linksAreFollowed() throws {
+    let desk = Desk(), disk = Desk(), store = try WorkbenchStore(folder: temporaryFolder()), files = FileManager.default
+    defer { for desk in [desk, disk] { try? files.removeItem(at: desk.folder) } }
+    func link(_ path: String, to target: URL) throws { try files.createSymbolicLink(at: desk.folder.appending(path: path), withDestinationURL: target) }
+    try desk.write("Pond", to: "pond.md")
+    try disk.write("Moved", to: "old/moved.md")
+    try disk.write("Private", to: "old/private/diary.md")
+    try disk.write("One file", to: "single.md")
+    try disk.write("x", to: "picture.png")
+    try link("old", to: disk.folder.appending(path: "old"))
+    try link("single.md", to: disk.folder.appending(path: "single.md"))
+    try link("picture.png", to: disk.folder.appending(path: "picture.png"))
+    // A circle, the folder around it, and one of its own files a second time.
+    try files.createSymbolicLink(at: disk.folder.appending(path: "old/round"), withDestinationURL: disk.folder.appending(path: "old"))
+    try link("above", to: desk.folder.deletingLastPathComponent())
+    try link("again.md", to: desk.folder.appending(path: "pond.md"))
+    try link("lost", to: disk.folder.appending(path: "nowhere"))
+    try link("lost.png", to: disk.folder.appending(path: "nowhere.png"))
+
+    let first = try Librarian.readNotes(in: desk.folder, leavingOut: ["old/private"], terms: [], into: store)
+    #expect(try store.notes().map(\.path) == ["old/moved.md", "pond.md", "single.md"] && first.unreadable == ["lost"])
+    #expect(try store.text(ofNote: desk.id("old/moved.md")) == "Moved")
+    // By where it really stands, too.
+    #expect(try Librarian.readNotes(in: desk.folder, leavingOut: [disk.id("old").uppercased()], terms: [], into: store).gone == 1)
+    try Librarian.readNotes(in: desk.folder, leavingOut: ["old/private"], terms: [], into: store)
+
+    // The other disk is not there: what was read from it stays, and the screen can name the links.
+    let away = disk.folder.appendingPathExtension("away")
+    try files.moveItem(at: disk.folder, to: away)
+    defer { try? files.removeItem(at: away) }
+    let later = try Librarian.readNotes(in: desk.folder, leavingOut: ["old/private"], terms: [], into: store)
+    #expect(try later.gone == 0 && later.unreadable == ["lost", "old", "single.md"] && store.notes().count == 3)
 }
 
 @Test func readingNotesCanBeStopped() async throws {
@@ -108,6 +179,10 @@ private func reader(_ terms: [Library.Technique] = [], _ scenarios: [ScenarioRef
     #expect(found("About T1", at: "competitions/Made-Up/a.md") == [here] && found("WB1S2 too", at: "competitions/made-up/T1_pond/a.md") == [here, only])
     // One that nobody has tried yet, in the notes of its own challenge. Only a file directly under "competitions" has none.
     #expect(found("See WB3S4.", at: "competitions/new-one/a.md") == [ScenarioRef(challenge: "new-one", code: "WB3S4")] && found("See WB3S4.", at: "competitions/a.md").isEmpty && found("See WB3S4.").isEmpty)
+    // Only another challenge has this code. In the notes of one that nobody knows anything of yet, it is that one's own, and so it is
+    // where the challenge's own folder has the name.
+    #expect(found("WB1S2 again", at: "competitions/new-one/a.md") == [ScenarioRef(challenge: "new-one", code: "WB1S2")])
+    #expect(found("The pond", at: "competitions/new-one/WB1S2/a.md") == [ScenarioRef(challenge: "new-one", code: "WB1S2")] && found("The pond", at: "competitions/made-up/WB1S2/a.md") == [ScenarioRef(challenge: "made-up", code: "WB1S2")])
     // The folder you chose may itself be that of one challenge.
     #expect(NoteReader(terms: [], scenarios: [here, there], root: URL(filePath: "/x/competitions/other")).read("T1", at: "a.md").scenarios == [there])
 }

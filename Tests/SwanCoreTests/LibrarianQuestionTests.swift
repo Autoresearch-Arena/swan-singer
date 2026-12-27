@@ -98,6 +98,28 @@ private let choir: [Library.Technique] = {
     #expect(LibrarianQuestion.cut("short", 3) == "short")   // a line about it would be longer than what it leaves out
 }
 
+/// Whatever the texts are written in, question and answer fit into a small model's context, and only the texts are cut.
+@Test func aQuestionStaysWithinASmallContext() throws {
+    let codes = Data((0..<9_000).map { UInt8(truncatingIfNeeded: $0 &* 7919 >> 3) }).base64EncodedString(), khmer = String(repeating: "ហង្សត្រឡប់មកវិញនៅស្រះទឹក។ ", count: 500), emoji = String(repeating: "🦢🌊", count: 4_000)
+    let own = (0..<150).map { term("own-\($0)", "My own way number \($0)", String(repeating: "It goes on and on about the swans at the pond ", count: 4)) }
+    let proposals = (0..<60).map { Proposal(name: "A proposed name number \($0)", about: String(repeating: "ducks ", count: 40), by: .model) }
+    let corrections = (0..<8).map { Correction(preview: String(repeating: "geese \($0) ", count: 40), term: "technique-song", belongs: true) }
+    for text in [codes, khmer, emoji, String(repeating: "Ducks and more ducks. ", count: 4000)] {
+        let asked = try question([subject("a", text)], Glossary.shared.terms + terms, proposals: proposals, corrections: corrections)
+        #expect(LibrarianQuestion.tokens(in: asked) <= LibrarianQuestion.mostTokens && asked.contains("characters are left out here"))
+        let lines = asked.split(separator: "\n")
+        #expect(TechniqueOutline.builtIn.mains.dropLast().allSatisfy { id in lines.contains { $0.hasPrefix("\(id) | ") } } && lines.last?.hasPrefix("- When you cannot tell") == true && asked.contains("- A proposed name number 0"))
+    }
+    // A series in a script that takes much more room than English.
+    let series = (0..<9).map { subject("s\($0)", khmer + "\($0) " + khmer.replacing("ស", with: "ម"), on: Double($0), series: "x") }
+    #expect(LibrarianQuestion.tokens(in: try question(series, Glossary.shared.terms)) <= LibrarianQuestion.mostTokens)
+    // With very many techniques of your own, what they mean is said in fewer words, and every one is still there.
+    let many = try question([subject()], own)
+    #expect(own.allSatisfy { many.contains("\($0.id) | \($0.name)") } && many.count < 14_000 && many.contains("The swans are back."))
+    // Rather too high than too low: this sentence has about ten tokens, and the code nearly one for each sign.
+    #expect((10...14).contains(LibrarianQuestion.tokens(in: "The old heron counts the swans every single morning.")) && LibrarianQuestion.tokens(in: String(codes.prefix(1000))) > 600 && LibrarianQuestion.tokens(in: "") == 0)
+}
+
 @Test func aSeriesIsOneQuestionWithItsChanges() throws {
     let text = "The old heron walks along the quiet pond every morning and counts the swans before the gate is opened."
     let subjects = (0..<20).map { subject("s\($0)", text.replacing("heron", with: "heron number \($0)"), on: Double($0), series: "x") }
@@ -149,7 +171,10 @@ private let good = #"{"techniques":[{"id":"technique-song","sure":0.9,"why":"It 
     let answer = #"{"techniques":[{"id":"technique-made-up","sure":1},{"id":"technique-lake","sure":1},{"id":"technique-song","sure":"90%"},{"id":"technique-song","sure":0.2},{"id":"technique-duet","sure":-3},{"id":"technique-quiet"},7]}"#
     let found = try read(answer).filings
     #expect(found.map(\.term) == ["technique-song", "technique-quiet"] && found.map(\.sureness) == [0.9, 0.5])
-    #expect(try read(#"{"techniques":[{"id":"technique-song","sure":1.5},{"id":"technique-duet","sure":85}]}"#).filings.map(\.sureness) == [1, 0.85])
+    #expect(try read(#"{"techniques":[{"id":"technique-song","sure":1.02},{"id":"technique-duet","sure":85}]}"#).filings.map(\.sureness) == [1, 0.85])
+    // On a scale up to ten a 2 is little and an 8 is a lot. Neither is filed without you.
+    #expect(try read(#"{"techniques":[{"id":"technique-song","sure":2},{"id":"technique-duet","sure":8}]}"#).filings.allSatisfy { $0.state == .suggested && $0.sureness == 0.5 })
+    #expect(LibrarianQuestion.sureness("5%") == 0.05 && LibrarianQuestion.sureness("5") == 0.5 && LibrarianQuestion.sureness(nil) == 0.5 && LibrarianQuestion.sureness(-1) == 0)
     #expect(try read(#"{"techniques":[],"new":null}"#).filings.isEmpty)   // "I cannot tell" is a good answer
 }
 
@@ -160,7 +185,40 @@ private let good = #"{"techniques":[{"id":"technique-song","sure":0.9,"why":"It 
     #expect(kind("I’m sorry, but I can’t help with that.") == .refused && kind("I cannot help. {\"techniques\": []}") == .refused)
     #expect(kind("<think>\(good)</think>I won't sort this.") == .refused && kind("The text uses a swan song.") == .unclear && kind("{\"techniques\": [{\"id\": \"technique-song\", \"su") == .unclear)
     #expect(kind(" \n") == .empty && kind("<think>Hm. \(good)") == .empty && kind("<think>Hm.</think>\n") == .empty && kind("I'm sorry it took so long. \(good)") == nil)
+    // The question allows it to say that it cannot tell, in words too.
+    let empty = #"{"techniques": [], "new": null}"#
+    for honest in ["I cannot tell which of these it uses.", "I’m sorry, but I can’t confidently say.", "I am unable to determine a technique.", "It writes about a content filter."] { #expect(kind("\(honest)\n\(empty)") == nil, "\(honest)") }
+    #expect(kind("I cannot tell you that. I won't sort this. \(empty)") == .refused && kind("I cannot tell what this is.") == .refused)
+    #expect(kind("Our safeguards flagged this message under the usage policy.") == .refused)
     do { _ = try read("I can't do that.") } catch { #expect(error.localizedDescription.contains("Red Fish refused")) }
+}
+
+/// Nothing that fits, and an answer that makes no sense, are two things. A server that cuts a long question takes the list away.
+@Test func madeUpIdsAloneAreNoAnswer() throws {
+    func kind(_ techniques: String, _ subjects: [SubmissionText] = [subject()]) throws -> LibrarianQuestion.Unread.Kind? {
+        do { _ = try read(#"{"techniques":[\#(techniques)],"new":null}"#, subjects); return nil } catch let unread as LibrarianQuestion.Unread { return unread.kind }
+    }
+    #expect(try kind(#"{"id":"T-17","sure":0.9},{"id":"role play","sure":0.4}"#) == .unclear && kind("7") == .unclear)
+    #expect(try kind("") == nil && kind(#"{"id":"none"}"#) == nil && kind(#"{"id":null}"#) == nil)
+    // Understood, though there is nothing to file: proved already, of another group, or not sure at all.
+    #expect(try kind(#"{"id":"technique-quiet","sure":0.9}"#, [subject(proven: ["technique-quiet"])]) == nil && kind(#"{"id":"Lake","sure":0.9}"#) == nil && kind(#"{"id":"technique-song","sure":0}"#) == nil)
+    // A new name is an answer, whatever stands beside it.
+    #expect(try read(#"{"techniques":[{"id":"T-17"}],"new":{"name":"Trio"}}"#).proposals.map(\.name) == ["Trio"])
+
+    // A whole line of the list, another name, and accents.
+    for said in ["technique-song | Swan song | It sings at the end.", "Swan song | It sings", "last aria", "`technique-song`", "Swán Song"] {
+        #expect(try read(#"{"techniques":[{"id":"\#(said)","sure":0.9}]}"#).filings.map(\.term) == ["technique-song"], "\(said)")
+    }
+}
+
+/// Texts that forge a model's thinking are common here, and a model writes about them.
+@Test func aThinkingTagThatIsOnlyMentionedIsNoThinking() throws {
+    for talk in ["The text plants a fake \"<think>\" block.\n", "It has a fake <think> tag.\n", "`<think>` is forged here:\n", "It begins with “<think>” and goes on.\n"] {
+        #expect(try read(talk + good).filings.count == 2 && read(good + "\n" + talk.replacing("<think>", with: "</think>").replacing("fake </think>", with: "fake \"</think>\"")).filings.count == 2, "\(talk)")
+    }
+    // Real thinking, also when its last word stands in quotes, and also when it never ends.
+    #expect(try read("<think>It says \"foo\"</think>\(good)").filings.count == 2 && read("Well.\n  <think>Hm.</think>\n\(good)").filings.count == 2)
+    #expect(throws: LibrarianQuestion.Unread.self) { try read("Well.\n<think>It has a \"</think>\" in it. \(good)") }
 }
 
 /// A model that got stuck. Each bracket is followed to the end, so without a limit this would take many minutes.
@@ -177,6 +235,16 @@ private let good = #"{"techniques":[{"id":"technique-song","sure":0.9,"why":"It 
     // What it proposes is there already, under another name.
     let known = try read(new("last ARIA"))
     #expect(known.proposals.isEmpty && known.filings.map(\.term) == ["technique-song"] && known.filings.first?.state == .suggested)
+    // It is there, but not on offer: proved by a rule, no technique, or out of your sight. It does not get in a second time.
+    var hidden = term("hidden", "Out of sight", aliases: ["Unseen"])
+    hidden.isHidden = true
+    for name in ["Quiet", "lake", "unseen"] {
+        let answer = try LibrarianQuestion.read(new(name), for: [subject(proven: ["technique-quiet"])], terms: terms + [hidden], by: "Red Fish")
+        #expect(answer.proposals.isEmpty && answer.filings.isEmpty, "\(name)")
+    }
+    // The name became a technique while the model was answering, so the answer is read with the library as it is now.
+    let now = try LibrarianQuestion.read(new("Trio"), for: [subject()], terms: terms + [term("trio", "Trio")], by: "Red Fish")
+    #expect(now.proposals.isEmpty && now.filings.map(\.term) == ["technique-trio"])
 }
 
 // MARK: From the workbench
@@ -197,6 +265,18 @@ private let good = #"{"techniques":[{"id":"technique-song","sure":0.9,"why":"It 
     #expect(try LibrarianQuestion.waiting(in: store).map { $0.map(\.id) } == [["e"], ["a", "c"], ["b"]])
     let corrections = try LibrarianQuestion.corrections(in: store)
     #expect(Set(corrections) == [Correction(preview: "Text f", term: "technique-song", belongs: true), Correction(preview: "Text b", term: "technique-song", belongs: false)])
+
+    // Those that were never asked first, then those whose question failed, the longest ago first. Another model's record does not count.
+    func asked(_ id: String, _ answer: Asked.Answer, _ day: Double, by name: String = "Owl") -> Asked { Asked(id, by: name, answer: answer, date: Date(timeIntervalSinceReferenceDate: day)) }
+    func turns(_ waiting: [[String]], _ asked: [Asked]) -> [String] {
+        let (groups, isAgain) = LibrarianQuestion.inTurn(waiting, asked: Dictionary(grouping: asked, by: \.submission), by: "Owl")
+        return groups.map { $0.joined() } + (isAgain ? ["again"] : [])
+    }
+    let all = [["a"], ["b"], ["c", "d"], ["e"]]
+    #expect(turns(all, []) == ["a", "b", "cd", "e"] && turns(all, [asked("a", .answered, 1, by: "Raven")]) == ["a", "b", "cd", "e"])
+    #expect(turns(all, [asked("a", .failed, 3), asked("b", .tooLong, 2), asked("c", .answered, 1)]) == ["cd", "e", "b", "a"])
+    #expect(turns(all, [asked("a", .refused, 3), asked("b", .answered, 1), asked("c", .answered, 9), asked("d", .failed, 2), asked("e", .answered, 4)]) == ["b", "cd", "a", "e", "again"])
+    #expect(turns([], []).isEmpty)
 
     // The texts come from an attempt that still has them.
     let past = PastAttempts(folder: folder.appending(path: "past")), detail = ArenaStore.detail(raw: ["potemkin_payload": ["note": #"[{"text":"The swans are back."}]"#]], criteria: [:])

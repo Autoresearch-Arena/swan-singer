@@ -107,6 +107,9 @@ struct WorkbenchContents: Sendable {
         Glossary.shared.paper(id) ?? papers[id] ?? (id.hasPrefix("arxiv:") ? Paper(id: id, link: "https://arxiv.org/abs/\(id.dropFirst(6))") : nil)
     }
 
+    /// By its path in the research folder, which is what an assistant is told, or by its id.
+    func note(at path: String) -> ResearchNote? { note[path] ?? notes.first { $0.path == path } }
+
     /// Newest first.
     func attempts(of one: Submission) -> [PastAttempt] {
         one.attempts.compactMap { attempt[$0] }.sorted { ($0.summary.date ?? .distantPast, $0.id) > ($1.summary.date ?? .distantPast, $1.id) }

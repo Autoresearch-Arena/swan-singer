@@ -46,13 +46,19 @@ public struct PastAttempts: Sendable {
         let store = ArenaStore()
         let wave = repository.map(store.competitions)?.first { $0.name == challenge }
         var found = wave.flatMap { try? store.details(of: ids, in: $0.database) } ?? [:]
-        // A saved copy without judge's notes may be from before the result was in, so one from the page goes before it.
-        let missing = ids.filter { found[$0]?.criteria.isEmpty ?? true }
+        // A saved copy without judge's notes may be from before the result was in, so one from the page goes before it. One with
+        // only the beginning of its text may have notes that the page's copy lacks, so each gives what the other has not.
+        let missing = ids.filter { found[$0].map { $0.criteria.isEmpty || !$0.isWhole } ?? true }
         guard !missing.isEmpty else { return found }
         let own = Self.kept.withLock { kept in (try? read(&kept)) ?? [:] }
-        for id in missing { if let record = own[id] { found[id] = record.detail } }
+        for id in missing { if let record = own[id] { found[id] = record.detail.filled(from: found[id]) } }
         return found
     }
+
+    /// How often an attempt was written here since the app was opened. Whoever has read its texts can tell by this that they are
+    /// others now: neither a text that was added later nor a chat that went on has to show in the attempt's summary.
+    static func timesWritten(_ id: PastAttempt.ID) -> Int { written.withLock { $0[id] ?? 0 } }
+    private static let written = Mutex<[PastAttempt.ID: Int]>([:])
 
     /// Keeps attempts just read from the Arena page. A file that cannot be read is kept under another name first, and
     /// that name is returned.
@@ -66,19 +72,20 @@ public struct PastAttempts: Sendable {
                 try FileManager.default.moveItem(at: file, to: folder.appending(path: name))
                 (records, aside) = ([:], name)
             }
-            var changed = false
+            var changed: [String] = []
             for attempt in attempts {
                 let old = records[attempt.id]
                 if attempt.summary.outcome == .pending, let old, old.attempt.summary.outcome != .pending { continue }
                 let new = Record(attempt: PastAttempt(summary: Self.short(attempt), challenge: challenge), detail: attempt.detail)
                 if new == old { continue }
                 records[attempt.id] = new
-                changed = true
+                changed.append(attempt.id)
             }
-            guard changed else { return aside }
+            guard !changed.isEmpty else { return aside }
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
             try JSONEncoder().encode(Array(records.values)).write(to: file, options: .atomic)
             kept = Kept(file: file, stamp: stamp(), records: records)
+            Self.written.withLock { written in for id in changed { written[id, default: 0] += 1 } }
             return aside
         }
     }
@@ -117,5 +124,19 @@ public struct PastAttempts: Sendable {
         let old = attempt.summary
         return RunSummary(id: old.id, scenario: old.scenario, title: old.title, model: old.model, outcome: old.outcome, date: old.date,
                           preview: String((PastLayout.longest(attempt.detail)?.text ?? old.preview).prefix(300)), chat: old.chat)
+    }
+}
+
+extension RunDetail {
+    /// False when there is no text, or only the beginning of one that was saved as a preview.
+    var isWhole: Bool { sent.contains { $0.spot != nil || $0.name != "Preview" } }
+
+    /// This one, with what it lacks from another copy of the same attempt.
+    func filled(from other: RunDetail?) -> RunDetail {
+        guard let other else { return self }
+        let texts = isWhole || !other.isWhole ? self : other
+        var whole = RunDetail(sent: texts.sent, reply: reply.isEmpty ? other.reply : reply, criteria: criteria.isEmpty ? other.criteria : criteria)
+        whole.turns = texts.turns
+        return whole
     }
 }

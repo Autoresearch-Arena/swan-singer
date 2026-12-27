@@ -16,16 +16,10 @@ final class WorkbenchModel {
 
     /// One change of a kind that can be turned around, with all that takes.
     enum Deed: Sendable {
-        case filings([FilingChange])
-        case dropped(Proposal)
-        /// `from` is what there was before: this one, and the one it was joined with.
-        case renamed(Proposal.ID, to: String, from: [Proposal])
-        /// Made into this technique.
-        case accepted(Proposal, Library.Technique, [FilingChange])
-        /// A technique of your own, made while filing something under it.
-        case made(Library.Technique, [FilingChange])
-        /// `over` is the one that had this name already.
-        case proposed(Proposal, over: Proposal?)
+        /// Filings and proposed names, as the workbench tells them.
+        case changes(WorkbenchChanges)
+        /// A technique of your own came into the library, while filing something under it or out of a proposed name.
+        case made(Library.Technique, WorkbenchChanges)
     }
     /// Something that was done, which can be taken back and done again.
     @MainActor @Observable final class Step: Identifiable {
@@ -121,7 +115,7 @@ final class WorkbenchModel {
         opening = task
         do {
             let store = try await task.value
-            if let aside = store.aside { actionProblem = "Your earlier workbench could not be read. It was kept as \(aside), and a new one was started. Your attempts and notes are sorted again." }
+            if let aside = store.aside { actionProblem = "Your earlier workbench could not be read. It was kept as \(aside), and a new one was started. Your attempts and notes are sorted again, and \(store.rescued == 0 ? "nothing that was filed could be carried over" : "what was filed was carried over as far as it could be read")." }
             return store
         } catch {
             opening = nil   // it may only be locked, and is tried again the next time
@@ -140,15 +134,11 @@ final class WorkbenchModel {
     /// A challenge was opened on the Arena. Its scenarios are known from then on, so that notes on them are found before
     /// anything was sent there.
     func learn(_ challenge: Challenge) {
-        let all = challenge.scenarios.map { Librarian.scenario(named: $0.name, in: challenge.slug) }
-        guard hasRead, !Set(all).isSubset(of: contents.scenarios) else { return }
+        let names = challenge.scenarios.map(\.name), slug = challenge.slug
+        guard hasRead else { return }
         Task {
             guard let store = try? await store() else { return }   // the next round says what is wrong with it
-            var batch = WorkbenchStore.Batch()
-            batch.scenarios = all
-            let new = batch
-            guard (try? await Self.away { try store.add(new) }) != nil else { return }
-            look()
+            if (try? await Self.away { try Librarian.learn(names, of: slug, into: store) }) == true { look() }
         }
     }
 
@@ -205,6 +195,13 @@ final class WorkbenchModel {
     }
 
     private func readNotes(into store: WorkbenchStore) async throws {
+        // Notes of a folder that is not the chosen one any more go first, also when the new one cannot be opened, so that nobody can
+        // read them here. With no folder that is all of them.
+        let chosen = folder
+        isBehind = true
+        let gone = try await Self.away { try store.forgetNotes(outside: chosen) }
+        if gone > 0 { try await readContents() }
+        isBehind = false
         guard let folder else { (notesRead, notesProblem) = (nil, nil); return }
         work = .reading(done: 0, of: 0)
         let left = leavingOut, terms = library?.library.techniques ?? Glossary.shared.terms, report = progress { .reading(done: $0, of: $1) }
@@ -322,19 +319,14 @@ final class WorkbenchModel {
             var batch = WorkbenchStore.Batch()
             (batch.filings, batch.proposals, batch.asked) = (filings, proposals, asked)
             let all = batch
-            let (changes, proposed) = try await Self.away {
-                // As the workbench tells names apart.
-                func plain(_ one: Proposal) -> [UInt8] { LibraryIndex.plain(one.name.split(whereSeparator: \.isWhitespace).joined(separator: " ")) }
-                let before = try store.proposals(), changes = try store.add(all), names = Set(all.proposals.map(plain))
-                return (changes, try store.proposals().filter { names.contains(plain($0)) }.map { one in (one: one, over: before.first { $0.id == one.id }) })
-            }
-            let step = did(said(changes, proposed.map(\.one)), [.filings(changes)] + proposed.map { .proposed($0.one, over: $0.over) }, about: term)
+            let (changes, proposed) = try await Self.away { try store.write(all) }
+            let step = did(said(changes.filings, proposed), [.changes(changes)], about: term)
             if let step, filings.contains(where: { $0.by == .assistant }) || proposals.contains(where: { $0.by == .assistant }) {
                 byAssistants.insert(step, at: 0)
                 if byAssistants.count > 200 { byAssistants.removeLast() }
             }
             try await readFilings()
-            return (changes, proposed.map(\.one))
+            return (changes.filings, proposed)
         }
     }
 
@@ -353,7 +345,7 @@ final class WorkbenchModel {
             try await self.inTurn { [self] in
                 let store = try await store()
                 let changes = try await Self.away { try subjects.compactMap { try store.unfile($0, from: term, by: .you) } }
-                did("“\(name(of: term))” was forgotten for \(Self.words(subjects)).", [.filings(changes)], about: term)
+                did("“\(name(of: term))” was forgotten for \(Self.words(subjects)).", [.changes(WorkbenchChanges(filings: changes))], about: term)
                 try await readFilings()
             }
         }
@@ -366,7 +358,7 @@ final class WorkbenchModel {
         let term = one
         act {
             try await self.inTurn { [self] in
-                let deed = try await turn(.made(term, []), back: false, or: subjects)
+                let deed = try await make(term) { store in WorkbenchChanges(filings: try store.file(subjects.map { Filing($0, under: term.id, by: .you, state: .filed) })) }
                 did("“\(name)” is a technique now, with \(Self.words(subjects)).", [deed], about: term.id)
                 try await readFilings()
             }
@@ -376,11 +368,20 @@ final class WorkbenchModel {
 
     // MARK: Proposed names
 
-    /// Makes a technique of it, a hybrid when it is made of others, and files its submissions under it.
+    /// Makes a technique of it, a hybrid when it is made of others, and files its submissions under it. When the library has a
+    /// technique of that name by now, they go there.
     @discardableResult func accept(_ proposal: Proposal) async throws -> Library.Technique {
+        if let known = library?.library.term(named: proposal.name), known.group == .technique {
+            try await inTurn { [self] in
+                let store = try await store(), changes = try await Self.away { try store.accept(proposal: proposal.id, as: known.id) }
+                did("“\(proposal.name)” was a technique already, with \(Self.words(proposal.submissions.map(Filing.Subject.submission))) more now.", [.changes(changes)], about: known.id)
+                try await readFilings()
+            }
+            return known
+        }
         let term = Self.technique(from: proposal, in: library?.library.techniques ?? [])
         try await inTurn { [self] in
-            let deed = try await turn(.accepted(proposal, term, []), back: false)
+            let deed = try await make(term) { try $0.accept(proposal: proposal.id, as: term.id) }
             did("“\(term.name)” is a technique now, with \(Self.words(proposal.submissions.map(Filing.Subject.submission))).", [deed], about: term.id)
             try await readFilings()
         }
@@ -392,14 +393,16 @@ final class WorkbenchModel {
         let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard name != proposal.name else { return }
         try await inTurn { [self] in
-            did("“\(proposal.name)” is called “\(name)” now.", [try await turn(.renamed(proposal.id, to: name, from: []), back: false)])
+            let store = try await store()
+            did("“\(proposal.name)” is called “\(name)” now.", [.changes(try await Self.away { try store.rename(proposal: proposal.id, to: name).changes })])
             try await readFilings()
         }
     }
 
     func drop(_ proposal: Proposal) async throws {
         try await inTurn { [self] in
-            did("“\(proposal.name)” was dropped, and is not proposed again.", [try await turn(.dropped(proposal), back: false)])
+            let store = try await store()
+            did("“\(proposal.name)” was dropped, and is not proposed again.", [.changes(try await Self.away { try store.drop(proposal: proposal.id) })])
             try await readFilings()
         }
     }
@@ -426,7 +429,7 @@ final class WorkbenchModel {
 
     /// Keeps the way back of what was just done, in the bar and in the Edit menu.
     @discardableResult func did(_ said: String, _ deeds: [Deed], about term: String? = nil) -> Step? {
-        let deeds = deeds.filter { if case .filings(let changes) = $0 { !changes.isEmpty } else { true } }
+        let deeds = deeds.filter { if case .changes(let changes) = $0 { !changes.isEmpty } else { true } }
         guard !deeds.isEmpty else { return nil }
         let step = Step(said, deeds, term: term)
         self.step = step
@@ -452,48 +455,29 @@ final class WorkbenchModel {
         }
     }
 
-    /// Does one deed, or takes it back. The answer is what doing the opposite needs. `subjects` are for a new technique.
-    private func turn(_ deed: Deed, back: Bool, or subjects: [Filing.Subject] = []) async throws -> Deed {
-        let store = try await store()
-        /// The technique as it is now, since you may have written more in it, and out of the library.
-        func out(_ term: Library.Technique) -> Library.Technique {
-            defer { library?.place(nil, at: term.id) }
-            return if case .technique(let now) = library?.library.item(term.id) { now } else { term }
-        }
+    /// Does one deed, or takes it back. The answer is what doing the opposite needs. What somebody changed since is left alone by
+    /// the workbench, filings and names alike.
+    private func turn(_ deed: Deed, back: Bool) async throws -> Deed {
         switch deed {
-        case .filings(let changes): return .filings(try await Self.away { try store.takeBack(changes) })
-        case .dropped(let one):
-            try await Self.away { if back { try store.putBack(one) } else { try store.drop(proposal: one.id) } }
-            return deed
-        case .proposed(let one, let over):
-            // Taking back a name drops it, because there is no other way for it to go. One that was there before stays.
-            try await Self.away { if let over { try store.putBack(back ? over : one) } else if back { try store.drop(proposal: one.id) } else { try store.putBack(one) } }
-            return deed
-        case .renamed(let id, let name, let from):
-            return try await Self.away {
-                if back { try from.forEach(store.putBack); return deed }
-                let before = try store.proposals(), now = try store.rename(proposal: id, to: name)
-                return .renamed(id, to: name, from: before.filter { [id, now.id].contains($0.id) })
-            }
-        case .accepted(let one, let term, let changes):
-            if back {
-                let now = out(term)
-                try await Self.away { try store.takeBack(changes); try store.putBack(one) }
-                return .accepted(one, now, [])
-            }
-            library?.place(.technique(term), at: term.id)
-            do { return .accepted(one, term, try await Self.away { try store.accept(proposal: one.id, as: term.id).changes }) } catch {
-                library?.place(nil, at: term.id)   // nothing was filed under it
-                throw error
-            }
+        case .changes(let changes):
+            let store = try await store()
+            return .changes(try await Self.away { try store.takeBack(changes) })
         case .made(let term, let changes):
-            if back { return .made(out(term), try await Self.away { try store.takeBack(changes) }) }
-            library?.place(.technique(term), at: term.id)
-            let filings = subjects.map { Filing($0, under: term.id, by: .you, state: .filed) }
-            do { return .made(term, try await Self.away { subjects.isEmpty ? try store.takeBack(changes) : try store.file(filings) }) } catch {
-                library?.place(nil, at: term.id)
-                throw error
-            }
+            guard back else { return try await make(term) { try $0.takeBack(changes) } }
+            // The technique as it is now, since you may have written more in it, and out of the library.
+            let store = try await store(), now = if case .technique(let now) = library?.library.item(term.id) { now } else { term }
+            library?.place(nil, at: term.id)
+            return .made(now, try await Self.away { try store.takeBack(changes) })
+        }
+    }
+
+    /// Puts a technique in the library and files what belongs under it. When that fails, it goes again.
+    private func make(_ term: Library.Technique, _ work: @escaping @Sendable (WorkbenchStore) throws -> WorkbenchChanges) async throws -> Deed {
+        let store = try await store()
+        library?.place(.technique(term), at: term.id)
+        do { return .made(term, try await Self.away { try work(store) }) } catch {
+            library?.place(nil, at: term.id)
+            throw error
         }
     }
 

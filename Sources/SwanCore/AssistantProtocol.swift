@@ -30,8 +30,14 @@ public struct ToolCall: Codable, Sendable {
     }
     public func flag(_ name: String) -> Bool { values[name] as? Bool ?? false }
     public func number(_ name: String) -> Int? { (values[name] as? NSNumber)?.intValue ?? text(name).flatMap { Int($0) } }
-    /// Several texts. One text alone counts as a list of one, because models write that too.
-    public func list(_ name: String) -> [String]? { values[name] as? [String] ?? text(name).map { [$0] } }
+    /// Several texts. One text alone counts as a list of one, and a list written as a text is read too, because models do both. A
+    /// text that only begins like a list stays as it is.
+    public func list(_ name: String) -> [String]? {
+        if let list = values[name] as? [String] { return list }
+        guard let text = text(name) else { return nil }
+        guard text.first(where: { !$0.isWhitespace }) == "[", let list = (try? JSONSerialization.jsonObject(with: Data(text.utf8))) as? [String] else { return [text] }
+        return list
+    }
     /// The text exactly as it came, blank or not.
     public func exact(_ name: String) -> String? { values[name] as? String }
     /// Names with a text each. Numbers and true or false become text, as tick boxes and number boxes take those.

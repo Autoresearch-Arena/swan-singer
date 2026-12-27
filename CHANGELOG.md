@@ -8,6 +8,27 @@ SRP/DRY check: Pass - the only file of its kind here.
 
 ## Not yet in a download - 27-December-2026 (Claude Opus 5.6 Low, on behalf of Mark Barney)
 
+- What: a review of the Library's workbench found 47 faults, and those in the part that sorts, files and asks were mended before any of it went out. The tests for them are written and were not run.
+- 🦉 The librarian:
+  - A question now fits into the 8,000 tokens that many small models of your own are loaded with. Long texts are cut to fit, the instructions never. Before, a server could cut the instructions away, and the app then said that nothing on the list fitted.
+  - "Nothing fits", "the answer could not be read" and "the question did not fit" are told apart. "I cannot tell" is no refusal any more, and a stop by a company's own safeguards is one.
+  - A model cannot propose a name that the library has already, and accepting such a name files under the technique that is there.
+  - Codex is asked without the tool servers in its settings, because these texts are written to misuse tools. If your Codex is too old for that, the app says so and does not ask it.
+  - A model through OpenCode that costs money or runs elsewhere now, and did not when you picked it, gets nothing. If the app was quit in the middle of a question, what was left of it in OpenCode is deleted before the next one.
+  - Under the librarian's menu it now says when your own standing instructions go along, and how much a model of your own has to be loaded with.
+- 📖 What you sent:
+  - A scenario is there once, whether it became known from the page, from saved results or because you opened its challenge.
+  - The same text is one submission, also when a tick box was turned on and off again. A chat that goes on after it was sorted is read again. An attempt whose saved copy has only the beginning of the text is sorted by the full text from the page.
+- 🔎 Your research notes:
+  - When you choose another folder, or none, the notes of the old one are taken out, so that no assistant can read them. What you decided about them is kept, and never passes to another folder's file with the same name.
+  - Folders and files that are links are read, and a link that leads nowhere is named. A folder to leave out can be typed as a full path in any capitals.
+  - A scenario code in a new contest's folder no longer counts for an older contest.
+- Taking back: a call of an assistant can be taken back also when you accepted, dropped or renamed a name it had proposed. What you did with the name stays. A name you dropped stays dropped.
+- A workbench file that is damaged anywhere is set aside when the app starts, and what was filed in it is carried over as far as it can be read. Before, damage in the middle left the workbench unusable for good.
+- Good to know: the ids of some submissions and of all notes are made differently now. Whoever tried the workbench before this change may find a few decisions missing.
+
+## Not yet in a download - 27-December-2026 (Claude Opus 5.6 Low, on behalf of Mark Barney)
+
 - What: the glossary is short to look at. Of its 83 techniques, 22 are main ones, and each of the others is folded beneath one of them. Surfaces, weaknesses, defences and measures are together under Look Up.
 - Why: 190 terms in one list is more than anybody can take in. About twenty is not.
 - How it helps: the Library's shelf opens with what your own submissions and notes come under, or with the main techniques while there is nothing yet. Each says how many finer ones are beneath it and how many of your submissions stand there. Search still finds every term.

@@ -74,7 +74,11 @@ final class ModelRoles {
     /// could not be reached, it stopped, or it said nothing. Can be cancelled.
     func askLibrarian(_ messages: [ChatMessage]) async throws -> String {
         guard let librarian else { throw LibrarianProblem.notPicked }
-        return try await LibrarianCall().ask(librarian, messages)
+        do { return try await LibrarianCall().ask(librarian, messages) } catch let problem as LibrarianProblem {
+            // It costs money or runs elsewhere now. The next press of the button is for what it is then.
+            if let now = problem.now { renewLibrarian(from: [now]) }
+            throw problem
+        }
     }
 
     /// The price of a model and where it runs can change after it was picked, and both decide whether it may be asked unasked.

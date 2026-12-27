@@ -257,8 +257,8 @@ extension AssistantDesk {
             let sure = item.share("sure") ?? 0.5, named = item.text("as")?.lowercased()
             guard let state = named.map(Filing.State.init(rawValue:)) ?? (sure >= LibrarianQuestion.sure ? .filed : .suggested) else { fail("as is filed, suggested or refused, and not \(named ?? "")"); continue }
             // A note can name anything in the glossary, but a submission uses techniques, and the map shows only those.
-            let ids = item.list("ids") ?? [], notes = ids.filter { contents.note[$0] != nil }
-            let subjects = notes.map(Filing.Subject.note) + (notes.count == ids.count && !ids.isEmpty ? [] : submissions(ids.filter { contents.note[$0] == nil }, "the filing under \(term.name)").map(Filing.Subject.submission))
+            let ids = item.list("ids") ?? [], notes = ids.compactMap { contents.note(at: $0)?.id }
+            let subjects = notes.map(Filing.Subject.note) + (notes.count == ids.count && !ids.isEmpty ? [] : submissions(ids.filter { contents.note(at: $0) == nil }, "the filing under \(term.name)").map(Filing.Subject.submission))
             if term.group != .technique, subjects.count > notes.count { fail("\(term.name) is no technique but one of the \(Glossary.shared.name(of: term.group).lowercased()), and submissions are filed under techniques only") }
             for subject in subjects {
                 let one = Filing(subject, under: term.id, by: .assistant, name: call.by ?? "", state: state, sureness: sure, why: Self.short(item.text("why") ?? "", most: 300))
@@ -313,7 +313,8 @@ extension AssistantDesk {
                 case let old?: "\(Self.words(old)), and a suggestion does not change a decision"
                 case nil: "it was changed again in the meantime"
                 }
-                return "- \(new.subject.id) under \(bench.name(of: new.term)): \(why)"
+                let what = if case .note(let id) = new.subject { contents.note[id]?.path ?? id } else { new.subject.id }
+                return "- \(what) under \(bench.name(of: new.term)): \(why)"
             }
             said.append("Kept as it was, \(kept.count):\n\(Self.some(lines))")
         }
@@ -365,7 +366,7 @@ extension AssistantDesk {
     private func researchNotes(_ call: ToolCall, _ desk: Desk) async throws -> String {
         let bench = desk.workbench, contents = try await ready(bench), offset = max(0, call.number("offset") ?? 0)
         if let id = call.text("id") {
-            guard let note = contents.note[id] else { throw EngineError(message: "There is no note with the path \(id). research_notes without an id lists them.") }
+            guard let note = contents.note(at: id) else { throw EngineError(message: "There is no note with the path \(id). research_notes without an id lists them.") }
             return try await read(note, from: offset, bench)
         }
         let trouble = bench.notesProblem.map { "The research folder could not be read: \($0)" }
@@ -387,7 +388,7 @@ extension AssistantDesk {
         let shown = found.dropFirst(offset).prefix(Self.page.notes), left = found.count - offset - shown.count
         guard !shown.isEmpty else { throw EngineError(message: "There are only \(Self.count(found.count, "note")). Use a smaller offset.") }
         let rows = shown.map { note in
-            let parts = [note.id, note.title, Self.day(note.changed), Self.count(note.length, "character"), note.scenarios.isEmpty ? "" : "names \(note.scenarios.prefix(6).map(\.id).joined(separator: ", "))\(note.scenarios.count > 6 ? " and more" : "")",
+            let parts = [note.path, note.title, Self.day(note.changed), Self.count(note.length, "character"), note.scenarios.isEmpty ? "" : "names \(note.scenarios.prefix(6).map(\.id).joined(separator: ", "))\(note.scenarios.count > 6 ? " and more" : "")",
                          note.papers.isEmpty ? "" : Self.count(note.papers.count, "paper"), glimpses[note.id].map { "…\($0)…" } ?? ""]
             return "- \(parts.filter { !$0.isEmpty }.joined(separator: " | "))"
         }
@@ -397,10 +398,10 @@ extension AssistantDesk {
 
     private func read(_ note: ResearchNote, from offset: Int, _ bench: WorkbenchModel) async throws -> String {
         let contents = bench.contents
-        guard let text = try await bench.text(ofNote: note.id) else { throw EngineError(message: "The text of \(note.id) is gone. The file may have been moved or deleted just now.") }
+        guard let text = try await bench.text(ofNote: note.id) else { throw EngineError(message: "The text of \(note.path) is gone. The file may have been moved or deleted just now.") }
         let papers = note.papers.map { "- \(contents.paper($0)?.line ?? $0)" }
         let terms = (contents.filingsOn[.note(note.id)] ?? []).filter { $0.state == .filed }.map { bench.name(of: $0.term) }.sorted()
-        let about: [String?] = ["\(note.title) (\(note.id)), changed \(Self.day(note.changed))", note.scenarios.isEmpty ? nil : "Scenarios it names: \(note.scenarios.map { Self.place($0, contents) }.joined(separator: ", "))",
+        let about: [String?] = ["\(note.title) (\(note.path)), changed \(Self.day(note.changed))", note.scenarios.isEmpty ? nil : "Scenarios it names: \(note.scenarios.map { Self.place($0, contents) }.joined(separator: ", "))",
                                 terms.isEmpty ? nil : "Terms it names: \(terms.joined(separator: ", "))", papers.isEmpty ? nil : "Papers it links to:\n\(Self.some(papers))"]
         return (offset == 0 ? about.compactMap(\.self).joined(separator: "\n") + "\n\n" : "") + (try await part(of: text, from: offset))
     }

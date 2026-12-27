@@ -106,7 +106,7 @@ final class LibrarianRun {
             do { try await go(through: groups, asking: one, byItself: byItself, on: bench, changes: &changes) } catch is CancellationError { ended = "Stopped. The next time it goes on from here." }
             catch { ended = error.localizedDescription }
             // The whole run can be taken back in one go.
-            if !changes.isEmpty, let count { bench.did("\(one.name): \(count.words).", [.filings(changes)]) }
+            if !changes.isEmpty, let count { bench.did("\(one.name): \(count.words).", [.changes(WorkbenchChanges(filings: changes))]) }
             (isRunning, running) = (false, nil)
         }
     }
@@ -162,7 +162,7 @@ final class LibrarianRun {
                     count?.failed += ids.count
                     failed += 1
                     // Nobody is there, or the same thing keeps going wrong, such as a sign-in that has run out.
-                    if problem.kind == .unreached || problem.kind == .notPicked || failed >= Self.patience.failed { ended = problem.localizedDescription; return try await through() }
+                    if problem.isForAll || failed >= Self.patience.failed { ended = problem.localizedDescription; return try await through() }
                 }
             }
             try await through()

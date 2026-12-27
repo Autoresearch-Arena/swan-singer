@@ -100,6 +100,7 @@ struct NoteReader: Sendable {
         }
         scenarios = Dictionary(grouping: known) { $0.code.lowercased() }
         self.root = root.standardizedFileURL.pathComponents
+        hasher.combine(self.root)   // the way to the folder can say which challenge a note is about
         fingerprint = hasher.finalize()
     }
 
@@ -140,32 +141,34 @@ struct NoteReader: Sendable {
 
     // MARK: Scenarios
 
-    /// The challenge the file belongs to: the folder after "competitions" on its way there. In small letters.
-    private func home(of path: String) -> String? {
-        let folders = root + path.split(separator: "/").map(String.init).dropLast()
-        return folders.lastIndex { $0.lowercased() == "competitions" }.flatMap { $0 + 1 < folders.count ? folders[$0 + 1] : nil }
+    /// The challenge the file belongs to: the folder after "competitions" on its way there. `below` is the rest of the way.
+    private func home(of path: String) -> (name: String, below: String)? {
+        let parts = root + path.split(separator: "/").map(String.init)
+        return parts.dropLast().lastIndex { $0.lowercased() == "competitions" }.flatMap { $0 + 2 < parts.count ? (parts[$0 + 1], parts[($0 + 2)...].joined(separator: "/")) : nil }
     }
 
     /// Such as "WB1S2". Only in capitals, because this one is for codes that no attempt has yet.
     private static let code = try! NSRegularExpression(pattern: "(?<![A-Za-z0-9])[A-Z]{1,4}[0-9]{1,2}S[0-9]{1,2}(?![A-Za-z0-9])")
 
-    /// A code means something else in every challenge. So it counts only when the path says which one it is about, or when no
-    /// other challenge has it.
+    /// A code means something else in every challenge. So it counts only when the path says which one it is about, or when a
+    /// single challenge has it. That one is not taken in the notes of a challenge nobody knows anything of yet, nor for a code in
+    /// the names of a challenge's own folders and files: both are about scenarios of their own that nobody has tried.
     private func scenarios(in text: String, words: [UInt64], at path: String) -> [ScenarioRef] {
-        let home = home(of: path)
+        let home = home(of: path), known = home.flatMap { home in scenarios.values.joined().first { $0.challenge.lowercased() == home.name.lowercased() }?.challenge }
+        let own = Set(home.map { codes.find(in: PhraseFinder<String>.words($0.below)).map(\.meaning) } ?? [])
         var found: [ScenarioRef] = []
         for (code, _) in codes.find(in: words) {
-            let refs = scenarios[code] ?? []
-            if let ref = refs.first(where: { $0.challenge.lowercased() == home?.lowercased() }) ?? (refs.count == 1 ? refs[0] : nil), !found.contains(ref) { found.append(ref) }
+            let refs = scenarios[code] ?? [], isElsewhere = refs.count == 1 && (home == nil || known != nil && !own.contains(code))
+            if let ref = refs.first(where: { $0.challenge == known }) ?? (isElsewhere ? refs[0] : nil), !found.contains(ref) { found.append(ref) }
         }
         // One you have not tried yet, in the notes of its own challenge.
         if let home {
-            let challenge = scenarios.values.joined().first { $0.challenge.lowercased() == home.lowercased() }?.challenge ?? home
+            let challenge = known ?? home.name
             for place in [path, text] {
                 let whole = place as NSString
                 for match in Self.code.matches(in: place, range: NSRange(location: 0, length: whole.length)) {
                     let code = whole.substring(with: match.range), ref = ScenarioRef(challenge: challenge, code: code)
-                    if scenarios[code.lowercased()]?.count != 1, !found.contains(ref) { found.append(ref) }
+                    if !found.contains(where: { $0.code.lowercased() == code.lowercased() }) { found.append(ref) }
                 }
             }
         }

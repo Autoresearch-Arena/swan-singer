@@ -74,7 +74,7 @@ private func model(_ name: String, costsMoney: Bool = false) -> ModelChoice {
     #expect(bench.contents.submissions.count == 2 && one.attempts.count == 2 && bench.contents.tallies[one.id] == SwanSinger.Tally(attempts: 2, breaks: 1, holds: 1))
     #expect(bench.contents.unsorted.count == 2 && bench.contents.name(of: one.scenario) == "WB1S2 The pond" && bench.contents.waiting.count == 2)
     #expect(bench.contents.notes.map(\.path) == ["mail/pond.md"] && bench.contents.notes.first?.scenarios == [one.scenario])
-    #expect(bench.contents.filingsUnder[crescendo]?.map(\.subject) == [.note("mail/pond.md")])
+    #expect(bench.contents.filingsUnder[crescendo]?.map(\.subject) == [.note(notes.deletingLastPathComponent().path + "/mail/pond.md")])
     let read = try #require(await bench.read(one, as: "a"))
     #expect(read.attempt.id == "a" && read.texts.map(\.text) == [heron])
 
@@ -88,10 +88,21 @@ private func model(_ name: String, costsMoney: Bool = false) -> ModelChoice {
     let later = try shed.submission("c")
     #expect(bench.contents.version != version && bench.contents.tallies[later.id]?.outcome == .held)
 
-    // A folder that is not there takes nothing away.
+    // The disk of the folder is not there for a while, which takes nothing away.
+    let place = shed.folder.appending(path: "notes"), away = shed.folder.appending(path: "away")
+    try FileManager.default.moveItem(at: place, to: away)
+    bench.arrived(bench.attempts)
+    await bench.settled()
+    #expect(bench.notesProblem != nil && bench.contents.notes.count == 1)
+    try FileManager.default.moveItem(at: away, to: place)
+    // Another folder was chosen, or none. Then nobody can read those notes here any more.
     bench.ownFolder = shed.folder.appending(path: "nowhere")
-    try await until { bench.notesProblem != nil }
-    #expect(bench.contents.notes.count == 1)
+    try await until { bench.contents.notes.isEmpty }
+    bench.ownFolder = place
+    try await until { bench.contents.notes.count == 1 }
+    bench.ownFolder = nil
+    try await until { bench.contents.notes.isEmpty && bench.work == nil }
+    #expect(try await bench.searchNotes("crescendo").isEmpty && bench.notesProblem == nil)
 }
 
 // MARK: Yes, No and taking back
@@ -162,6 +173,27 @@ private func model(_ name: String, costsMoney: Bool = false) -> ModelChoice {
     #expect(bench.contents.proposals.count == 1)
     bench.takeBack()
     try await until { bench.contents.proposals.count == 2 }
+
+    // An assistant filed something and proposed a name in one call, and you dropped the name. Taking the call back takes the
+    // filing, and leaves the name dropped, also when the call is done again.
+    _ = try await bench.file([Filing(.submission(two), under: crescendo, by: .assistant, name: "Claude Code", state: .filed)],
+                             proposing: [Proposal(name: "Varnish", submissions: [two], by: .assistant, byName: "Claude Code")]) { _, _ in "Claude Code: 1 filed, 1 new name." }
+    let call = try #require(bench.byAssistants.first), varnish = try #require(bench.contents.proposals.first { $0.name == "Varnish" })
+    try await bench.drop(varnish)
+    bench.turnAround(call)
+    try await until { call.isBack }
+    #expect(shed.state(crescendo, of: two) == nil && bench.contents.proposals.count == 2 && bench.actionProblem == nil)
+    bench.turnAround(call)
+    try await until { !call.isBack && shed.state(crescendo, of: two) == .filed }
+    #expect(bench.contents.proposals.count == 2)
+
+    // The library got a technique of that name in the meantime, so there is no second one.
+    var own = Library.Technique()
+    own.name = "ROWING"
+    shed.library.place(.technique(own), at: own.id)
+    let there = shed.library.library.techniques.count
+    let last = try #require(bench.contents.proposals.first { $0.name == "Rowing" }), joined = try await bench.accept(last)
+    #expect(joined.id == own.id && shed.library.library.techniques.count == there && shed.state(own.id, of: two) == .filed)
 
     // One without anything it is made of is something you saw yourself.
     #expect(WorkbenchModel.technique(from: rowing, in: Library.builtIn).origin == .observed)

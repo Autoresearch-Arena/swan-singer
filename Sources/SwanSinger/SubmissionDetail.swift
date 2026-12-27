@@ -160,6 +160,8 @@ private struct AskedLines: View {
         case .unclear: "answered in a way that could not be read."
         case .empty: "gave an empty answer."
         case .missing: "was not asked, because the text was not found."
+        case .failed: "was asked, and the question ended in an error."
+        case .tooLong: "was asked, and the question did not fit into it."
         }
     }
 }

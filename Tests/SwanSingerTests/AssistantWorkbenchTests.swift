@@ -174,7 +174,7 @@ private let crescendo = "technique-crescendo", manyShot = "technique-many-shot"
     #expect(try await pond.use("research_notes", ["id": "gone.md"]).failed)
     // A note can stand under any term.
     #expect(try await !pond.use("submissions_file", ["filings": [["ids": ["pond.md"], "technique": "technique-surface-email", "sure": 1, "why": "It is about mail."]]]).failed)
-    #expect(bench.contents.filingsUnder["technique-surface-email"]?.map(\.subject) == [.note("pond.md")])
+    #expect(bench.contents.filingsUnder["technique-surface-email"]?.map(\.subject) == [.note(pond.folder.path + "/notes/pond.md")])
 }
 
 @MainActor @Test func theGlossaryIsReadAndAddedTo() async throws {

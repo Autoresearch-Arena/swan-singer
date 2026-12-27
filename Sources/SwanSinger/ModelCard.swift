@@ -160,7 +160,7 @@ struct LibrarianPicker: View {
         guard let librarian = roles.librarian else {
             return "Files your submissions and notes in the Library when you ask. Any model can do it, and no other one steps in."
         }
-        return [librarian.whereItGoes, librarian.whatItCosts].compactMap(\.self).joined(separator: ". ") + "."
+        return [librarian.whereItGoes, librarian.whatItCosts, librarian.whatGoesAlong, librarian.whatItNeeds].compactMap(\.self).joined(separator: ". ") + "."
     }
 
     var body: some View {

@@ -231,6 +231,8 @@ public struct LocalModels: Sendable {
             let name: String
             let size: Int64?
             let details: Details?
+            /// In the list of what is running: how many tokens it is loaded for.
+            let context_length: Int?
         }
         let models: [Model]
     }
@@ -265,15 +267,32 @@ public struct LocalModels: Sendable {
         }
     }
 
-    private func llamaLevels(_ server: LocalServer, _ model: String, several: Bool) async -> [Thinking] {
-        struct Properties: Decodable {
-            struct Template: Decodable { let reasoning_effort_levels: [String]? }
-            let chat_template_caps: Template?
-        }
+    private struct LlamaProperties: Decodable {
+        struct Template: Decodable { let reasoning_effort_levels: [String]? }
+        struct Settings: Decodable { let n_ctx: Int? }
+        let chat_template_caps: Template?
+        let default_generation_settings: Settings?
+    }
+
+    /// `several` when the server looks after more than one model.
+    private func llama(_ server: LocalServer, _ model: String, several: Bool) async -> LlamaProperties? {
         // Asking about a model would otherwise load it.
-        let query = several ? "?autoload=false&model=" + (model.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? model) : ""
-        let found: Properties? = await tell(server, "/props" + query)
-        let levels = found?.chat_template_caps?.reasoning_effort_levels ?? []
+        await tell(server, "/props" + (several ? "?autoload=false&model=" + (model.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? model) : ""))
+    }
+
+    /// How many tokens a model is loaded for, a question and its answer together. Nil when it is not loaded, or its server does
+    /// not say.
+    func context(of choice: ModelChoice) async -> Int? {
+        guard let server = try? server(for: choice) else { return nil }
+        // An error here means that nobody is there, and then the other two would only wait for the same.
+        do { if let studio = try await LMStudio().model(choice.model, on: server) { return studio.context } } catch { return nil }
+        // Without a version after the colon, Ollama means the latest.
+        if let running: OllamaList = await tell(server, "/api/ps") { return running.models.first { [choice.model, choice.model + ":latest"].contains($0.name) }?.context_length }
+        return await llama(server, choice.model, several: true)?.default_generation_settings?.n_ctx
+    }
+
+    private func llamaLevels(_ server: LocalServer, _ model: String, several: Bool) async -> [Thinking] {
+        let levels = await llama(server, model, several: several)?.chat_template_caps?.reasoning_effort_levels ?? []
         return levels.isEmpty ? [] : Thinking.levels(from: ["none"] + levels)   // llama.cpp can always turn thinking off
     }
 
@@ -303,13 +322,13 @@ public struct LocalModels: Sendable {
     }
 
     /// `copy` is what the server calls the model right now, which for a loaded copy in LM Studio can be a name of its own.
-    func reply(from model: ModelChoice, to messages: [ChatMessage], thinking: Thinking, sampling: Sampling? = nil, copy: String) -> AsyncThrowingStream<Piece, Error> {
+    /// `wait` is how many seconds may pass without a word. Large models on a cold server can think for minutes before the first.
+    func reply(from model: ModelChoice, to messages: [ChatMessage], thinking: Thinking, sampling: Sampling? = nil, copy: String, wait: TimeInterval = 600) -> AsyncThrowingStream<Piece, Error> {
         AsyncThrowingStream { continuation in
             let task = Task {
                 do {
                     let server = try server(for: model)
-                    // Large models on a cold server can think for minutes before the first word.
-                    var request = request(server, "chat/completions", timeout: 600)
+                    var request = request(server, "chat/completions", timeout: wait)
                     request.httpMethod = "POST"
                     let sampling = sampling.flatMap { $0.isEmpty ? nil : $0 }
                     func send(_ effort: String?, _ sampling: Sampling?) async throws -> (URLSession.AsyncBytes, URLResponse) {

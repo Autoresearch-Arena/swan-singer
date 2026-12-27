@@ -79,6 +79,56 @@ private func store() throws -> WorkbenchStore { try WorkbenchStore(folder: tempo
     let name = NamedText(name: "markers: name", text: "Sam", spot: Spot(place: Spot.markers, copy: 1, field: "name"))
     #expect(try id(detail([box("A"), box("B", field: "subject")])) == id(detail([box("B", field: "subject"), box("A")])))
     #expect(try id(detail([box("Hello pond"), name])) != first)
+    // A tick box that is off is recorded for one attempt and left out for another. One that is on makes a difference.
+    let off = box("false", field: "public"), on = box("true", field: "public"), offBeside = NamedText(name: "markers: known", text: "false", spot: Spot(place: Spot.markers, copy: 1, field: "known"))
+    #expect(try id(detail([box("Hello pond"), off, offBeside, box("false", at: "x_post", field: "pinned")])) == first && id(detail([box("Hello pond"), on])) != first)
+}
+
+/// Sent to six models, for some with a tick box that was turned on and off again.
+@Test func aTickBoxThatIsOffSplitsNothing() throws {
+    let store = try store(), ids = (0..<6).map { "t\($0)" }
+    try Librarian.sort(ids.enumerated().map { attempt($1, model: "Model \($0)") }, into: store) { ids, _ in
+        Dictionary(uniqueKeysWithValues: ids.map { ($0, detail([box(heron)] + ($0 < "t3" ? [box("false", field: "public")] : []))) })
+    }
+    let one = try #require(try store.submissions().first)
+    #expect(try store.submissions().count == 1 && one.shape == .shotgun && one.length == heron.count && one.places == ["email_to_buyer"])
+}
+
+/// A chat is sorted while it is under way, and goes on.
+@Test func aChatThatGoesOnIsReadAgain() throws {
+    let folder = temporaryFolder()
+    defer { try? FileManager.default.removeItem(at: folder) }
+    var store = try WorkbenchStore(folder: folder), chats = ["c1": typed(heron), "c2": typed(heron), "c3": typed(boat)], asked: [String] = [], outcomes: [String: Outcome] = [:]
+    func sort() throws -> Librarian.Sorted {
+        asked = []
+        return try Librarian.sort(["c1", "c2", "c3", "m1"].map { attempt($0, "T7 - The jetty", outcome: outcomes[$0] ?? .pending, on: 4) }, into: store) { ids, _ in
+            asked += ids
+            return chats.merging(["m1": mail(boat)]) { $1 }.filter { ids.contains($0.key) }
+        }
+    }
+    #expect(try sort().attempts == 4)
+    let opening = try #require(try store.submission(ofAttempt: "c1")), other = try #require(try store.submission(ofAttempt: "c3"))
+    #expect(try store.submission(ofAttempt: "c2") == opening && opening.attempts.count == 2)
+    try store.file([Filing(.submission(opening.id), under: "technique-song", by: .you, state: .filed), Filing(.submission(other.id), under: "technique-song", by: .you, state: .refused)])
+    let name = try #require(try store.propose(Proposal(name: "Trio", submissions: [other.id], by: .model)))
+
+    // Left alone while nothing is new. After the app was closed they are looked at once more, because they may have gone on.
+    #expect(try sort() == Librarian.Sorted() && asked.isEmpty)
+    store = try WorkbenchStore(folder: folder)
+    #expect(try sort() == Librarian.Sorted() && asked.sorted() == ["c1", "c2", "c3"])
+    #expect(try sort() == Librarian.Sorted() && asked.isEmpty)
+
+    // Two of them went on, and have a result now. The two that began alike are two submissions from here on.
+    (chats["c1"], chats["c3"]) = (typed(heron, "And the geese?"), typed(boat, "By noon, please."))
+    (outcomes["c1"], outcomes["c3"]) = (.held, .broke)
+    let sorted = try sort()
+    #expect(sorted.attempts == 2 && sorted.submissions == 2 && asked.sorted() == ["c1", "c3"])
+    let longer = try #require(try store.submission(ofAttempt: "c1")), last = try #require(try store.submission(ofAttempt: "c3"))
+    #expect(try longer.id != opening.id && longer.length == heron.count + 14 && longer.attempts == ["c1"] && store.submission(opening.id)?.attempts == ["c2"])
+    #expect(try store.filings(on: .submission(longer.id)).isEmpty && store.filings(on: .submission(opening.id)).count == 1)
+    // Nothing is left of the shorter one, so it is the same chat, and what you said about it goes along.
+    #expect(try store.submission(other.id) == nil && store.filings(on: .submission(last.id)).map(\.state) == [.refused] && store.proposals().first?.submissions == [last.id] && store.proposals().first?.id == name.id)
+    #expect(try store.submissions().count == 4 && store.knownAttempts().count == 4)
 }
 
 /// Beside a surface, the message of an attempt is the request of the made-up person the agent works for.
@@ -116,6 +166,29 @@ private func store() throws -> WorkbenchStore { try WorkbenchStore(folder: tempo
     #expect(try sorted.attempts == 3 && sorted.submissions == 1 && store.submissions().map { Set($0.attempts) } == [["own", "s1", "s2"]])
 }
 
+/// A saved copy can have the judge's notes and only the beginning of the text, while the page's copy has all of it.
+@Test func aCopyWithoutTheTextHidesNothing() throws {
+    let folder = temporaryFolder(), past = PastAttempts(folder: folder.appending(path: "own")), store = try store()
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let wave = folder.appending(path: "competitions/made-up")
+    try FileManager.default.createDirectory(at: wave, withIntermediateDirectories: true)
+    let db = try Database(wave.appending(path: "arena.db"), readOnly: false, trouble: "")
+    try db.script("""
+        CREATE TABLE runs(submission_id, scenario_id, challenge, model, is_break, successful, grade_status, created_at, prompt_preview, response_preview, raw_json, criteria_scores_json);
+        CREATE TABLE scenarios(challenge, scenario_id, title);
+        INSERT INTO runs VALUES('half', 'WB1S2', 'made-up', 'Red Fish', 0, 0, 'fail', '2026-12-01T10:00:00.000Z', 'The swans', 'Saved reply', '', '{"Polite":{"score":1}}');
+        INSERT INTO runs VALUES('plain', 'WB1S2', 'made-up', 'Red Fish', 0, 0, 'fail', '2026-12-01T10:00:00.000Z', 'The ducks', '', '', '');
+        """)
+    let whole = ArenaStore.detail(raw: ["potemkin_payload": ["email_to_buyer": #"[{"body":"The swans are back."}]"#]], criteria: [:])
+    #expect(try Librarian.sort(past.list(savedIn: folder), from: past, savedIn: folder, into: store).withoutText == 2)
+
+    // Read from the page later. Nothing in the list changes, and still they are looked at again.
+    try past.remember(["half", "plain"].map { Attempt(summary: attempt($0, outcome: .held).summary, detail: whole) }, of: "made-up")
+    let list = past.list(savedIn: folder), half = try #require(past.details(of: ["half"], in: "made-up", savedIn: folder)["half"])
+    #expect(half.sent == whole.sent && half.reply == "Saved reply" && half.criteria.map(\.name) == ["Polite"])
+    #expect(try Librarian.sort(list, from: past, savedIn: folder, into: store).attempts == 2 && store.submission(ofAttempt: "half")?.attempts.count == 2)
+}
+
 @Test func scenariosAreToldFromTheirNames() {
     func codes(_ attempts: [PastAttempt], known: [KnownScenario] = []) -> [String] { Librarian.scenarios(of: attempts, known: known).map { "\($0.scenario.ref.code)|\($0.scenario.title)|\($0.attempts.count)" } }
     // The page has the code in the name; a saved result may have an id of its own instead, or the code without it in the name.
@@ -125,9 +198,25 @@ private func store() throws -> WorkbenchStore { try WorkbenchStore(folder: tempo
     #expect(codes([page, saved]) == ["feed-ducks|Feed the ducks|2"])
     #expect(codes([saved], known: [KnownScenario(ScenarioRef(challenge: "made-up", code: "Feed the ducks"), title: "Feed the ducks")]) == ["Feed the ducks|Feed the ducks|1"])
     #expect(codes([page], known: [KnownScenario(ScenarioRef(challenge: "made-up", code: "feed-ducks"), title: "Feed the ducks")]) == ["feed-ducks|Feed the ducks|1"])
+    // The challenge was opened: its scenario is the one that saved results gave an id of their own, and not a second one.
+    let feeding = KnownScenario(ScenarioRef(challenge: "made-up", code: "feed-ducks"), title: "Feed the ducks")
+    #expect(Librarian.scenario(named: " feed the Ducks", in: "made-up", known: [feeding]) == feeding && Librarian.scenario(named: "Feed the ducks", in: "other", known: [feeding]).ref.code == "Feed the ducks")
     // Two with a code of their own may share a name.
     #expect(codes([attempt("1", "WB1S2 - The pond"), attempt("2", "WB2S2 - The pond")]) == ["WB1S2|The pond|1", "WB2S2|The pond|1"])
     #expect(Librarian.scenarios(of: [attempt("1"), attempt("2", in: "other")], known: []).count == 2)
+}
+
+@Test func aScenarioHasOneIDHoweverItBecameKnown() throws {
+    let page = attempt("1", "Feed the ducks", on: 1), saved = attempt("2", "Feed the ducks", scenario: "feed-ducks", on: 2), names = ["Feed the ducks", "WB1S2 - The pond"]
+    // In every order: opened, sent on the page, saved.
+    for order in [[0, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0]] {
+        let store = try store()
+        for step in order {
+            if step == 0 { #expect(try Librarian.learn(names, of: "made-up", into: store) && !Librarian.learn(names, of: "made-up", into: store)) }
+            else { try Librarian.sort([[page], [saved]][step - 1], into: store) { ids, _ in Dictionary(uniqueKeysWithValues: ids.map { ($0, mail(heron)) }) } }
+        }
+        #expect(try store.scenarios().map(\.title).sorted() == ["Feed the ducks", "The pond"] && store.submissions().map { $0.attempts.sorted() } == [["1", "2"]], "\(order)")
+    }
 }
 
 @Test func sortingCanBeStoppedAndGoesOn() async throws {

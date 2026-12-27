@@ -2,9 +2,11 @@
 // Date: 27-December-2026
 // PURPOSE: Running a prompt in OpenCode from start to end: watching it until it is done, seeing what it waits for, and
 //          stopping it for certain. Chat uses these while an answer grows on the screen. The librarian uses them for one
-//          question with one whole answer, in a session that may do nothing else and is deleted afterwards.
+//          question with one whole answer, in a session that may do nothing else and is deleted afterwards. When the app is quit
+//          in the middle of that, the session is deleted before the next question or at the next start.
 // SRP/DRY check: Pass - moved out of the app's ChatModel so that both share it; the single calls are OpenCodeClient.swift.
 import Foundation
+import Synchronization
 
 extension OpenCodeClient {
     /// How often in a row OpenCode may fail to say how it is doing.
@@ -71,18 +73,26 @@ extension OpenCodeClient {
         }.value
     }
 
-    /// One question, one whole answer. The session gets an empty folder and is refused every tool, and nothing of it stays
-    /// behind. OpenCode can also answer without a session, but that way leaves out what makes a subscription's sign-in work.
+    /// One question, one whole answer. The session gets an empty folder and is refused every tool, and it is deleted afterwards.
+    /// OpenCode can also answer without a session, but that way leaves out what makes a subscription's sign-in work. It puts your
+    /// own standing instructions, from its global AGENTS.md or your CLAUDE.md, before every question. That is a setting of the
+    /// service that is running already and not of a session, so it is only said; see ModelChoice.whatGoesAlong.
+    /// Throws a LibrarianProblem, and sends nothing, when the model costs money or runs elsewhere now and did not when it was picked.
     public func ask(_ messages: [ChatMessage], of model: ModelChoice) async throws -> String {
         // Always the same folder, because OpenCode keeps something in memory for each one it has seen.
         let folder = FileManager.default.temporaryDirectory.appending(path: "swan-singer-librarian")
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
-        let thinking = try await leastThinking(of: model)
+        await sweep()
+        let now = try await current(model)
+        if let now, let problem = LibrarianProblem(model, isNow: now.choice) { throw problem }
         try Task.checkCancellation()
         // In a task of its own: cut off half way, it could leave a session whose name nobody knows.
         let session = try await Task {
-            try await createSession(title: "Swan Singer's librarian", model: model, agent: "plan", folder: folder, thinking: thinking, refusingAll: true)
+            let made = try await createSession(title: "Swan Singer's librarian", model: model, agent: "plan", folder: folder, thinking: now?.thinking, refusingAll: true)
+            Self.underWay.withLock { $0.insert(made); left += [made] }
+            return made
         }.value
+        defer { _ = Self.underWay.withLock { $0.remove(session) } }
         var replies: [ChatMessage] = []
         let failure: String?
         do {
@@ -105,15 +115,43 @@ extension OpenCodeClient {
         return replies.last { !$0.text.isEmpty }?.text ?? ""
     }
 
-    /// Deletes a session that was made for one question. One that will not go is no reason to lose the answer: it stays in
-    /// OpenCode's own list, under a title that says what it was.
+    /// Deletes a session that was made for one question. One that will not go is no reason to lose the answer: it is tried again
+    /// before the next question.
     private func tidy(_ session: String) async {
         // Also after a cancel, so again a task of its own.
         await Task {
             for _ in 0..<3 {
-                if (try? await remove(session)) != nil { return }
+                if await isGone(session) { return }
                 try? await Task.sleep(for: .milliseconds(500))
             }
         }.value
+    }
+
+    /// Deletes it, and crosses it off when it is gone. One that somebody deleted in OpenCode itself is gone too.
+    private func isGone(_ session: String) async -> Bool {
+        do { try await remove(session) } catch { guard error.localizedDescription.contains("error 404") else { return false } }
+        Self.underWay.withLock { _ in left.removeAll { $0 == session } }
+        return true
+    }
+
+    // MARK: What was left behind
+
+    /// The sessions this app is asking in right now. Also keeps two from writing the list at the same time.
+    private static let underWay = Mutex<Set<String>>([])
+
+    /// The sessions that were made for one question and are not deleted yet. Written down as soon as there is one, because the app
+    /// can be quit or crash while OpenCode, which is a program of its own, goes on with the text.
+    private var left: [String] {
+        get { settings.stringArray(forKey: "librarianSessions") ?? [] }
+        nonmutating set { settings.set(newValue.isEmpty ? nil : newValue, forKey: "librarianSessions") }
+    }
+    private var settings: UserDefaults { suite.flatMap(UserDefaults.init) ?? .standard }
+
+    /// Stops and deletes what earlier questions left behind. One that cannot be reached now stays on the list.
+    func sweep() async {
+        for session in Self.underWay.withLock({ asking in left.filter { !asking.contains($0) } }) {
+            _ = try? await interrupt(session)
+            _ = await isGone(session)
+        }
     }
 }
