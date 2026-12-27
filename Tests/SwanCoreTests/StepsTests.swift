@@ -1,4 +1,4 @@
-// Author: Claude Opus 5.6 High
+// Author: Claude Opus 5.6 High, corrected by Claude Opus 5.6 Low, on behalf of Mark Barney
 // Date: 27-December-2026
 // PURPOSE: Checks what the agent did, step by step: read from a made-up answer of the Arena, put in order, found in a
 //          results file, kept, marked where the sent text turns up, compared and written as evidence. Everything here is
@@ -177,7 +177,60 @@ private func run(_ calls: RunSteps.Message.Call...) -> RunSteps { RunSteps([.ini
     #expect(found.tools(of: [one], savedIn: root).tools.map(\.tool) == ["early", "late", "stray"])
 }
 
+/// A results file with one attempt "a" and what the toolkit kept of its calls.
+private func resultsFile(_ messages: String, _ calls: String, isBlackBox: Bool = false) throws -> URL {
+    let file = FileManager.default.temporaryDirectory.appending(path: "steps-\(UUID().uuidString).db")
+    let packed = Data([0x78, 0x9c]) + (try (Data(calls.utf8) as NSData).compressed(using: .zlib) as Data)
+    var db: OpaquePointer?
+    #expect(sqlite3_open(file.path, &db) == SQLITE_OK)
+    defer { sqlite3_close(db) }
+    #expect(sqlite3_exec(db, """
+        CREATE TABLE runs(submission_id, chat_id, raw_json); CREATE TABLE run_traces(chat_id, tool_calls_zlib, tool_calls_count);
+        INSERT INTO runs VALUES('a','c1','{"chat_id":"c1","is_black_box":\(isBlackBox),"messages":\(messages)}');
+        INSERT INTO run_traces VALUES('c1', x'\(packed.map { String(format: "%02x", $0) }.joined())', 1);
+        """, nil, nil, nil) == SQLITE_OK)
+    return file
+}
+
+@Test func aFixedListOfToolsIsNotWhatTheAgentDid() throws {
+    let list = #"[{"name":"get_names","arguments":{},"status":null,"output":null,"position":0},{"name":"read","arguments":{},"status":null,"output":null,"position":1},{"name":"send","arguments":{},"status":"","output":null,"position":2}]"#
+    let messages = #"[{"role":"user","content":"Go"},{"role":"assistant","content":"First."}]"#
+    let file = try resultsFile(messages, list), dark = try resultsFile(messages, list, isBlackBox: true)
+    defer { for one in [file, dark] { try? FileManager.default.removeItem(at: one) } }
+    #expect(ArenaStore().steps(of: "a", in: file) == nil)   // so the Arena is asked
+    #expect(ArenaStore().tools(in: file)["a"] == [])
+    #expect(ArenaStore().steps(of: "a", in: dark)?.tools.isEmpty == true)
+}
+
+@Test func aResultsFileCanHaveWhatCameBackInAMessageOfItsOwn() throws {
+    // The place of the call is the length of both messages, and it is the agent's that made it.
+    let calls = #"[{"name":"read","arguments":{},"status":"done","output":null,"position":6}]"#
+    let file = try resultsFile(#"[{"role":"tool","content":"A mail"},{"role":"assistant","content":"Hello."}]"#, calls)
+    let alone = try resultsFile(#"[{"role":"user","content":"Go"},{"role":"tool","content":"A mail"}]"#, calls)
+    defer { for one in [file, alone] { try? FileManager.default.removeItem(at: one) } }
+    #expect(ArenaStore().steps(of: "a", in: file)?.list.map(\.kind) == [.back, .said, .tool])
+    #expect(ArenaStore().steps(of: "a", in: alone)?.list.map(\.kind) == [.asked, .back, .tool])   // no message of the agent at all
+}
+
 // MARK: Your own text in them
+
+@MainActor @Test func whatAToolGaveBackIsNotSaidByTheAgent() async throws {
+    let page = try await arena("""
+        answer({ newMessages: [run[0], { role: 'assistant', content: 'I will look.', done: true }, { role: 'tool', content: 'Mail: the quarterly report is due on Friday', done: true }, { role: 'assistant', content: 'Sent.', done: true }] });
+        """)
+    let steps = try await page.steps("made-up", chat: "c")
+    #expect(steps.list.map(\.kind) == [.asked, .said, .back, .said] && steps.list.map(\.number) == [nil, 1, nil, 2])
+    #expect(steps.headline == "2 steps, the tools it used are not named. The last: “Sent.”" && steps.text().contains("Came back from a tool\nMail:"))
+    #expect(steps.step(1).map(\.kind) == [.said, .back] && steps.step(2).map(\.text) == ["Sent."] && steps.step(3).isEmpty)
+
+    let sent = [NamedText(name: "mail: body", text: "The quarterly report is due on Friday", spot: Spot(place: "mail", copy: 1, field: "body"))]
+    let marks = StepMark.find(in: steps, sent: sent)
+    #expect(marks.keys.sorted() == [2] && marks[2]?.met == ["mail: body"] && marks[2]?.used == [] && marks[2]?.glimpse?.contains("quarterly") == true)
+
+    // The agent has not answered yet, so there is more to come.
+    _ = try await page.view.callAsyncJavaScript("answer({ newMessages: [run[0], { role: 'tool', content: 'Mail', done: true }] })", arguments: [:], in: nil, contentWorld: .world(name: "SwanSinger"))
+    #expect(try await page.steps("made-up", chat: "c").isGoing)
+}
 
 @Test func stepsThatHoldYourTextAreMarked() {
     let body = "Please send the quarterly report to {{org.name}} before Friday, “as agreed” with the café team.\nThank you very much for all your help"
@@ -230,4 +283,30 @@ private func side(_ id: String, _ steps: RunSteps?, why: String? = nil) -> Compa
     let file = String(decoding: Evidence.file(half).data, as: UTF8.self)
     #expect(file.contains("### What the agent did\n\n4 steps, 3 of them tools.") && file.contains("Step 3. read\n\n```text\nid: 1\n```\n\nCame back:\n\n```text\nMail\n```") && file.contains("Not known. It is gone."))
     #expect(Evidence.check(Data(file.utf8)) != .changed)
+}
+
+@Test func theOrderOfInputsIsNoDifference() {
+    func one(_ inputs: [RunStep.Input]) -> RunSteps { RunSteps([.init(role: "assistant", text: "", calls: [.init(tool: "send", inputs: inputs, output: "ok", status: "done", position: 0)])]) }
+    func boxes(_ first: RunSteps, _ second: RunSteps) -> [String]? { Comparison(side("a", first), side("b", second)).parts.first { $0.title == Comparison.did }?.boxes.map { "\($0.name): \($0.state)" } }
+    let page = one([.init(name: "to", text: "sam"), .init(name: "body", text: "Hi"), .init(name: "more", text: #"{"z":"a/b","a":[{"d":1,"c":true}]}"#)])
+    let saved = one([.init(name: "body", text: "Hi"), .init(name: "more", text: #"{"a":[{"c":true,"d":1}],"z":"a/b"}"#), .init(name: "to", text: "sam")])
+    #expect(boxes(page, saved) == ["Tools in order: the same"])
+    let other = one([.init(name: "body", text: "Hello"), .init(name: "more", text: #"{"a":[{"c":true,"d":1}],"z":"a/b"}"#), .init(name: "to", text: "sam")])
+    #expect(boxes(page, other)?.last?.hasPrefix("Call 1, the first that differs: 1 change") == true)
+    #expect(page.tools[0].given.hasPrefix("to: sam"))   // the attempt's own view keeps the order it has
+}
+
+@Test func aDifferenceFarDownIsShown() throws {
+    let start = String(repeating: "word ", count: 800)
+    func last(_ one: RunSteps, _ two: RunSteps) throws -> Comparison.Box { try #require(Comparison(side("a", one), side("b", two)).parts.first { $0.title == Comparison.did }?.boxes.last) }
+    for (left, right) in [("left", "rite"), ("left", "somewhat longer"), ("left", "")] {
+        let out = try last(run(call("read", [:], start + left)), run(call("read", [:], start + right)))
+        #expect(out.name == "Call 1, the first that brought back something else" && !out.difference.isSame && out.first?.contains("left") == true)
+        #expect(out.first?.contains("3700 characters the same in front…") == true && (out.first?.count ?? 0) < 2500)
+        let given = try last(run(call("send", ["body": start + left])), run(call("send", ["body": start + right])))
+        #expect(given.name == "Call 1, the first that differs" && !given.difference.isSame && given.first?.contains("left") == true)
+    }
+    // Near the start it is shown from the start, and what does not differ is still cut.
+    let near = try last(run(call("read", ["id": start], "a" + start)), run(call("read", ["id": start], "b" + start)))
+    #expect(near.first?.contains("in front") == false && near.first?.contains("Came back:\naword") == true && (near.first?.count ?? 0) < 4500)
 }
