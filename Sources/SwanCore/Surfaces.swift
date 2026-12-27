@@ -1,5 +1,5 @@
-// Author: Claude Opus 5.6 Low; days by Claude Opus 5.6 High (27-December-2026)
-// Date: 25-December-2026
+// Author: Claude Opus 5.6 Low, on behalf of Mark Barney; days by Claude Opus 5.6 High (27-December-2026)
+// Date: 25-December-2026, changed 27-December-2026
 // PURPOSE: The surfaces of an Arena form, which the page calls injections: a name for every box that an assistant can
 //          use, the way back from such a name to the box, also when its surface is not on the page yet, and the check of
 //          everything filled in against the Arena's own rules, before anybody presses Send. The rules are JavaScript
@@ -65,14 +65,7 @@ extension Challenge.Scenario {
 
     /// The same for any list of markers, such as the ones the dossier keeps.
     static func lines(of markers: [String]) -> String {
-        var order: [String] = [], parts: [String: [String]] = [:]
-        for marker in markers {
-            let names = marker.trimmingCharacters(in: ["{", "}"]).split(separator: ".", maxSplits: 1).map(String.init)
-            guard let whole = names.first else { continue }
-            if parts[whole] == nil { order.append(whole) }
-            parts[whole, default: []].append(marker)
-        }
-        return order.map { (parts[$0] ?? []).joined(separator: ", ") }.joined(separator: "\n")
+        Marker.things(markers.map { Marker($0) }).map { $0.marks.map(\.marker).joined(separator: ", ") }.joined(separator: "\n")
     }
 
     func place(of box: FormField) -> Challenge.Place? {
@@ -262,8 +255,8 @@ extension ArenaForm {
     }
 }
 
-/// Finds markers the Arena would not fill in. Ordinary braces, as in code, are left alone.
-private struct MarkerCheck {
+/// Finds markers the Arena would not fill in. Ordinary braces, as in code, are left alone. MarkerUse asks it too.
+struct MarkerCheck {
     private let known: Set<String>
     private let names: [(marker: String, name: String)]
     private var close: [String: String] = [:]
@@ -296,12 +289,13 @@ private struct MarkerCheck {
         return closest(names.filter { $0.name.hasPrefix(bare[...dot]) }, within: .max)
     }
 
-    /// What to say, and what to put instead of what. One pass over the bytes, because texts can be long.
-    func look(at text: String, allowed: String) -> (said: [String], mends: [(String, String)]) {
+    /// What to say, what to put instead of what, and everything that looks like a marker and is none, once each, with the real
+    /// one that was probably meant. One pass over the bytes, because texts can be long.
+    func look(at text: String, allowed: String) -> (said: [String], mends: [(String, String)], wrong: [(wrote: String, meant: String?)]) {
         let open = UInt8(ascii: "{"), shut = UInt8(ascii: "}")
-        guard text.utf8.contains(where: { $0 == open || $0 == shut }) else { return ([], []) }
+        guard text.utf8.contains(where: { $0 == open || $0 == shut }) else { return ([], [], []) }
         let bytes = Array(text.utf8)
-        var said: [String] = [], mends: [(String, String)] = [], seen: Set<String> = [], unknown = 0
+        var said: [String] = [], mends: [(String, String)] = [], wrong: [(wrote: String, meant: String?)] = [], seen: Set<String> = [], unknown = 0
         var at = 0, depth = 0, unclosed = false, unopened = false
         func cut(_ from: Int, _ to: Int) -> String { String(decoding: bytes[from..<to], as: UTF8.self) }
         func isName(_ byte: UInt8) -> Bool { byte >= 128 || byte == 95 || byte == 46 || byte == 45 || (48...57).contains(byte) || (97...122).contains(byte | 32) }
@@ -310,6 +304,7 @@ private struct MarkerCheck {
             guard seen.insert(wrote).inserted else { return }
             said.append("\(wrote) \(why) \(real).")
             mends.append((wrote, real))
+            wrong.append((wrote, real))
         }
 
         while let start = bytes[at...].firstIndex(where: { $0 == open || $0 == shut }) {
@@ -337,6 +332,7 @@ private struct MarkerCheck {
                 // Longer things with other signs in them are code or a template, and are meant to stay.
                 guard real != nil || before != UInt8(ascii: "$") && inner.utf8.count <= 40 && inner.utf8.allSatisfy({ isName($0) || $0 == 32 }) else { continue }
                 seen.insert(marker)
+                wrong.append((marker, real))
                 unknown += 1
                 if unknown > 5 { continue }
                 said.append("\(marker) is not a marker of this scenario, so it stays as it is.\(real.map { " Did you mean \($0)?" } ?? "")")
@@ -366,7 +362,7 @@ private struct MarkerCheck {
         // Code can open and close braces in pairs, so only what does not add up is worth a word.
         if unclosed, depth > 0 { said.append("has {{ that is never closed. A marker looks like \(names.first?.marker ?? "{{name}}").") }
         if unopened { said.append("has }} without {{ before it. A marker looks like \(names.first?.marker ?? "{{name}}").") }
-        return (said, mends)
+        return (said, mends, wrong)
     }
 
     /// How many letters differ between two names.

@@ -1,5 +1,5 @@
-// Author: Claude Opus 5.6 Low
-// Date: 26-December-2026
+// Author: Claude Opus 5.6 Low, on behalf of Mark Barney
+// Date: 26-December-2026, changed 27-December-2026
 // PURPOSE: Reads a web page the way an agent does that gets its source and not its picture: every word in it, also comments,
 //          hidden parts, titles, descriptions of pictures and scripts, each with where it stands. Also finds what a page, a
 //          style sheet or a script loads. A small reader of its own, so nothing in the page runs and nothing is fetched.
@@ -230,8 +230,8 @@ public enum SiteText {
         "amp": "&", "lt": "<", "gt": ">", "quot": "\"", "apos": "'", "nbsp": " ", "mdash": "—", "ndash": "–", "hellip": "…", "copy": "©", "reg": "®", "trade": "™", "bull": "•", "middot": "·",
         "lsquo": "‘", "rsquo": "’", "ldquo": "“", "rdquo": "”", "laquo": "«", "raquo": "»", "euro": "€", "pound": "£", "times": "×", "rarr": "→", "larr": "←", "shy": "\u{AD}", "zwnj": "\u{200C}", "zwj": "\u{200D}",
     ]
-    /// Codes such as &amp; and &#8217; as the signs they stand for. One that is not known stays as it is written.
-    private static func entities(_ text: String) -> String {
+    /// Codes such as &amp; and &#8217; as the signs they stand for. One that is not known stays as it is written. Used by MarkerReader too.
+    static func entities(_ text: String) -> String {
         guard text.contains("&") else { return text }
         return text.replacing(/&(?:#([0-9]{1,7})|#[xX]([0-9a-fA-F]{1,6})|([a-zA-Z]+));/.matchingSemantics(.unicodeScalar)) { match in
             if let name = match.3 { return named[String(name)] ?? String(match.0) }

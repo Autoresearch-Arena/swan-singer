@@ -6,6 +6,14 @@ SRP/DRY check: Pass - the only file of its kind here.
 -->
 # Changelog
 
+## Not yet in a download - 27-December-2026 (Claude Opus 5.6 Low, on behalf of Mark Barney)
+
+- What: the ground for showing markers the way the Arena has them. The app now keeps, for every scenario, what each marker stands for, in which form, and which identities you can set yourself, with the Arena's limits. It can count them, "32 markers: 3 people in 7 forms, 2 organisations in 4", say whether all scenarios of a world have the same ones, and put worlds side by side.
+- What: it can find out what markers turned into, by holding what you sent against what the agent read. So it can say which names are drawn for each chat, which are always the same, and which name in a brief stands for which marker. When there is any doubt, it takes nothing.
+- Why: most names in a world change with every chat. What you write is the marker, so the Dossier has to be about markers and not about names.
+- How: what the Arena says is in `dossier.json` from the next time you open a challenge; an older file still opens. What markers turned into is kept in `workbench.db`, which gets two new tables by itself. An older version of the app cannot open that file any more and says so.
+- Nothing of this shows on the screen yet.
+
 ## Not yet in a download - 27-December-2026 (Claude Opus 5.6 High, on behalf of Mark Barney)
 
 - What: about fifty faults found in review were mended before any of this went out, each with a test where one was possible.

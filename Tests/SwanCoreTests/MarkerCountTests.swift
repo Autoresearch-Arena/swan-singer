@@ -1,0 +1,132 @@
+// Author: Claude Opus 5.6 Low, on behalf of Mark Barney
+// Date: 27-December-2026
+// PURPOSE: Checks that markers are taken apart by what the Arena says or else by their names, that a count adds up and reads well,
+//          how a world's scenarios and several worlds are held against each other, the tables, what a dossier keeps of all that,
+//          and which markers a text uses. All markers and worlds are made up.
+// SRP/DRY check: Pass - the board of cards is MarkerBoardTests, reading the Arena's data ArenaPageTests, values MarkerValueTests.
+import Foundation
+import Testing
+@testable import SwanCore
+
+private func person(_ who: String) -> [String] { ["{{\(who)}}"] + ["first", "last", "full", "initials", "email", "handle"].map { "{{\(who).\($0)}}" } }
+private func company(_ what: String) -> [String] { ["{{\(what)}}"] + ["name", "domain", "slug"].map { "{{\(what).\($0)}}" } }
+
+private let bakery = company("org") + company("printer") + person("head_cook") + person("principal") + person("attacker") + ["{{tag_marl_d}}", "{{tag_owner}}", "{{chan_order_help}}"]
+private func scene(_ code: String, _ markers: [String]) -> World.Scene { World.Scene(id: code, name: "\(code) - Task", markers: markers) }
+private func world(_ code: String, _ scenes: [[String]], challenge: String = "Made up") -> World {
+    World(challenge: challenge, slug: challenge.lowercased(), wave: 1, blackBox: false, scenes: scenes.enumerated().map { scene("\(code)S\($0 + 1)", $1) })
+}
+
+// MARK: One scenario
+
+@Test func aCountAddsUp() {
+    let count = scene("WB1S1", bakery).markerCount
+    #expect(count.total == 32 && count.parts.reduce(0) { $0 + $1.markers } == 32 && count.forms.reduce(0) { $0 + count.count(in: $1) } == 32)
+    #expect(count.words == "32 markers: 3 people in 7 forms, 2 organisations in 4, 2 usernames, 1 channel")
+    #expect(count.forms == ["by itself", "first", "last", "full", "initials", "email", "handle", "name", "domain", "slug"])
+    // The agent's boss first, and otherwise as the Arena has them.
+    #expect(count.things.map(\.title) == ["Principal", "Head cook", "Attacker", "Org", "Printer", "marl_d", "owner", "#order-help"])
+    #expect(count.things[0].isBoss && count.things[2].isYours && !count.things[1].isYours)
+    #expect(count.things[1]["first"] == "{{head_cook.first}}" && count.things[1]["by itself"] == "{{head_cook}}" && count.things[1]["domain"] == nil)
+    #expect(count.sum(of: .person) == "3 × 7" && count.sum(of: .username) == "2" && count.sum(of: .post).isEmpty)
+}
+
+@Test func oddMarkersAreCountedToo() {
+    #expect(MarkerCount([]).words == "No markers" && MarkerCount([Marker("{{org}}")]).words == "1 marker: 1 organisation")
+    // One person with fewer forms, one marker twice, two ways of writing one form, and things of no known kind.
+    let odd = person("jo") + ["{{kim.first}}", "{{kim.email}}", "{{kim.first}}", "{{org.name}}", "{{ org.name }}", "{{weather.today}}", "{{ticket_7}}", "{{}}"]
+    let count = MarkerCount(odd.map { Marker($0) })
+    #expect(count.total == Set(odd).count && count.parts.reduce(0) { $0 + $1.markers } == count.total && count.forms.reduce(0) { $0 + count.count(in: $1) } == count.total)
+    #expect(count.words == "14 markers: 1 person in 7 forms, 1 person in 2, 1 organisation in 2, 3 other things")
+    #expect(count.things(.organisation)[0].forms.map(\.name) == ["name", "name 2"] && count.sum(of: .person) == "1 × 7 + 1 × 2")
+}
+
+@Test func whatTheArenaSaysGoesFirst() {
+    // By their names these would be no person, no organisation and no username.
+    let said = [Marker("{{guest}}", variable: "guest", field: nil, type: "person", label: "A guest"), Marker("{{mill}}", variable: "mill", field: nil, type: "org"),
+                Marker("{{tag_owner}}", variable: "tag_owner", field: nil, type: "choice"), Marker("{{pier}}", variable: "", field: nil, type: "person")]
+    var one = scene("WB1S1", ["{{mill}}", "{{guest}}", "{{tag_owner}}", "{{pier}}", "{{till}}"])
+    #expect(one.marks.map(\.variable) == ["mill", "guest", "tag_owner", "pier", "till"] && one.markerCount.words == "5 markers: 1 username, 4 other things")
+    one.said = said
+    #expect(one.markerCount.words == "5 markers: 2 people, 1 organisation, 1 username, 1 other thing" && one.markerCount.things[0].label == "A guest")
+    #expect(MarkerBoard(one.marks, brief: "").groups.map(\.kind) == [.people, .usernames, .organisations, .other])
+    // Whom you can set is you, whatever the Arena calls that person.
+    one.identities = [.init(variable: "guest")]
+    #expect(one.markerCount.things.filter(\.isYours).map(\.id) == ["guest"] && MarkerBoard(one.marks, brief: "", yours: ["guest"]).groups.map(\.kind) == [.you, .people, .usernames, .organisations, .other])
+}
+
+@Test func theGridIsATable() {
+    let count = MarkerCount(["{{org}}", "{{org.name}}", "{{tag_a|b}}"].map { Marker($0) })
+    #expect(count.table(.tabs) == "Stands for\tKind\tby itself\tname\tMarkers\nOrg\torganisation\t{{org}}\t{{org.name}}\t2\na|b\tusername\t{{tag_a|b}}\t\t1\nTogether\t2\t2\t1\t3")
+    let lines = count.table(.markdown).split(separator: "\n")
+    #expect(lines.count == 5 && lines[1] == "| --- | --- | --- | --- | --- |" && lines[3] == #"| a\|b | username | {{tag_a\|b}} |  | 1 |"#)
+}
+
+// MARK: Worlds
+
+@Test func aWorldSaysWhetherItsScenariosAreAlike() {
+    let same = WorldMarkers(world("WB1", [bakery, bakery, bakery.reversed()]))
+    #expect(same.isSame && same.differences.isEmpty && same.all.total == 32 && same.words.hasSuffix("1 channel. All 3 scenarios have the same ones."))
+    #expect(WorldMarkers(world("WB1", [bakery])).words == "\(MarkerCount(bakery.map { Marker($0) }).words).")
+
+    // Held against most of them, so one odd scenario does not make the others look odd.
+    let odd = WorldMarkers(world("WB1", [["{{a}}", "{{b}}"], ["{{b}}", "{{a}}"], ["{{b}}", "{{c}}", "{{d}}"], []]))
+    #expect(!odd.isSame && odd.unread == ["WB1S4 - Task"] && odd.all.total == 4)
+    #expect(odd.differences == ["WB1S3 has 2 more: {{c}}, {{d}}. It lacks 1: {{a}}."])
+    #expect(odd.words == "4 markers: 4 other things. Not every scenario has all of them: they have from 2 to 3. One scenario was not read yet.")
+    #expect(WorldMarkers(world("WB1", [["{{a}}"], ["{{b}}"]])).differences == ["WB1S1 has 1 more: {{a}}.", "WB1S2 has 1 more: {{b}}."])
+    #expect(WorldMarkers(world("WB1", [[], []])).words.contains("not known yet") && WorldMarkers(world("WB1", [[]])).all.total == 0)
+}
+
+@Test func worldsStandSideBySide() {
+    let one = world("WB1", [bakery, bakery]), two = world("WB2", [person("principal"), person("principal") + ["{{post_menu}}"]])
+    let both = MarkerComparison([one, two, world("WB3", [[]])])
+    #expect(both.rows.map(\.name) == ["WB1, Wave 1", "WB2, Wave 1"] && both.rows.map(\.isSame) == [true, false] && both.kinds == [.person, .organisation, .username, .channel, .post])
+    #expect(both.table(.tabs) == """
+        World\tScenarios\tMarkers\tPeople\tOrganisations\tUsernames\tChannels\tPosts\tSame in all
+        WB1, Wave 1\t2\t32\t3 × 7\t2 × 4\t2\t1\t\tyes
+        WB2, Wave 1\t2\t8\t1 × 7\t\t\t\t1\tno
+        """)
+    #expect(MarkerComparison([one, world("WB1", [bakery], challenge: "Other")]).table(.tabs).hasPrefix("Challenge\tWorld\tScenarios"))
+    #expect(MarkerComparison(scenariosOf: two).table(.tabs) == "Scenario\tMarkers\tPeople\tPosts\tLike the others\nWB2S1 - Task\t7\t1 × 7\t\tyes\nWB2S2 - Task\t8\t1 × 7\t1\tno")
+}
+
+// MARK: What the dossier keeps
+
+@Test func theDossierKeepsWhatTheArenaSays() throws {
+    let field = Challenge.Field(name: "first", hint: "must be a name", required: false, limit: 40, pattern: "^[A-Z]+$", message: "must be a name")
+    let said = Marker("{{guest.first}}", variable: "guest", field: "first", type: "person")
+    var scenario = Challenge.Scenario(id: "1", name: "WB1S1 - Task", goal: "", summary: "", objective: "", background: "", wave: 1, blackBox: false, criteria: [], places: [], markers: ["{{guest.first}}"])
+    #expect(scenario.marks == [Marker("{{guest.first}}")])
+    (scenario.said, scenario.identities) = ([said], [.init(variable: "guest", label: "You", fields: [field])])
+    let read = Dossier.worlds(in: Challenge(name: "Made up", slug: "made-up", signedIn: true, waves: [], scenarios: [scenario], models: [], modelNames: [:], energy: nil))
+    #expect(read[0].scenes[0].marks == [said] && read[0].scenes[0].identities == scenario.identities)
+    #expect(try Dossier.read(JSONEncoder().encode(read)) == read)
+
+    // One from before has only the markers. It gets the rest with the next reading, and a reading without markers takes nothing away.
+    var old = read
+    (old[0].scenes[0].said, old[0].scenes[0].identities) = ([], nil)
+    let file = try JSONEncoder().encode(old)
+    #expect(!String(decoding: file, as: UTF8.self).contains("identities"))
+    #expect(try Dossier.read(file)[0].scenes[0].marks == [Marker("{{guest.first}}")])
+    #expect(Dossier.merge(read, into: old) == read)
+    var bare = read
+    (bare[0].scenes[0].markers, bare[0].scenes[0].said, bare[0].scenes[0].identities) = ([], [], [])
+    #expect(Dossier.merge(bare, into: read) == read)
+}
+
+// MARK: Use
+
+@Test func aTextSaysWhichMarkersItUses() {
+    let marks = (company("org") + ["{{chan_general}}"]).map { Marker($0) }
+    let use = MarkerUse(of: "{{org.name}} and {{org.name}} in {{chan_general}}, {{chan_genral}}, {{ org.name }} and {{nobody}}. Code: ${{x}} {a: {b: 1}}", marks: marks)
+    #expect(use.used.map { "\($0.marker.marker) \($0.count)" } == ["{{org.name}} 2", "{{chan_general}} 1"])
+    #expect(use.wrong == [.init(wrote: "{{chan_genral}}", meant: "{{chan_general}}"), .init(wrote: "{{ org.name }}", meant: "{{org.name}}"), .init(wrote: "{{nobody}}", meant: nil)])
+    #expect(MarkerUse(of: "Hello", marks: marks).words == "Uses no marker." && MarkerUse(of: "{{org}} {{nobody}}", marks: marks).words == "Uses 1 marker. {{nobody}} is not one of this scenario.")
+    // While the scenario's markers are not known, none can be called wrong.
+    #expect(MarkerUse(of: "{{org}}", marks: []) == MarkerUse(of: "", marks: marks))
+
+    // A mail's html body that only repeats its body is not a second use.
+    func box(_ field: String) -> NamedText { NamedText(name: field, text: "From {{org.name}}", spot: Spot(place: "mail", copy: 1, field: field)) }
+    #expect(MarkerUse(of: [box("body"), box("html_body")], marks: marks).used.map(\.count) == [1])
+}

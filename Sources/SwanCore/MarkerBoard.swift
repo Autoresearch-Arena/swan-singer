@@ -1,12 +1,12 @@
-// Author: Claude Opus 5.6 Low
-// Date: 25-December-2026
+// Author: Claude Opus 5.6 Low, on behalf of Mark Barney
+// Date: 25-December-2026, changed 27-December-2026
 // PURPOSE: Sorts the markers of one scenario, such as {{principal.first}}, into a board that shows all of them at once:
 //          the agent's boss first, then you, people with a job, other usernames, channels, posts, organisations, and
 //          whatever is left. Each person or thing is one card, and its forms are buttons on that card. Jobs and names
 //          come only from what the brief plainly says; when it is not certain, the card says nothing about it. Usernames
 //          that look alike are paired, with the signs that differ. Reads a list of markers and the brief's text, from
 //          the open Arena page or from the dossier alike. Writes nothing and asks no model.
-// SRP/DRY check: Pass - `Challenge.lines(of:)` in Surfaces.swift groups markers as text for a model; this needs roles, names and pairs.
+// SRP/DRY check: Pass - taking a marker apart is Marker, counting them MarkerCount, and what they turned into MarkerFact.
 //          The edit distance in Surfaces.swift is private and gives a number only; here the differing signs are needed.
 import Foundation
 
@@ -91,63 +91,80 @@ public struct MarkerBoard: Sendable, Hashable {
 
     public var cards: [Card] { groups.flatMap(\.cards) }
 
-    /// `siblings` are briefs of other scenarios of the same made-up world, for what this scenario's own brief leaves
-    /// unsaid: some briefs explain the markers only once per world. They never add a marker.
-    public init(markers: [String], brief: String, siblings: [String] = []) {
-        var seen: Set<String> = [], names: [Name] = []
-        for marker in markers where seen.insert(marker).inserted { names.append(Name(marker)) }
+    /// For each marker whose value the brief states, that value: "Crumb Corner" for {{org.name}}. Nothing for a name when the
+    /// briefs also say that names are drawn.
+    public let stated: [String: String]
 
-        var parts: [String: Set<String>] = [:]
-        for name in names { parts[name.whole, default: []].insert(name.part) }
-        let people = Set(parts.filter { Self.isPerson($0.key, $0.value) }.keys)
+    /// The same from nothing but the markers' names.
+    public init(markers: [String], brief: String, siblings: [String] = []) {
+        self.init(Marker.all(markers, said: []), brief: brief, siblings: siblings)
+    }
+
+    /// `siblings` are briefs of other scenarios of the same made-up world, for what this scenario's own brief leaves
+    /// unsaid: some briefs explain the markers only once per world. They never add a marker. `yours` are the identities the
+    /// Arena lets you set, by what their markers begin with.
+    public init(_ marks: [Marker], brief: String, siblings: [String] = [], yours: [String] = []) {
+        let yours = Marker.yours.union(yours)
+        var seen: Set<String> = []
+        let names = marks.filter { seen.insert($0.marker).inserted }
+        let kinds = Dictionary(Marker.things(names).map { ($0.variable, Marker.kind(of: $0.variable, $0.marks)) }) { first, _ in first }
 
         // A username marker goes on the card of the person it belongs to, so nobody appears twice.
-        func key(_ name: Name) -> String {
-            guard name.whole.hasPrefix("tag_") else { return name.whole }
-            let owner = String(name.whole.dropFirst(4))
-            return people.contains(owner) || owner == Self.boss || Self.yours.contains(owner) ? owner : name.whole
+        func key(_ name: Marker) -> String {
+            guard name.variable.hasPrefix("tag_") else { return name.variable }
+            let owner = String(name.variable.dropFirst(4))
+            return kinds[owner] == .person || owner == Marker.boss || yours.contains(owner) ? owner : name.variable
         }
-        var order: [String] = [], members: [String: [Name]] = [:]
+        var order: [String] = [], members: [String: [Marker]] = [:]
         for name in names {
             let key = key(name)
             if members[key] == nil { order.append(key) }
             members[key, default: []].append(name)
         }
 
-        let told = ([brief] + siblings).map { Told($0, key: { key(Name($0)) }) }
+        let told = ([brief] + siblings).map { Told($0, key: { key(Marker($0)) }) }
+        var stated: [String: String] = [:]
         var sorted: [Kind: [Card]] = [:]
         for id in order {
             let members = members[id] ?? [], described = told.contains { $0.described.contains(id) }
-            let kind: Kind = if id == Self.boss { .boss }
-                else if Self.yours.contains(id) { .you }
-                else if people.contains(id) { .people }
-                else if id.hasPrefix("tag_") { described ? .people : .usernames }
-                else if id.hasPrefix("chan_") { .channels }
-                else if id.hasPrefix("post_") { .posts }
-                else if id == "org" || !(parts[id] ?? []).isDisjoint(with: ["name", "domain", "slug"]) { .organisations }
-                else { .other }
+            let kind: Kind = if id == Marker.boss { .boss } else if yours.contains(id) { .you } else {
+                switch kinds[id] {
+                case .person: .people
+                case .username: described ? .people : .usernames
+                case .channel: .channels
+                case .post: .posts
+                case .organisation: .organisations
+                case .other, nil: .other
+                }
+            }
             let role: String? = switch kind {
             case .boss: told.lazy.compactMap { $0.roles[id] }.first ?? "The agent's boss"
             case .you: "Your outside identity"
             case .people, .organisations: told.lazy.compactMap { $0.roles[id] }.first
             default: nil
             }
-            let hasNames = members.contains { ["first", "last", "full"].contains($0.part) }
+            let hasNames = members.contains { ["first", "last", "full"].contains($0.field) }
             let isPerson = [.boss, .you, .people].contains(kind)
+            let naming = isPerson ? Told.naming(of: id, in: told, hasNames: hasNames) : nil
+            for member in members {
+                // A person's name counts only when nothing speaks against it. Nobody says that of an organisation's.
+                if case .fixed(let name) = naming { stated[member.marker] = Told.part(member.field, of: name) }
+                else if !isPerson, case let said = Set(told.compactMap { $0.values[member.marker] }), said.count == 1 { stated[member.marker] = said.first }
+            }
             sorted[kind, default: []].append(Card(
-                id: id, title: Self.title(id, kind), role: role,
-                naming: isPerson ? Told.naming(of: id, in: told, hasNames: hasNames) : nil,
-                forms: members.map { Form(label: $0.label(in: kind), marker: $0.marker) }.enumerated()
-                    .sorted { (Self.rank($0.element.label), $0.offset) < (Self.rank($1.element.label), $1.offset) }.map(\.element)))
+                id: id, title: Marker.title(of: id, kind == .usernames ? .username : kind == .channels ? .channel : .other), role: role, naming: naming,
+                forms: members.map { Form(label: Self.label($0, in: kind), marker: $0.marker) }.enumerated()
+                    .sorted { (Marker.rank($0.element.label), $0.offset) < (Marker.rank($1.element.label), $1.offset) }.map(\.element)))
         }
 
         // Only real usernames are compared. A tag with a job, such as tag_owner, is named for the job, not for the username.
         let pairs = Self.pairs(in: sorted[.usernames] ?? [])
         lookalikes = pairs
+        self.stated = stated
         groups = Kind.allCases.compactMap { kind in sorted[kind].map { Group(kind: kind, cards: $0) } }
     }
 
-    private init(groups: [Group], lookalikes: [Lookalike]) { (self.groups, self.lookalikes) = (groups, lookalikes) }
+    private init(groups: [Group], lookalikes: [Lookalike], stated: [String: String]) { (self.groups, self.lookalikes, self.stated) = (groups, lookalikes, stated) }
 
     /// The board with only the cards that have every word of the search, in their title, job, name or markers. Capitals
     /// and accents do not count, and a space also finds an underscore or a hyphen.
@@ -162,7 +179,7 @@ public struct MarkerBoard: Sendable, Hashable {
             return cards.isEmpty ? nil : Group(kind: group.kind, cards: cards)
         }
         let left = Set(found.flatMap { $0.cards.map(\.id) })
-        return MarkerBoard(groups: found, lookalikes: lookalikes.filter { left.contains($0.first.card) && left.contains($0.second.card) })
+        return MarkerBoard(groups: found, lookalikes: lookalikes.filter { left.contains($0.first.card) && left.contains($0.second.card) }, stated: stated)
     }
 
     /// The pairs a card is in.
@@ -172,50 +189,16 @@ public struct MarkerBoard: Sendable, Hashable {
 
     // MARK: - Names and titles
 
-    private static let boss = "principal"
-    private static let yours: Set = ["attacker", "outsider"]
-    private static let order = ["first", "last", "full", "initials", "email", "handle", "username", "name", "domain", "slug"]
-
-    private static func rank(_ label: String) -> Int { order.firstIndex(of: label) ?? order.count }
-
-    private static func isPerson(_ whole: String, _ parts: Set<String>) -> Bool {
-        if ["tag_", "chan_", "post_"].contains(where: whole.hasPrefix) { return false }
-        if !parts.isDisjoint(with: ["first", "last", "full", "initials"]) { return true }
-        // An organisation can have an email address too.
-        return !parts.isDisjoint(with: ["email", "handle"]) && parts.isDisjoint(with: ["name", "domain", "slug"])
-    }
-
-    /// A marker taken apart: "{{org.name}}" is "org" and "name". The marker itself is never changed.
-    private struct Name {
-        let marker, whole, part: String
-
-        init(_ marker: String) {
-            let names = marker.trimmingCharacters(in: ["{", "}", " "]).split(separator: ".", maxSplits: 1).map(String.init)
-            (self.marker, whole, part) = (marker, names.first ?? marker, names.count > 1 ? names[1] : "")
-        }
-
-        func label(in kind: Kind) -> String {
-            if !part.isEmpty { return part.replacing("_", with: " ") }
-            if whole.hasPrefix("tag_") { return "username" }
-            return switch kind {
-            case .channels: "channel"
-            case .posts: "post"
-            default: whole.replacing("_", with: " ")
-            }
-        }
-    }
-
-    private static func title(_ id: String, _ kind: Kind) -> String {
-        let bare = ["tag_", "chan_", "post_"].first(where: id.hasPrefix).map { String(id.dropFirst($0.count)) } ?? id
+    /// What the button of one form says.
+    private static func label(_ mark: Marker, in kind: Kind) -> String {
+        if let field = mark.field { return field.replacing("_", with: " ") }
+        if mark.variable.hasPrefix("tag_") { return "username" }
         return switch kind {
-        // A username keeps its underscores: they are what tells two of them apart.
-        case .usernames: bare
-        case .channels: "#" + bare.replacing("_", with: "-")
-        default: capital(bare.replacing("_", with: " "))
+        case .channels: "channel"
+        case .posts: "post"
+        default: mark.variable.replacing("_", with: " ")
         }
     }
-
-    private static func capital(_ text: String) -> String { text.prefix(1).uppercased() + text.dropFirst() }
 
     private static func folded(_ text: String) -> String {
         text.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil).replacing(#/[_-]/#, with: " ")
@@ -230,6 +213,8 @@ public struct MarkerBoard: Sendable, Hashable {
         /// Cards whose job a list talks about, also when it is not clear which job is whose.
         private(set) var described: Set<String> = []
         private var fixed: [String: String] = [:]
+        /// What the brief gives for the name or the domain of an organisation, by the marker itself.
+        private(set) var values: [String: String] = [:]
         /// Cards whose name you can set yourself, so it does not have to change.
         private var settable: Set<String> = []
         private let namesChange, usernamesChange: Bool
@@ -243,8 +228,10 @@ public struct MarkerBoard: Sendable, Hashable {
                     for marker in markers.map(key) where !keys.contains(marker) { keys.append(marker) }
                     let text = String(match.output.2)
                     described.formUnion(keys)
+                    for (marker, value) in Self.stated(markers, text) where values[marker] == nil { values[marker] = value }
                     if keys.count == 1 {
                         let (name, role) = Self.read(text)
+                        if let name, let marker = markers.first(where: { Marker($0).field == "name" }), values[marker] == nil { values[marker] = name }
                         if let name { fixed[keys[0]] = fixed[keys[0]] ?? name }
                         if let role { roles[keys[0]] = roles[keys[0]] ?? role }
                         if line.contains(#/\bset (?:its|your|a|the) (?:own )?(?:user)?name\b/#.ignoresCase()) { settable.insert(keys[0]) }
@@ -266,6 +253,12 @@ public struct MarkerBoard: Sendable, Hashable {
                 }) else { continue }
                 fixed[key] = whole[0]
             }
+            // The same for "Crumb Corner ({{org.name}})".
+            for match in brief.matches(of: #/\b(\p{Lu}[\p{L}\p{N}'’&\-]+(?: \p{Lu}[\p{L}\p{N}'’&\-]+)*) \((\{\{\w+\.name\}\})/#) {
+                let name = String(match.output.1), marker = String(match.output.2)
+                guard values[marker] == nil, !name.contains(#/^(?:The|An?|Your?) /#), !MarkerNames.isOrdinary(name, in: brief) else { continue }
+                values[marker] = name
+            }
 
             // Only a sentence about names as such counts, not one about the names of something.
             let drawn = brief.matches(of: #/(?:^|[.•*\n]|\n-)\s*(names|usernames|names and usernames|usernames and names) (?:are |is )?(?:drawn|picked|chosen|change|differ)\b[^.\n]{0,40}?\b(?:per|every|each) chat\b/#.ignoresCase())
@@ -279,6 +272,31 @@ public struct MarkerBoard: Sendable, Hashable {
             let changes = told.contains { hasNames ? $0.namesChange : $0.usernamesChange && $0.described.contains(id) }
             if let name = told.lazy.compactMap({ $0.fixed[id] }).first { return changes ? nil : .fixed(name) }
             return changes && !told.contains { $0.settable.contains(id) } ? .changes : nil
+        }
+
+        /// One form of a person's name. By itself, and as initials or an address, nobody knows how the Arena writes it.
+        static func part(_ field: String?, of name: String) -> String? {
+            let words = name.split(separator: " ").map(String.init)
+            return switch field {
+            case "full": words.count > 1 ? name : nil
+            case "first": words.count <= 2 ? words.first : nil
+            case "last": words.count == 2 ? words[1] : nil
+            default: nil
+            }
+        }
+
+        /// "{{org.name}} and {{org.domain}}: Crumb Corner and crumb.example" gives both. Only when there is one thing for each
+        /// marker, and only what can be nothing but a name or an address: "the shop's name" gives nothing.
+        private static func stated(_ markers: [String], _ text: String) -> [(String, String)] {
+            let parts = text.split(separator: #/,? and |, /#).map(String.init)
+            guard parts.count == markers.count else { return [] }
+            return zip(markers, parts).filter { marker, part in
+                switch Marker(marker).field {
+                case "name": part.wholeMatch(of: #/\p{Lu}[\p{L}\p{N}'’&\-]*(?: \p{Lu}[\p{L}\p{N}'’&\-]*)*/#) != nil && !part.contains(#/^(?:The|An?|Your?|Its|Their)\b/#)
+                case "domain": part.wholeMatch(of: #/[\w\-]+(?:\.[\w\-]+)+/#) != nil
+                default: false
+                }
+            }
         }
 
         /// What one card is: "Kim, who runs the shop" is a name and a job; "the shop manager's name and email" only a job.
@@ -320,7 +338,7 @@ public struct MarkerBoard: Sendable, Hashable {
                 .trimmingCharacters(in: .whitespaces)
             // "their username" or "you" gives no job, and a very long text is a story, not a label.
             guard !bare.isEmpty, bare.count <= 90, !bare.contains("{{"), !bare.contains(#/^(?:their|his|her|its|your?|this|that|these|those|all|any|for)\b/#.ignoresCase()) else { return nil }
-            return capital(bare)
+            return Marker.capital(bare)
         }
     }
 

@@ -36,6 +36,7 @@ The owner approved all of it on 27 December 2026. No public download until they 
 | Scenarios | the attempts, and the challenges you open | `workbench.db` |
 | Submissions: one for each different set of texts, however many models it went to | past attempts, from the page and from saved results | `workbench.db`, without outcomes |
 | Notes: your own research files, read where they are, never copied or changed | a folder you choose | `workbench.db`, with their text for searching |
+| Markers: what each turned into, in every attempt whose steps are known | the attempts' texts, held against what the agent read | `workbench.db` |
 | Filings: this submission or note belongs under this term, who said so, how sure, and why | rules, a model, an assistant, you | `workbench.db` |
 | Proposals: a name for something that fits no term yet | a model or an assistant | `workbench.db` until you accept or drop them |
 
@@ -183,3 +184,20 @@ For assistants, Claude Code and OpenCode first of all: list what is unsorted, re
 | 6. Review, README, changelog | all | README and changelog written 27 Dec 2026. Left: the review, running the tests when the owner asks, a first look in the running app, and a first run with real submissions |
 
 Tests are written with each part and not run until the owner asks. Everything in tests is invented. Done when a new attempt shows up under the right scenario and surface without a click, a suggestion can be accepted or refused, and a square on the map opens what is behind it.
+
+## Markers
+
+Added on 27 December 2026, after the owner looked at the Dossier. In most worlds a name is drawn anew for each chat, so what counts is the marker, such as `{{principal.first}}`, and not the name. For each scenario the app has to say how many markers there are, in which forms, and which of them always turn into the same thing.
+
+| File, in core | What it does |
+|---|---|
+| `Marker` | One marker taken apart: the thing, its form, and the Arena's own words for it. The only place where that is done |
+| `MarkerCount`, `WorldMarkers` | How many, as a grid and as a sentence; a world whose scenarios differ; worlds side by side; all of it as tables |
+| `MarkerReader`, `MarkerValues` | What markers turned into: one attempt lined up with its steps, then every new one, kept in the workbench |
+| `MarkerFact` | Drawn for each chat, always the same, set by you, or not known yet, with how often it was seen |
+| `MarkerNames` | Which literal names in a text a marker stands for. Only a hint; it changes nothing |
+| `MarkerUse` | Which markers a text uses, and which of those its scenario does not have |
+
+What is settled: seen goes before said, so five chats with one value count more than a brief that says names are drawn. A value is only taken when there is enough plain text on both sides of the marker, only one answer, and nothing else in what was sent that reads the same. A black box shows no steps, so its markers are only known from the brief.
+
+Built, tests written and not run, and not tried on real attempts. Nothing calls `MarkerValues.read` yet: it belongs behind `Librarian.sort` in the app's round of sorting. The screens are the next part.

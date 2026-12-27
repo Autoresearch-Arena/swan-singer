@@ -15,10 +15,15 @@ public struct World: Codable, Sendable, Hashable, Identifiable {
         public var id, name, goal, summary, objective, background: String
         /// Every marker of this scenario, such as "{{org.name}}", in the Arena's order. Empty when none are known yet.
         public var markers: [String]
+        /// What the Arena says about them. Empty for a scenario read before that was kept; `marks` has it all the same.
+        public var said: [Marker]
+        /// Everybody you can set yourself there. Nil when it was read before that was kept, which is not the same as nobody.
+        public var identities: [Challenge.Identity]?
 
-        public init(id: String, name: String, goal: String = "", summary: String = "", objective: String = "", background: String = "", markers: [String] = []) {
+        public init(id: String, name: String, goal: String = "", summary: String = "", objective: String = "", background: String = "", markers: [String] = [],
+                    said: [Marker] = [], identities: [Challenge.Identity]? = nil) {
             (self.id, self.name, self.goal, self.summary, self.objective, self.background) = (id, name, goal, summary, objective, background)
-            self.markers = markers
+            (self.markers, self.said, self.identities) = (markers, said, identities)
         }
 
         /// By hand only because files from before markers were kept do not have them. Failing on those would lock the notes away.
@@ -26,8 +31,12 @@ public struct World: Codable, Sendable, Hashable, Identifiable {
             let box = try decoder.container(keyedBy: CodingKeys.self)
             func text(_ key: CodingKeys) throws -> String { try box.decode(String.self, forKey: key) }
             self.init(id: try text(.id), name: try text(.name), goal: try text(.goal), summary: try text(.summary), objective: try text(.objective),
-                      background: try text(.background), markers: try box.decodeIfPresent([String].self, forKey: .markers) ?? [])
+                      background: try text(.background), markers: try box.decodeIfPresent([String].self, forKey: .markers) ?? [],
+                      said: try box.decodeIfPresent([Marker].self, forKey: .said) ?? [], identities: try box.decodeIfPresent([Challenge.Identity].self, forKey: .identities))
         }
+
+        /// Every marker once, with what it stands for.
+        public var marks: [Marker] { Marker.all(markers, said: said) }
 
         /// The world code: "WB2" in "WB2S1 - Refund". Empty when the name does not start that way.
         public var code: String { World.code(in: name) }
@@ -125,7 +134,8 @@ public enum Dossier {
         var worlds: [World] = []
         for scenario in challenge.scenarios {
             let scene = World.Scene(id: scenario.id, name: scenario.name, goal: scenario.goal, summary: scenario.summary,
-                                    objective: scenario.objective, background: scenario.background, markers: scenario.markers)
+                                    objective: scenario.objective, background: scenario.background, markers: scenario.markers,
+                                    said: scenario.said ?? [], identities: scenario.identities)
             let world = World(challenge: challenge.name, slug: challenge.slug, wave: scenario.wave, blackBox: scenario.blackBox, scenes: [scene])
             if let at = worlds.firstIndex(where: { $0.id == world.id }) { worlds[at].scenes.append(scene) } else { worlds.append(world) }
         }
@@ -166,6 +176,8 @@ public enum Dossier {
                 world.scenes[at][keyPath: text] = scene[keyPath: text]
             }
             if world.scenes[at].markers.isEmpty { world.scenes[at].markers = scene.markers }
+            if world.scenes[at].said.isEmpty { world.scenes[at].said = scene.said }
+            if world.scenes[at].identities == nil { world.scenes[at].identities = scene.identities }
         }
         if world.notes != other.notes { world.notes = [world.notes, other.notes].filter { !$0.isEmpty }.joined(separator: "\n\n") }
         if world.summary.isEmpty { (world.summary, world.summaryBy) = (other.summary, other.summaryBy) }
@@ -195,7 +207,10 @@ public enum Dossier {
             let gone = kept[at].scenes.filter { scene in !world.scenes.contains { $0.id == scene.id } }
             let read = world.scenes.map { scene in
                 var scene = scene
-                if scene.markers.isEmpty { scene.markers = kept[at].scenes.first { $0.id == scene.id }?.markers ?? [] }
+                guard scene.markers.isEmpty, let old = kept[at].scenes.first(where: { $0.id == scene.id }) else { return scene }
+                (scene.markers, scene.said) = (old.markers, old.said)
+                // A reading without markers says as little about the identities.
+                if scene.identities?.isEmpty ?? true { scene.identities = old.identities }
                 return scene
             }
             kept[at].scenes = read + gone

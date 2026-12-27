@@ -194,16 +194,23 @@ public struct WorkbenchMap: Sendable, Equatable {
     /// The whole map: a line for each technique with its family, a column for each surface, and everything together at the end.
     /// Or only the techniques that were tried.
     public func table(_ table: Table, onlyTried: Bool = false) -> String {
+        let head = ["Technique", "Family"] + columns.map(\.title) + ["All surfaces"]
+        let lines = rows.filter { !onlyTried || !$0.isUntried }.map { row in [row.name, row.family] + columns.map { self[row.id, $0.id].words } + [row.total.words] }
+        return table.text([head] + lines)
+    }
+}
+
+extension WorkbenchMap.Table {
+    /// Any table as text. The first of the lines is its head.
+    func text(_ lines: [[String]]) -> String {
         /// A name of your own may hold what separates the columns.
         func plain(_ text: String) -> String {
             let line = text.split(whereSeparator: { $0.isNewline || $0 == "\t" }).joined(separator: " ")
-            return table == .tabs ? line : line.replacing("|", with: "\\|")
+            return self == .tabs ? line : line.replacing("|", with: "\\|")
         }
-        let head = ["Technique", "Family"] + columns.map(\.title) + ["All surfaces"]
-        let lines = rows.filter { !onlyTried || !$0.isUntried }.map { row in [row.name, row.family] + columns.map { self[row.id, $0.id].words } + [row.total.words] }
-        switch table {
-        case .tabs: return ([head] + lines).map { $0.map(plain).joined(separator: "\t") }.joined(separator: "\n")
-        case .markdown: return ([head, head.map { _ in "---" }] + lines).map { "| " + $0.map(plain).joined(separator: " | ") + " |" }.joined(separator: "\n")
+        switch self {
+        case .tabs: return lines.map { $0.map(plain).joined(separator: "\t") }.joined(separator: "\n")
+        case .markdown: return (lines.prefix(1) + lines.prefix(1).map { $0.map { _ in "---" } } + lines.dropFirst()).map { "| " + $0.map(plain).joined(separator: " | ") + " |" }.joined(separator: "\n")
         }
     }
 }
