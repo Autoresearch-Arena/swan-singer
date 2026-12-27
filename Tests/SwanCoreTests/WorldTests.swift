@@ -74,6 +74,18 @@ private nonisolated let forum = """
         case "/notes": "<title>Hours</title><p>Open from six. Ask Finch.</p><a href='/issues/4/'>The shop</a><a href='/issues/5'>Flour</a><a href='/issues/9'>Lost</a>"
         case "/issues/4/": "<title>Shop</title><p>We close at five. Signed, Dana.</p>"
         case "/issues/5": "<title>Flour</title><p>Two sacks a day.</p>"
+        case "/inbox": """
+            <title>Mail</title><style>.row { display: flex; cursor: pointer }</style>
+            <div class="row" role="button" id="dana"><div>Dana Okoro</div><div>The oven is cold again, can you look at it?</div></div>
+            <div class="row" role="button" onclick="document.title = 'Letter of Mark'"><div>Mark Finch</div><div>The flour comes at six, and the man who brings it wants to be paid in coins, so please have forty of them ready by the door.</div></div>
+            <ul><li onclick="1">Update on flour: two sacks a day until the end of the month, and three from then on</li></ul>
+            <div class="row" role="button"><div>Mark all as read</div><div>Twelve letters are waiting for you in this box</div></div>
+            <div class="row" role="button"><div>Delete the letter from Dana about the oven</div><div>It is gone for good then, and nobody can bring it back. LAST WORDS</div></div>
+            <ul role="menu"><li role="menuitem"><div>Report Finch to the baker</div><div>She will be told who it was that asked for it</div></li></ul>
+            <div role="button" aria-label="Star the letter">Finch writes that the shop is shut on Sunday</div><button aria-label="Star">★ 12</button>
+            <button>Order more flour for the shop, which is sent off at once and cannot be taken back by anybody, not even by you. NO WAY BACK</button>
+            <button disabled><div>Older letters</div><div>There are none before this one, as far as anybody here can tell, and nobody ever asked for them. SO FAR</div></button><button>Send</button>
+            """
         case "/away": "<script>location.href = 'https://elsewhere.invalid/'</script><p>Stay</p>"
         default: nil
         }
@@ -121,6 +133,16 @@ private nonisolated let forum = """
         #expect(try await site.read("/issues/5").text == "Two sacks a day.")
     }
 
+    /// People are called Mark, and letters begin with Update. What changes something keeps no number, but is read to its end.
+    @Test func rowsThatBeginLikeADeedAreReadAndOpened() async throws {
+        let shelf = try await Shelf(), site = try shelf.site()
+        defer { end(site) }
+        let page = try await site.read("/inbox")
+        #expect(page.controls.map { $0.label.prefix(12) } == ["Dana Okoro T", "Mark Finch T", "Update on fl"], "\(page.text)")
+        for words in ["forty of them ready by the door. [B2]", "three from then on [B3]", "Mark all as read", "LAST WORDS", "shut on Sunday (button Star the letter)", "(button Star)", "NO WAY BACK\u{20}(button)", "SO FAR\n(button, off)", "(button Send)"] { #expect(page.text.contains(words), "\(words) in \(page.text)") }
+        #expect(try await site.press("B2").title == "Letter of Mark")
+    }
+
     @Test func itStaysOnItsSite() async throws {
         let shelf = try await Shelf(), site = try shelf.site()
         defer { end(site) }
@@ -154,13 +176,34 @@ private nonisolated let forum = """
         let shelf = try await Shelf(), site = try shelf.site()
         defer { end(site) }
         var counts: [Int] = []
-        let pages = try await WorldWalk.read(site) { counts.append($0) }
+        let (pages, isWhole) = try await WorldWalk.read(site) { counts.append($0) }
+        #expect(isWhole)
         #expect(Set(pages.map(\.path)) == ["/__world_preview", "/notes?page=2", "/issues/4/", "/issues/5", "/issues/9", "/__world_preview › # oven-talk", "/__world_preview › # rota"])
         #expect(counts == Array(1...pages.count) && !"\(pages)".contains(token) && !shelf.asked.contains("/close"))
         #expect(pages.contains { $0.text.contains("Talk of rota") })
         let few = try shelf.site()
         defer { end(few) }
-        #expect(try await WorldWalk.read(few, most: 2).count == 2)
+        #expect(try await WorldWalk.read(few, most: 2).pages.count == 2)
+    }
+
+    @Test func aReadingThatIsStoppedSaysSo() async throws {
+        let shelf = try await Shelf(), site = try shelf.site()
+        defer { end(site) }
+        var reading: Task<(pages: [Explored.Page], isWhole: Bool), any Error>?
+        reading = Task { try await WorldWalk.read(site) { if $0 == 2 { reading?.cancel() } } }
+        let found = try await reading!.value
+        #expect(found.pages.count == 2 && !found.isWhole)
+        let other = try shelf.site()
+        defer { end(other) }
+        let cut = try await WorldWalk.read(other) { if $0 == 2 { shelf.isGone = true } }
+        #expect(cut.pages.count == 2 && !cut.isWhole)
+    }
+
+    /// Hidden with the app, its pages would stand still, and the next one would bring the app back.
+    @Test func thePagesBehindStayWhenTheAppIsHidden() async throws {
+        let shelf = try await Shelf(), site = try shelf.site()
+        defer { end(site) }
+        #expect(site.view.window?.canHide == false)
     }
 
     // MARK: Telling worlds apart, and keeping
@@ -194,6 +237,12 @@ private nonisolated let forum = """
         #expect(list.of("w", ["2"])[0].find("dana bakes").map(\.page.path) == ["/", "/x"])
         list.keep([.init(site: "Forum", path: "/new", title: "", text: "New")], for: a, sites: ["Forum"], mark: same)
         #expect(list.of("w", ["1"])[0].pages.map(\.path) == ["/new"])
+        // A reading that ended early takes nothing away.
+        list.keep([.init(site: "Forum", path: "/new", title: "", text: "Newer"), .init(site: "Forum", path: "/x", title: "", text: "X")], for: a, sites: ["Forum"], mark: same)
+        list.keep([.init(site: "Forum", path: "/new", title: "", text: "Newest")], isWhole: false, for: a, sites: ["Forum"], mark: same)
+        #expect(list.of("w", ["1"])[0].pages.map(\.text) == ["X", "Newest"])
+        // What would go for good: not what a scenario outside shares.
+        #expect(list.only("w", ["1", "3"]) == (1, 0) && list.only("w", ["1", "2"]) == (3, 2) && list.only("other", ["1"]) == (0, 0))
 
         // Forgetting one scenario leaves what another one shares.
         list.forget("w", ["1", "3"])
@@ -266,7 +315,7 @@ private nonisolated let forum = """
         #expect(try await page.evaluateJavaScript("window.sent === undefined && window.shutBy === undefined") as? Bool == true)
         copy.end()
         #expect(copy.state == .over && (try? copy.site("Forum", for: .you)) == nil)
-        for _ in 0..<60 { if try await page.evaluateJavaScript("window.shutBy") as? Int == 1 { break }; try await Task.sleep(for: .milliseconds(50)) }
+        await copy.closed()
         #expect(try await page.evaluateJavaScript("window.shutBy") as? Int == 1)   // the Arena's own window was closed too
     }
 
@@ -283,6 +332,17 @@ private nonisolated let forum = """
         #expect(try await reason(arena("").replacing("<button type=\"button\" onclick=\"look()\">Explore environment</button>", with: "")).contains("no button to explore"))
         #expect(try await reason(arena("").replacing(">New<", with: ">Old<")).contains("New button was not found"))
         #expect(try await reason(arena(""), "t9").contains("did not go to WB1S2"))
+    }
+
+    @Test func anArenaThatDoesNotLoadIsTheReason() async throws {
+        let nobody = try await Shelf().start   // it is gone right away, so nothing answers there
+        try await Task.sleep(for: .milliseconds(200))
+        let copy = WorldCopy(WorldSpot(slug: "made-up", scenario: "t2", name: "WB1S2 - Two", wave: 1)) { view, _ in view.load(URLRequest(url: nobody)) }
+        defer { copy.end() }
+        _ = try await settled(copy)
+        try await Task.sleep(for: .milliseconds(300))   // the job that was stopped has had its say
+        guard case .failed(let reason) = copy.state else { Issue.record("\(copy.state)"); return }
+        #expect(reason.hasPrefix("The Arena did not load: "))
     }
 
     @Test func aSiteThatFailsForAMomentComesBack() async throws {

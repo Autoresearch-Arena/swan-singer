@@ -180,6 +180,7 @@ private struct WorldList: View {
 private struct WorldPage: View {
     let model: DossierModel
     let world: World
+    @State private var isForgetting = false
     @Environment(Desk.self) private var desk
 
     var body: some View {
@@ -196,7 +197,7 @@ private struct WorldPage: View {
                 ExploreMenu(world: world)
                 SendMenu(text: world.text, screen: .dossier, from: nil)
                 Button("Copy") { Clipboard.copy(world.text) }
-                Menu("More") { Button("Forget This World", role: .destructive) { model.forget(world.id); desk.explore.forget(world) } }.fixedSize()
+                Menu("More") { Button("Forget This World", role: .destructive) { isForgetting = true } }.fixedSize()
             }
             Palette.line.frame(height: 1)
             ProblemBar(text: model.problem)
@@ -229,6 +230,12 @@ private struct WorldPage: View {
             .id(world.id)   // a new world starts at the top
         }
         .background(Palette.ground)
+        .confirmationDialog("Forget \(world.title)?", isPresented: $isForgetting) {
+            Button("Forget This World", role: .destructive) { model.forget(world.id); desk.explore.forget(world) }
+        } message: {
+            // `world` comes here without your notes.
+            Text(desk.explore.farewell(world, hasNotes: !model.notes(of: world.id).trimmingCharacters(in: .whitespacesAndNewlines).isEmpty))
+        }
     }
 }
 

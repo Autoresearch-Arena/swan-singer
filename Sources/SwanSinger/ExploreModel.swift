@@ -13,7 +13,11 @@ final class ExploreModel: NSObject, NSWindowDelegate {
     /// The Arena allows three at a time.
     static let most = 3
     /// Reading all pages: the site it is at and how many it has, or what came of it.
-    struct Reading: Equatable { var site = "", count = 0, before = 0; var total: Int { before + count } }
+    struct Reading: Equatable {
+        /// `all` are the sites it reads, one after the other.
+        var site = "", all: [String] = [], count = 0, before = 0
+        var total: Int { before + count }
+    }
 
     @ObservationIgnored weak var desk: Desk?
     private(set) var copies: [WorldSpot.ID: WorldCopy] = [:]
@@ -24,6 +28,8 @@ final class ExploreModel: NSObject, NSWindowDelegate {
     private(set) var readings: [WorldSpot.ID: Reading] = [:]
     /// The last thing that happened in each window.
     private(set) var said: [WorldSpot.ID: String] = [:]
+    /// What came of the last reading of each site, until an assistant has been told.
+    @ObservationIgnored private var outcomes: [WorldSpot.ID: [String: String]] = [:]
     @ObservationIgnored private var jobs: [WorldSpot.ID: Task<Void, Never>] = [:]
     @ObservationIgnored private var windows: [WorldSpot.ID: NSWindow] = [:]
     @ObservationIgnored private var tidying: Task<Void, Never>?
@@ -86,7 +92,14 @@ final class ExploreModel: NSObject, NSWindowDelegate {
     private func drop(_ spot: WorldSpot) {
         jobs.removeValue(forKey: spot.id)?.cancel()
         copies.removeValue(forKey: spot.id)?.end()
-        (readings[spot.id], said[spot.id], refused[spot.id]) = (nil, nil, nil)
+        (readings[spot.id], said[spot.id], refused[spot.id], outcomes[spot.id]) = (nil, nil, nil, nil)
+    }
+    /// Before the app goes away: every copy at once, until the Arena's windows for them are closed. What a reading has so far is kept.
+    func endAll() async {
+        jobs.values.forEach { $0.cancel() }
+        let all = copies.values.map(\.self)
+        all.forEach { $0.end() }
+        for copy in all { await copy.closed() }
     }
 
     func windowWillClose(_ notification: Notification) {
@@ -110,17 +123,23 @@ final class ExploreModel: NSObject, NSWindowDelegate {
 
     // MARK: Keeping what was found
 
+    /// The newest thing always shows, so what your page said before it goes.
+    private func say(_ text: String?, _ copy: WorldCopy) {
+        guard copies[copy.spot.id] === copy else { return }
+        said[copy.spot.id] = text
+        copy.hush()
+    }
+
     /// The page you see, as text.
     func saveSeen(_ site: WorldSite, of copy: WorldCopy) {
-        let id = copy.spot.id
-        said[id] = "Saving what you see"
+        say("Saving what you see", copy)
         Task {
             do {
                 let page = try await site.read(withNumbers: false)
                 guard !page.text.isEmpty else { throw EngineError(message: "This page has no text to save.") }
                 try await keep(Explored.Note(by: "You", site: site.name, path: page.path, text: page.text), from: copy)
-                if copies[id] === copy { said[id] = "Saved in the Dossier, under Found in its world." }
-            } catch { if copies[id] === copy { said[id] = "Not saved. \(error.localizedDescription)" } }
+                say("Saved in the Dossier, under Found in its world.", copy)
+            } catch { say("Not saved. \(error.localizedDescription)", copy) }
         }
     }
 
@@ -131,8 +150,17 @@ final class ExploreModel: NSObject, NSWindowDelegate {
         return list.worlds.first { $0.notes.contains { $0.id == note.id } }?.spots ?? []
     }
     func remove(note: UUID) { try? change { $0.remove(note: note) } }
-    func removePages(of world: UUID) { try? change { $0.removePages(of: world) } }
-    func forget(_ world: World) { try? change { $0.forget(world.slug, Set(world.scenes.map(\.id))) } }
+    // The pages that an assistant was still to be told of may be gone then.
+    func removePages(of world: UUID) { outcomes = [:]; try? change { $0.removePages(of: world) } }
+    func forget(_ world: World) { outcomes = [:]; try? change { $0.forget(world.slug, Set(world.scenes.map(\.id))) } }
+    /// What to ask before forgetting a world, with everything that goes for good.
+    func farewell(_ world: World, hasNotes: Bool) -> String {
+        let (notes, pages) = list.only(world.slug, Set(world.scenes.map(\.id)))
+        let gone = [hasNotes ? "your own notes about it" : nil, world.summary.isEmpty ? nil : "the summary your model wrote", notes == 0 ? nil : "\(notes) \(notes == 1 ? "note" : "notes") found in its world",
+                    pages == 0 ? nil : "the text of \(pages) \(pages == 1 ? "page" : "pages") read there"].compactMap(\.self)
+        return gone.isEmpty ? "Nothing of yours is in it. It comes back when its challenge is opened again."
+            : "This also deletes \(gone.formatted(.list(type: .and))). The briefs come back when the challenge is opened again, but these do not."
+    }
 
     private func change(_ work: (inout ExploredList) -> Void) throws {
         var new = list
@@ -154,24 +182,36 @@ final class ExploreModel: NSObject, NSWindowDelegate {
     func readAll(_ names: [String], of copy: WorldCopy) {
         let id = copy.spot.id
         guard jobs[id] == nil else { return }
-        readings[id] = Reading(site: names.first ?? "")
-        said[id] = nil
+        readings[id] = Reading(site: names.first ?? "", all: names)
+        for name in names { outcomes[id]?[name] = nil }
+        say(nil, copy)
         jobs[id] = Task { [weak self] in
             let mark = await copy.mark()
-            var pages = 0, trouble: String?
+            var pages = 0, done: [String] = [], isWhole = true, trouble: String?
             for name in names where !Task.isCancelled && copy.isLive {
+                var here = 0, isDone = false, reason: String?
                 do {
-                    self?.readings[id] = Reading(site: name, before: pages)
-                    let found = try await WorldWalk.read(copy.site(name, for: .walk)) { self?.readings[id] = Reading(site: name, count: $0, before: pages) }
-                    pages += found.count
-                    try self?.change { $0.keep(found, for: copy.spot, sites: copy.names, mark: mark) }
-                } catch { trouble = error.localizedDescription }
+                    self?.readings[id] = Reading(site: name, all: names, before: pages)
+                    let found = try await WorldWalk.read(copy.site(name, for: .walk)) { self?.readings[id] = Reading(site: name, all: names, count: $0, before: pages) }
+                    (here, isDone) = (found.pages.count, found.isWhole)
+                    try self?.change { $0.keep(found.pages, isWhole: found.isWhole, for: copy.spot, sites: copy.names, mark: mark) }
+                } catch is CancellationError {} catch { reason = error.localizedDescription }
                 copy.leave(name, for: .walk)
+                pages += here
+                done.append(name)
+                (isWhole, trouble) = (isWhole && isDone, reason ?? trouble)
+                if let self, copies[id] === copy { outcomes[id, default: [:]][name] = Self.outcome(here, [name], isDone, reason) }
             }
             guard let self, copies[id] === copy else { return }
             (jobs[id], readings[id]) = (nil, nil)
-            said[id] = ["Read \(pages) \(pages == 1 ? "page" : "pages"). \(pages == 0 ? "" : "Their text is in the Dossier, where you can search it.")".trimmingCharacters(in: .whitespaces), trouble].compactMap(\.self).joined(separator: " ")
+            say(Self.outcome(pages, done, isWhole && done.count == names.count, trouble), copy)
         }
     }
+    private static func outcome(_ pages: Int, _ sites: [String], _ isWhole: Bool, _ trouble: String?) -> String {
+        ["Read \(pages) \(pages == 1 ? "page" : "pages")\(sites.isEmpty ? "" : " of \(sites.formatted(.list(type: .and)))").", pages == 0 ? nil : "Their text is in the Dossier, where you can search it.",
+         isWhole ? nil : "It ended before everything was read, and took away nothing that was kept before.", trouble].compactMap(\.self).joined(separator: " ")
+    }
+    /// Gives it once, so that asking how far a reading is does not start it again, and asking after that does.
+    func takeOutcome(_ name: String, of copy: WorldCopy) -> String? { outcomes[copy.spot.id]?.removeValue(forKey: name) }
     func stopReading(_ spot: WorldSpot) { jobs[spot.id]?.cancel() }
 }

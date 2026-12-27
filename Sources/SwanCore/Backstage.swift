@@ -36,6 +36,8 @@ public final class Backstage {
         (made.isReleasedWhenClosed, made.hidesOnDeactivate, made.isExcludedFromWindowsMenu) = (false, false, true)
         (made.alphaValue, made.ignoresMouseEvents, made.level) = (0, true, .floating)
         made.collectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle, .fullScreenAuxiliary]
+        // Hidden with the app, the pages would all but stand still, and putting the next one here would bring the whole app back.
+        made.canHide = false
         made.setAccessibilityElement(false)
         window = made
         return made

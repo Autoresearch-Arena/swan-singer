@@ -116,11 +116,13 @@ public struct ExploredList: Codable, Sendable, Equatable {
     public mutating func keep(_ note: Explored.Note, for spot: WorldSpot, sites: [String], mark: [String]) {
         worlds[place(spot, sites, mark)].notes.insert(note, at: 0)
     }
-    /// Pages of the sites that were read now take the place of those from before; the other sites keep theirs.
-    public mutating func keep(_ pages: [Explored.Page], for spot: WorldSpot, sites: [String], mark: [String], now: Date = .now) {
+    /// Pages of the sites that were read now take the place of those from before; the other sites keep theirs. `isWhole` is false for
+    /// a reading that ended early: then only the same pages are replaced, and the ones it did not come to stay.
+    public mutating func keep(_ pages: [Explored.Page], isWhole: Bool = true, for spot: WorldSpot, sites: [String], mark: [String], now: Date = .now) {
         guard !pages.isEmpty else { return }
-        let at = place(spot, sites, mark), new = Set(pages.map(\.site))
-        worlds[at].pages = worlds[at].pages.filter { !new.contains($0.site) } + pages
+        func key(_ page: Explored.Page) -> [String] { isWhole ? [page.site] : [page.site, page.path] }
+        let at = place(spot, sites, mark), new = Set(pages.map(key))
+        worlds[at].pages = worlds[at].pages.filter { !new.contains(key($0)) } + pages
         worlds[at].read = now
     }
 
@@ -136,6 +138,11 @@ public struct ExploredList: Codable, Sendable, Equatable {
     public mutating func forget(_ slug: String, _ scenarios: Set<String>) {
         for at in worlds.indices { worlds[at].spots.removeAll { $0.slug == slug && scenarios.contains($0.scenario) } }
         tidy()
+    }
+    /// How much `forget` would delete for good.
+    public func only(_ slug: String, _ scenarios: Set<String>) -> (notes: Int, pages: Int) {
+        let gone = worlds.filter { $0.spots.allSatisfy { $0.slug == slug && scenarios.contains($0.scenario) } }
+        return (gone.reduce(0) { $0 + $1.notes.count }, gone.reduce(0) { $0 + $1.pages.count })
     }
     private mutating func tidy() { worlds.removeAll { $0.spots.isEmpty || $0.notes.isEmpty && $0.pages.isEmpty } }
 }
