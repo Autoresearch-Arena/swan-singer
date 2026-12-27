@@ -28,8 +28,8 @@ public enum Librarian {
 
     /// Sorts what is new among `attempts`, which should be all there are: which models a text went to is read from them.
     /// `repository` is the folder of results you save yourself, as in PastAttempts. Next to free when nothing is new.
-    /// Can be cancelled; the scenarios that were done stay done. `progress` gets how many of the new attempts are done, and
-    /// how many there are.
+    /// Can be cancelled; the scenarios that were done stay done. `progress` gets how many attempts are done, and how
+    /// many there are to look at: the new ones, and those that are looked at again.
     @discardableResult public static func sort(_ attempts: [PastAttempt], from past: PastAttempts, savedIn repository: URL?, into store: WorkbenchStore,
                                                progress: (_ done: Int, _ of: Int) -> Void = { _, _ in }) throws -> Sorted {
         try sort(attempts, into: store, progress: progress) { past.details(of: $0, in: $1, savedIn: repository) }
@@ -111,8 +111,8 @@ public enum Librarian {
                         all[id] = one
                         sorted.attempts += 1
                     }
-                    done += some.count { olds[$0.id] == nil }
-                    progress(done, fresh.count)
+                    done += some.count
+                    progress(done, fresh.count + open.count)
                 }
                 // Only once it is written. When it is stopped before that, all of this scenario is read again.
                 func remember() { store.looked.withLock { $0.merge(looks) { $1 } } }
@@ -127,7 +127,9 @@ public enum Librarian {
                 remember()
             }
             try forgetDoubles()
-            if !isRenewed { try store.renewed() }
+            // Not while some are out of reach, as when the disk with the saved results is not there. The others of the same text have
+            // another id now, and what you decided about it only goes along with the last one.
+            if !isRenewed, Set(olds.keys).isSubset(of: attempts.lazy.map(\.id)) { try store.renewed() }
             return sorted
         }
     }

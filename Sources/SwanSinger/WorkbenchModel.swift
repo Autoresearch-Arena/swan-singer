@@ -169,7 +169,8 @@ final class WorkbenchModel {
         // An earlier version read the results folder when none was chosen.
         let place = place, folder = folder ?? results(), task = Task.detached {
             let store = try WorkbenchStore(folder: place)
-            if let folder { try store.settleNotes(in: folder) }
+            // When that fails nothing is lost, and it is tried again at the next start. What is wrong with the file shows by itself.
+            if let folder { try? store.settleNotes(in: folder) }
             return store
         }
         opening = task

@@ -200,7 +200,7 @@ What came out differently when the same review was mended, in the app:
 
 What a last look at those mends added:
 
-1. **A `workbench.db` of the version before is renewed once.** Every attempt in it is looked at again, because some submissions have other ids now, and what was decided goes along. The table `renewed` says that this is done. It is no step of the layout, so it does not matter which steps are added before or after it.
+1. **A `workbench.db` of the version before is renewed once.** Every attempt in it is looked at again, because some submissions have other ids now, and what was decided goes along. The table `renewed` says that this is done, which is only when no attempt was out of reach. It is no step of the layout, so it does not matter which steps are added before or after it.
 2. **Notes of that version** went by their path in the folder. `WorkbenchStore.settleNotes` gives them the ids of today, with the folder that was read then, before anything else is done.
 3. **A scenario that is there twice**, by its name and by the id from saved results, is joined at the next sorting, whenever that is.
 4. **A submission can go while a model reads it,** because the chat went on. Its answer is left out and the run goes on. A proposed name can be accepted when some of its submissions are gone.

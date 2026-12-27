@@ -65,7 +65,7 @@ private struct WorkBar: View {
 
     private var words: (String, Int, Int)? {
         switch bench.work {
-        case .sorting(let done, let all): ("Sorting new attempts", done, all)
+        case .sorting(let done, let all): ("Sorting attempts", done, all)
         case .reading(let done, let all): ("Reading your notes", done, all)
         case nil: nil
         }

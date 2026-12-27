@@ -101,7 +101,7 @@ private func store() throws -> WorkbenchStore { try WorkbenchStore(folder: tempo
     do {
         let store = try WorkbenchStore(folder: folder)
         var batch = WorkbenchStore.Batch()
-        batch.submissions = [Submission(id: "submission-earlier", scenario: scenario, places: ["email_to_buyer"], attempts: ["t1"])]
+        batch.submissions = [Submission(id: "submission-earlier", scenario: scenario, places: ["email_to_buyer"], attempts: ["t1", "t3"])]
         batch.filings = [Filing(.submission("submission-earlier"), under: "technique-song", by: .you, state: .filed)]
         try store.add(batch)
         #expect(try store.isRenewed())   // a new file is as it should be from the start
@@ -114,19 +114,22 @@ private func store() throws -> WorkbenchStore { try WorkbenchStore(folder: tempo
         asked = []
         return try Librarian.sort(ids.map { attempt($0) }, into: store) { ids, _ in
             asked += ids
-            return Dictionary(uniqueKeysWithValues: ids.map { ($0, detail([box(heron)] + ($0 == "t1" ? [box("false", field: "public")] : []))) })
+            return Dictionary(uniqueKeysWithValues: ids.map { ($0, detail([box(heron)] + ($0 == "t2" ? [] : [box("false", field: "public")]))) })
         }
     }
     var store = try WorkbenchStore(folder: folder)
     // Nothing was looked at while there are no attempts, so it is not done with then.
     #expect(try sort([], into: store) == Librarian.Sorted() && !store.isRenewed())
-    // The same text sent once more is the same submission, and what you said about it is there.
+    // The same text sent once more is the same submission. One attempt is out of reach, and what you said stays with it for now.
     _ = try sort(["t1", "t2"], into: store)
     let one = try #require(try store.submission(ofAttempt: "t1"))
-    #expect(try store.submissions().count == 1 && Set(one.attempts) == ["t1", "t2"] && one.id != "submission-earlier" && store.isRenewed())
+    #expect(try Set(one.attempts) == ["t1", "t2"] && one.id != "submission-earlier" && store.submission("submission-earlier")?.attempts == ["t3"] && !store.isRenewed())
+    // It is back, and then all of it is one, with what you said about it.
+    _ = try sort(["t1", "t2", "t3"], into: store)
+    #expect(try asked == ["t3"] && store.submissions().map(\.id) == [one.id] && store.isRenewed())
     #expect(try store.filings(on: .submission(one.id)).contains { $0.by == .you && $0.term == "technique-song" })
     store = try WorkbenchStore(folder: folder)
-    #expect(try sort(["t1", "t2"], into: store) == Librarian.Sorted() && asked.isEmpty)
+    #expect(try sort(["t1", "t2", "t3"], into: store) == Librarian.Sorted() && asked.isEmpty)
 }
 
 /// The version before made a second scenario when a challenge was opened that saved results had given an id already.

@@ -179,7 +179,7 @@ extension AssistantDesk {
         if !contents.proposals.isEmpty {
             said.append("Names proposed so far, which wait for the user. Use the same one for what is like it:\n" + Self.some(contents.proposals.map { "- \($0.name)\($0.about.isEmpty ? "" : ": \($0.about)")" }))
         }
-        if case .sorting(let done, let all) = bench.work, all > 0 { said.append("Still sorting: \(done) of \(all) new attempts.") }
+        if case .sorting(let done, let all) = bench.work, all > 0 { said.append("Still sorting: \(done) of \(all) attempts.") }
         return said.joined(separator: "\n\n")
     }
 
