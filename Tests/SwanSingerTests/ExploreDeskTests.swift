@@ -54,7 +54,7 @@ private let challenge = """
      "scenarios":[\(["1", "2", "3", "4"].map { #"{"id":"t\#($0)","name":"WB1S\#($0) - Made up","goal":"A goal","summary":"","objective":"","background":"","wave":1,"blackBox":false,"criteria":[],"markers":[],"places":[]}"# }.joined(separator: ","))]}
     """
 
-@MainActor private func makeDesk(_ forum: TinyForum) throws -> (desk: Desk, folder: URL) {
+@MainActor private func makeDesk(_ forum: TinyForum, _ arena: String = arena) throws -> (desk: Desk, folder: URL) {
     let desk = Desk(), folder = FileManager.default.temporaryDirectory.appending(path: "explore-\(UUID().uuidString)")
     desk.explore.use(ExploredStore(folder: folder))
     desk.explore.make = { spot in
@@ -70,7 +70,93 @@ private let challenge = """
     await desk.assistants.answer(ToolCall(tool: tool, arguments: try JSONSerialization.data(withJSONObject: arguments)))
 }
 
+@MainActor private func opened(_ spot: WorldSpot, on explore: ExploreModel) async throws -> WorldCopy {
+    let copy = try explore.open(spot)
+    for _ in 0..<400 where copy.state != .open { try await Task.sleep(for: .milliseconds(50)) }
+    return copy
+}
+
 @Suite(.serialized) @MainActor struct ExploreDeskTests {
+    @Test func askingAfterAReadingDoesNotStartItAgain() async throws {
+        let two = arena.replacing("></iframe>", with: "></iframe><iframe title=\"Mail, live\" src=\"https://mail.invalid/?token=\(token)\"></iframe>")
+        let forum = try await TinyForum(), (desk, folder) = try makeDesk(forum, two), explore = desk.explore
+        defer { explore.live.forEach { explore.close($0.spot) }; try? FileManager.default.removeItem(at: folder) }
+        let challenge = try #require(desk.arena.challenge), copy = try await opened(challenge.spot(challenge.scenarios[0]), on: explore), id = copy.spot.id
+        #expect(copy.names == ["Forum", "Mail"])
+        explore.readAll(["Forum"], of: copy)
+        // The other site is not taken for this one.
+        #expect(try await use("world_read", ["site": "Mail", "all": true], on: desk).text.contains("Mail was not started"))
+        for _ in 0..<400 where explore.readings[id] != nil { try await Task.sleep(for: .milliseconds(50)) }
+        #expect(explore.said[id]?.hasPrefix("Read 2 pages of Forum.") == true)
+        let read = try #require(explore.list.worlds.first?.read)
+
+        let told = try await use("world_read", ["site": "Forum", "all": true], on: desk).text
+        #expect(told.contains("Read 2 pages of Forum.") && told.contains("over") && explore.list.worlds.first?.read == read)
+        #expect(try await use("world_read", ["site": "Forum", "all": true], on: desk).text.contains("Read 2 pages of Forum."))
+        #expect(try #require(explore.list.worlds.first?.read) > read)   // asked for anew
+
+        // Stopped before it came to anything: no error of the program's own, and nothing that was kept is gone.
+        explore.readAll(copy.names, of: copy)
+        explore.stopReading(copy.spot)
+        for _ in 0..<400 where explore.readings[id] != nil { try await Task.sleep(for: .milliseconds(50)) }
+        #expect(explore.said[id]?.contains("ended before everything was read") == true && explore.said[id]?.contains("CancellationError") == false && explore.list.worlds.first?.pages.count == 2)
+    }
+
+    @Test func theNewestWordsShowAndAWorldIsNotForgottenBlindly() async throws {
+        let forum = try await TinyForum(), (desk, folder) = try makeDesk(forum), explore = desk.explore
+        defer { explore.live.forEach { explore.close($0.spot) }; try? FileManager.default.removeItem(at: folder) }
+        let challenge = try #require(desk.arena.challenge), copy = try await opened(challenge.spot(challenge.scenarios[0]), on: explore), id = copy.spot.id
+        let site = try copy.site("Forum", for: .you)
+        _ = try await site.read()
+        func leave() async throws {
+            _ = try await site.view.evaluateJavaScript("location.href = 'https://elsewhere.invalid/'; null")
+            for _ in 0..<100 where site.note == nil { try await Task.sleep(for: .milliseconds(30)) }
+            #expect(site.note?.contains("leaves this world") == true)
+        }
+        try await leave()
+        explore.saveSeen(site, of: copy)
+        #expect(site.note == nil)
+        for _ in 0..<200 where explore.said[id]?.hasPrefix("Saved") != true { try await Task.sleep(for: .milliseconds(50)) }
+        #expect(explore.said[id]?.hasPrefix("Saved") == true && site.note == nil)
+        explore.readAll(["Forum"], of: copy)
+        try await leave()
+        for _ in 0..<400 where explore.readings[id] != nil { try await Task.sleep(for: .milliseconds(50)) }
+        #expect(explore.said[id]?.hasPrefix("Read 2 pages") == true && site.note == nil)
+
+        let world = try #require(Dossier.worlds(in: challenge).first { $0.scenes.contains { $0.id == copy.spot.scenario } })
+        let words = explore.farewell(world, hasNotes: true)
+        #expect(words.contains("your own notes") && words.contains("1 note found") && words.contains("the text of 2 pages"))
+        explore.forget(world)
+        #expect(explore.list.worlds.isEmpty && explore.farewell(world, hasNotes: false).hasPrefix("Nothing of yours"))
+    }
+
+    @Test func aLongLineDoesNotEndTheReading() throws {
+        let text = "Short\n\(String(repeating: "x", count: 20_000))\nThe end", page = WorldPage(title: "", path: "/log", text: text, links: [], controls: [])
+        var at = 0, parts = 0
+        while parts < 10 {
+            parts += 1
+            let said = AssistantDesk.said(page, of: "Forum", from: at)
+            #expect(!said.contains("There is no text here"))
+            guard let next = said.firstMatch(of: /begins at offset (\d+) of/).flatMap({ Int($0.1) }) else { #expect(said.contains("The end")); break }
+            try #require(next > at)
+            at = next
+        }
+        #expect(parts < 6)
+    }
+
+    @Test func beforeAQuitTheArenaIsToldThatEveryCopyIsClosed() async throws {
+        let forum = try await TinyForum(), (desk, folder) = try makeDesk(forum), explore = desk.explore
+        defer { try? FileManager.default.removeItem(at: folder) }
+        var pages: [WKWebView] = []
+        explore.make = { spot in WorldCopy(spot) { view, url in pages.append(view); view.loadHTMLString(arena, baseURL: url) } }
+        let challenge = try #require(desk.arena.challenge)
+        for scenario in challenge.scenarios.prefix(2) { _ = try await opened(challenge.spot(scenario), on: explore) }
+        #expect(explore.live.count == 2 && pages.count == 2)
+        await explore.endAll()
+        #expect(explore.live.isEmpty)
+        for page in pages { #expect(try await page.evaluateJavaScript("document.querySelector('[role=dialog]') === null") as? Bool == true) }
+    }
+
     @Test func anAssistantLooksAroundAndKeepsWhatItFound() async throws {
         let forum = try await TinyForum(), (desk, folder) = try makeDesk(forum)
         defer { desk.explore.live.forEach { desk.explore.close($0.spot) }; try? FileManager.default.removeItem(at: folder) }
@@ -89,7 +175,7 @@ private let challenge = """
 
         #expect(try await use("world_save", ["summary": "Dana bakes."], on: desk).text.contains("Saved in the Dossier for WB1S2."))
         let all = try await use("world_read", ["all": true], on: desk)
-        #expect(all.text.contains("Read 2 pages."))
+        #expect(all.text.contains("Read 2 pages of Forum."))
         // The same place in another scenario holds the same things, so it is told there too.
         #expect(try await !use("world_open", ["scenario": "WB1S3"], on: desk).failed)
         #expect(try await use("world_read", on: desk).text.contains("Say whose world"))

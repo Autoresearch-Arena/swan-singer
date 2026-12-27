@@ -161,6 +161,9 @@ private struct FoundCard: View {
     let found: Explored
     let model: ExploreModel
     @State private var search = ""
+    /// Worked out beside the screen, as many long pages take a while. `words` is what they were found for.
+    @State private var hits: (words: String, found: [Explored.Hit]) = ("", [])
+    private struct Wanted: Equatable { let words: String, read: Date?, pages: Int }
 
     var body: some View {
         BriefCard(emoji: Emoji.explore, title: "Found in its world") {
@@ -181,7 +184,6 @@ private struct FoundCard: View {
                 }
             }
             if !found.pages.isEmpty {
-                let hits = found.find(search)
                 DisclosureGroup("The text of \(found.pages.count) pages\(found.read.map { ", read \(Self.day($0))" } ?? "")") {
                     VStack(alignment: .leading, spacing: 4) {
                         HStack {
@@ -190,20 +192,29 @@ private struct FoundCard: View {
                             DeleteButton(question: "Delete the text of these pages?") { model.removePages(of: found.id) }
                         }
                         .controlSize(.small)
-                        if !search.isEmpty, hits.isEmpty { Text("Nothing found.").foregroundStyle(Palette.quiet) }
-                        ForEach(Array(hits.enumerated()), id: \.offset) { _, hit in
-                            VStack(alignment: .leading, spacing: 0) {
-                                Text(hit.line)
-                                Text("\(hit.page.site) \(hit.page.path)").font(.system(size: 11)).foregroundStyle(Palette.quiet)
+                        if !search.isEmpty {
+                            if hits.found.isEmpty, hits.words == search { Text("Nothing found.").foregroundStyle(Palette.quiet) }
+                            ForEach(Array(hits.found.enumerated()), id: \.offset) { _, hit in
+                                VStack(alignment: .leading, spacing: 0) {
+                                    Text(hit.line)
+                                    Text("\(hit.page.site) \(hit.page.path)").font(.system(size: 11)).foregroundStyle(Palette.quiet)
+                                }
                             }
-                        }
-                        if search.isEmpty { ForEach(Array(found.pages.enumerated()), id: \.offset) { _, page in PageRow(page: page) } }
+                        } else { ForEach(Array(found.pages.enumerated()), id: \.offset) { _, page in PageRow(page: page) } }
                     }
+                }
+                .task(id: Wanted(words: search, read: found.read, pages: found.pages.count)) {
+                    // Not for every letter: the next one stops this.
+                    guard !search.isEmpty else { return hits = ("", []) }
+                    guard (try? await Task.sleep(for: .milliseconds(150))) != nil else { return }
+                    let words = search, new = await Self.find(words, in: found)
+                    if !Task.isCancelled { hits = (words, new) }
                 }
             }
         }
     }
 
+    @concurrent private static func find(_ words: String, in found: Explored) async -> [Explored.Hit] { found.find(words) }
     static func day(_ date: Date) -> String { date.formatted(date: .abbreviated, time: .shortened) }
 }
 
