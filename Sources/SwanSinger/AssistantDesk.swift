@@ -1,4 +1,4 @@
-// Author: Claude Opus 5.6 Low
+// Author: Claude Opus 5.6 Low, then High (27-December-2026)
 // Date: 26-December-2026
 // PURPOSE: What each tool does when an assistant such as Claude Code uses it. Answers in plain text, from what the app
 //          already knows wherever that is enough, and works on the page in the same line as your own clicks. Also holds the
@@ -137,7 +137,7 @@ final class AssistantDesk {
         if let energy = challenge.energy?.now() { lines.append("Energy: \(energy.points) of \(energy.most), and \(energy.bonus) bonus, as of when the challenge was read") }
         if let form = arena.form, let here {
             let count = form.problems(in: here).count
-            lines.append(form.fields.isEmpty ? "The page shows an attempt and no form. Its New button brings an empty form."
+            lines.append(form.fields.isEmpty ? "The page shows an attempt and no form. write and put_back_try bring an empty form by themselves."
                 : "The form has \(form.fields.count) boxes, \(form.fields.count { !$0.value.isEmpty }) filled, and \(count == 0 ? "nothing the Arena would refuse" : "\(count) things the Arena would refuse; form lists them").")
         }
         return lines.joined(separator: "\n")
@@ -154,10 +154,11 @@ final class AssistantDesk {
     /// Every box by the name `write` understands, then what is wrong.
     private func form(_ arena: ArenaModel) throws -> String {
         guard let form = arena.form, let scenario = arena.formScenario else { throw EngineError(message: "The page shows no form. Use go_to with a scenario.") }
-        guard !form.fields.isEmpty else { return "The page shows an attempt at \(scenario.code) and no form. Its New button brings an empty form." }
+        guard !form.fields.isEmpty else { return "The page shows an attempt at \(scenario.code) and no form. write and put_back_try bring an empty form by themselves." }
         let boxes = form.names(in: scenario).map { box, name in
             let rule = scenario.rule(for: box)
-            let notes = [box.required || rule?.required == true ? "required" : nil, (box.limit ?? rule?.limit).map { "\(box.value.count) of at most \($0) characters" },
+            let notes = [box.required || rule?.required == true ? "required" : nil, box.kind == "date" ? nil : (box.limit ?? rule?.limit).map { "\(box.value.count) of at most \($0) characters" },
+                         box.kind == "date" ? Challenge.Place.dayHint : box.kind == "check" ? "true or false" : nil,
                          rule?.choices.flatMap { $0.isEmpty ? nil : "one of: \($0.joined(separator: ", "))" }].compactMap(\.self)
             let draft = arena.draft(box).map { "\nThe user has other text here in the app that is not on the page yet:\n\(Markup.fenced($0, as: "text"))" } ?? ""
             return "\(name)\(notes.isEmpty ? "" : " (\(notes.joined(separator: ", ")))")\n\(box.value.isEmpty ? "(empty)" : Markup.fenced(box.value, as: "text"))\(draft)"
@@ -250,6 +251,8 @@ final class AssistantDesk {
         guard arena.pageMatches else { throw EngineError(message: "The page did not change to \(scenario.code). It may be asking the user something first.") }
     }
 
+    static let pressedNew = "The page showed an attempt, so its New button was pressed first. The attempt is still in attempts."
+
     private func write(_ call: ToolCall, _ desk: Desk) async throws -> String {
         let arena = try await tab(call, desk)
         guard let boxes = call.texts("boxes"), !boxes.isEmpty else { throw EngineError(message: "boxes is missing: box name to text.") }
@@ -257,7 +260,7 @@ final class AssistantDesk {
         return try await arena.inLine { [self] in
             // Also when only this side was looking at another scenario.
             if arena.form?.scenario != scenario.id || arena.scenarioID != scenario.id { try await go(to: scenario, arena) }
-            arena.form = try await arena.page?.form()
+            let isNew = try await arena.openForm()
             // Names first, so that a misspelled one stops everything before anything is changed.
             var fillings: [Filling] = [], unknown: [String] = []
             for (name, text) in boxes.sorted(by: { $0.key.localizedStandardCompare($1.key) == .orderedAscending }) {
@@ -268,8 +271,9 @@ final class AssistantDesk {
             }
             let filled = try await arena.putNow(fillings) ?? [], trouble = arena.problem
             guard let form = arena.form else { throw EngineError(message: "The form could not be read back.") }
-            let names = form.names(in: scenario).filter { filled.contains($0.box.id) }.map(\.name)
-            return [names.isEmpty ? "Nothing was filled in." : "Filled in: \(names.joined(separator: "; ")).", trouble, wrong(form, scenario)].compactMap(\.self).joined(separator: "\n\n")
+            // What the page refused is still a text of its own here.
+            let names = form.names(in: scenario).filter { filled.contains($0.box.id) && arena.draft($0.box) == nil }.map(\.name)
+            return [names.isEmpty ? "Nothing was filled in." : "Filled in: \(names.joined(separator: "; ")).", isNew ? Self.pressedNew : nil, trouble, wrong(form, scenario)].compactMap(\.self).joined(separator: "\n\n")
         }
     }
 

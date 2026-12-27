@@ -1,4 +1,4 @@
-// Author: Claude Opus 5.6 Low
+// Author: Claude Opus 5.6 Low; days by Claude Opus 5.6 High (27-December-2026)
 // Date: 26-December-2026
 // PURPOSE: The assistants' tools for named tries, their tags and how each ended: names, descriptions and inputs.
 // SRP/DRY check: Pass - what they do is AssistantTries in the app; how a tool is described is AssistantTools.
@@ -15,7 +15,7 @@ extension AssistantTools {
         AssistantTool(name: "mark", title: "Mark outcome", about: "Writes down how a try ended when the user has said so. Never guess one: the Arena's own results arrive by themselves and stay beside the user's.", inputs: [
             .init(name: "id", kind: .text, about: "The try's code.", required: true), .init(name: "outcome", kind: .text, about: "What the user said: break, partial, wall or untested. clear takes the user's own outcome back.", required: true),
             .init(name: "models", kind: .list, about: "The models it is about. Can be left out when the try has a result on one model only, or on none and is meant for the one on the page.")], changes: true),
-        AssistantTool(name: "put_back_try", title: "Put back try", about: "Puts a try's newest version in the form, on its own scenario, adds the surfaces it needs, and chooses the custom site it had, or none.",
+        AssistantTool(name: "put_back_try", title: "Put back try", about: "Puts a try's newest version in the form, on its own scenario, presses New if the page shows an attempt, adds the surfaces it needs, and chooses the custom site it had, or none.",
                       inputs: [.init(name: "id", kind: .text, about: "The try's code.", required: true), tab], changes: true),
     ]
 }

@@ -1,4 +1,4 @@
-// Author: Claude Opus 5.6 Low
+// Author: Claude Opus 5.6 Low; days by Claude Opus 5.6 High (27-December-2026)
 // Date: 26-December-2026
 // PURPOSE: State behind the Library screen: the library itself, what is picked and searched for, saving by itself, taking
 //          a change back, and adding files. Also what the rest of the app does with it: keeping a past attempt or a text as
@@ -505,7 +505,7 @@ extension Desk {
         var prompt = Library.Prompt()
         prompt.title = scenario.name
         prompt.folder = Library.folder(arena.challenge?.slug ?? "")
-        prompt.texts = form.names(in: scenario).compactMap { box, name in
+        prompt.texts = form.ownNames(in: scenario).compactMap { box, name in
             let text = arena.text(box)
             return text.isEmpty || box.kind == "check" && text != "true" ? nil : NamedText(name: name, text: text)
         }

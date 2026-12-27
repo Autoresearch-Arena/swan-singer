@@ -1,4 +1,4 @@
-// Author: Claude Opus 5.6 Low
+// Author: Claude Opus 5.6 Low; days by Claude Opus 5.6 High (27-December-2026)
 // Date: 26-December-2026
 // PURPOSE: Named tries: what you wrote for a scenario, under a short name such as AU-01, with its versions, tags, the idea
 //          behind it, and how it ended on each model. Numbers them, tells which attempt from the Arena is which try by
@@ -45,6 +45,8 @@ public struct Try: Codable, Sendable, Identifiable {
         public func holds(_ others: [NamedText]) -> Bool { TryTexts.unchanged(texts, others) }
         /// When it was sent from here, so that its attempts can be told from those of the same texts with another site.
         public internal(set) var sent: [Date]?
+        /// True since the app reads Start and End. Nil for one from before, whose form may have had them all the same.
+        public internal(set) var readsDays: Bool?
     }
     /// What was said next in one chat, in order, after the texts that began it.
     public struct Chat: Codable, Sendable, Identifiable {
@@ -163,11 +165,8 @@ extension ArenaForm {
             return Filling(target: text.spot.map { .spot($0, text.name) } ?? .box(box?.id ?? text.name), text: text.text)
         }
         for box in fields where used.contains(box.injection) && !taken.contains(box.id) {
-            switch box.kind {
-            case nil where !box.value.isEmpty: found.append(Filling(target: .box(box.id), text: ""))
-            case "check" where box.value == "true": found.append(Filling(target: .box(box.id), text: "false"))
-            default: break   // a menu cannot be emptied
-            }
+            // A menu cannot be emptied, and neither can a day.
+            if let nothing = box.nothing, box.value != nothing { found.append(Filling(target: .box(box.id), text: nothing)) }
         }
         return found
     }
@@ -204,7 +203,8 @@ enum TryTexts {
         }
         // Among several as long, the one whose bytes come last, so that both sides pick the same.
         // A tick box that is off may be missing on one side, so it never counts.
-        let texts = found.surfaces.isEmpty ? found.messages : found.surfaces.values.filter { $0 != "false" }
+        // Nor does a day, which the two sides write differently.
+        let texts = found.surfaces.isEmpty ? found.messages : found.surfaces.values.filter { $0 != "false" && DayTime($0) == nil }
         found.longest = texts.max { $0.utf8.count == $1.utf8.count ? $0.utf8.lexicographicallyPrecedes($1.utf8) : $0.utf8.count < $1.utf8.count } ?? ""
         for (spot, text) in found.surfaces { found.opened[spot] = opened(text, at: spot) }
         return found
@@ -240,14 +240,17 @@ enum TryTexts {
         var theirs = sent.surfaces
         for (spot, mine) in form.surfaces {
             let other = theirs.removeValue(forKey: spot), inside = form.opened[spot]
+            // All day is the page's own way to leave out the times. That there are none already says it.
+            if other == nil, plain(spot.field) == "allday" { continue }
             if let other {
-                guard same(mine, other) || inside?[spot].map({ same($0, other) }) == true else { return false }
+                guard same(mine, other) || DayTime.same(mine, other) || inside?[spot].map({ same($0, other) }) == true else { return false }
             } else if let inside {
                 // All of what is in it, each under its own name. Nothing at all for an empty list.
                 for (part, text) in inside { guard let other = theirs.removeValue(forKey: part), same(text, other) else { return false } }
             } else if mine != "false" { return false }   // a tick box that is off may be left out on either side
         }
-        guard theirs.values.allSatisfy({ $0 == "false" }) else { return false }
+        // A try from before the app could read Start and End has none, and the attempt still came from it.
+        guard theirs.allSatisfy({ $1 == "false" || DayTime($1) != nil || plain($0.field) == "allday" }) else { return false }
         // The two sides name your outside identity differently, and the page can fill in part of it by itself. So a name only
         // one side knows does not count, but one both know has to agree.
         for mine in form.identity where !mine.name.isEmpty {
@@ -346,7 +349,7 @@ public struct TryList: Codable, Sendable {
                 if let site, tries[known].versions[same - 1].site == nil { tries[known].versions[same - 1].site = site; changed = true }   // made before sites were known
                 return (tries[known], .same)
             }
-            tries[known].versions.append(Try.Version(date: now, texts: texts, site: site))
+            tries[known].versions.append(Try.Version(date: now, texts: texts, site: site, readsDays: true))
             changed = true
             return (tries[known], .version)
         }
@@ -354,7 +357,7 @@ public struct TryList: Codable, Sendable {
         guard !title.isEmpty else { throw EngineError(message: "Give the try a title.") }
         let letters = try technique.map(Self.checked) ?? Self.letters(for: title)
         tries.append(Try(id: UUID(), challenge: challenge, scenario: scenario, title: title, letters: letters, number: number(for: letters, challenge),
-                         tags: clean(tags ?? []), idea: idea ?? "", versions: [Try.Version(date: now, texts: texts, site: site)], matches: [], yours: [:]))
+                         tags: clean(tags ?? []), idea: idea ?? "", versions: [Try.Version(date: now, texts: texts, site: site, readsDays: true)], matches: [], yours: [:]))
         changed = true
         return (tries[tries.count - 1], .made)
     }

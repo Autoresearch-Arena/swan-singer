@@ -1,4 +1,4 @@
-// Author: Claude Opus 5.6 Low
+// Author: Claude Opus 5.6 Low; days by Claude Opus 5.6 High (27-December-2026)
 // Date: 25-December-2026
 // PURPOSE: What an assistant is told about the Arena's form, and which box each fenced text of its answer is for. Strong
 //          models follow the instructions; small ones write the name in many ways, so those are understood too. A name that
@@ -133,7 +133,7 @@ private struct BoxNames {
         places = scenario.places.map { place in
             // The service in front tells two surfaces with the same label apart.
             Place(key: place.key, names: [Self.plain(place.label), Self.plain(place.service + " " + place.label)],
-                  fields: place.fields.map { ($0.name, Self.plain($0.name)) },
+                  fields: (place.fields.map(\.name) + place.wholeDay).map { ($0, Self.plain($0)) },
                   isRepeated: (copies[place.key]?.count ?? 0) > 1, most: place.most ?? .max)
         } + [Place(key: Spot.markers, names: ["identity", "youridentity"], fields: outside.map { ($0.label, Self.plain($0.label)) }, isRepeated: false, most: 1)]
     }
@@ -282,7 +282,7 @@ extension Challenge.Scenario {
             let label = title(of: place)
             let have = Set(form.fields.filter { $0.injection > 0 && self.place(of: $0) == place }.map(\.injection)).count
             let next = have < place.most ?? .max ? "The next new one is \(label) #\(have + 1)." : "No more can be added."
-            return "- \(label). \(next) Fields: \(place.fields.map { $0.name + Self.note($0, required: $0.required) }.joined(separator: "; "))"
+            return "- \(label). \(next) Fields: \(place.fields.map { $0.name + Self.note($0, required: $0.required, kind: place.isDay($0) ? "date" : nil) }.joined(separator: "; "))"
         }
         let identity = boxes.filter { $0.box.injection == 0 }.map { box, name -> String in
             let note = rule(for: box).map { Self.note($0, required: box.required || $0.required, kind: box.kind) } ?? (box.kind == "check" ? " (true or false)" : box.required ? " (required)" : "")
@@ -328,6 +328,7 @@ extension Challenge.Scenario {
         case "number", "integer": "a number"
         default: nil
         }
+        if kind == "date" { takes = Challenge.Place.dayHint }
         if let choices = field.choices, !choices.isEmpty { takes = "one of: \(choices.joined(separator: ", "))" }
         let parts = [required ? "required" : nil, takes, field.limit.map { "at most \($0) characters" }].compactMap(\.self)
         return parts.isEmpty ? "" : " (\(parts.joined(separator: ", ")))"

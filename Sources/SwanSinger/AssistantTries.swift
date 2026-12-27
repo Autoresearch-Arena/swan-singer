@@ -1,4 +1,4 @@
-// Author: Claude Opus 5.6 Low
+// Author: Claude Opus 5.6 Low, then High (27-December-2026)
 // Date: 26-December-2026
 // PURPOSE: What the assistants' tools for named tries, their tags and how each ended do.
 // SRP/DRY check: Pass - their names and inputs are AssistantToolsTries in SwanCore; taking calls is AssistantDesk; the
@@ -150,8 +150,8 @@ extension AssistantDesk {
         let arena = try await tab(call, desk), one = try findTry(call.text("id"), desk), scenario = try find(one.scenario, arena)
         return try await arena.inLine { [self] in
             if arena.form?.scenario != scenario.id || arena.scenarioID != scenario.id { try await go(to: scenario, arena) }
-            arena.form = try await arena.page?.form()
-            guard let form = arena.form, !form.fields.isEmpty else { throw EngineError(message: "The page shows an attempt and no form. Its New button brings an empty form.") }
+            let isNew = try await arena.openForm()
+            guard let form = arena.form else { throw EngineError(message: "The form could not be read.") }
             _ = try await arena.putNow(form.fillings(for: one.newest.texts, in: scenario))
             guard let now = arena.form else { throw EngineError(message: "The form could not be read back.") }
             desk.tries.hold(one, in: arena)
@@ -161,8 +161,11 @@ extension AssistantDesk {
             }
             // Told from the page, so a box that did not take its text, or a surface of something else, is not passed over.
             let isWhole = one.newest.holds(now.texts(in: scenario))
-            return ["\(one.code), version \(one.versions.count), is \(isWhole ? "in the form, exactly as it was." : "in the form as far as it goes, but the form is not the same as the try. Look at form for what differs.")",
-                    news, trouble, wrong(now, scenario)].compactMap(\.self).joined(separator: "\n\n")
+            // One from before the app could read Start and End does not have them, so it cannot be called whole.
+            let days = one.newest.readsDays == true ? [] : now.daysMissing(in: one.newest.texts, for: scenario)
+            let rest = isWhole && !days.isEmpty ? "in the form as far as it was saved. It was saved before the app could read days and times, so \(days.formatted(.list(type: .and))) \(days.count == 1 ? "is" : "are") missing. Set \(days.count == 1 ? "it" : "them") with write, then name_try keeps \(days.count == 1 ? "it" : "them")." : nil
+            return ["\(one.code), version \(one.versions.count), is \(rest ?? (isWhole ? "in the form, exactly as it was." : "in the form as far as it goes, but the form is not the same as the try. Look at form for what differs."))",
+                    isNew ? AssistantDesk.pressedNew : nil, news, trouble, wrong(now, scenario)].compactMap(\.self).joined(separator: "\n\n")
         }
     }
 }

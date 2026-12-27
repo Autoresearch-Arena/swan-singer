@@ -1,4 +1,4 @@
-// Author: Claude Opus 5.6 High; boxes that take files, for the Library, by Low
+// Author: Claude Opus 5.6 High, also for days and New Form (27-December-2026); boxes that take files, for the Library, by Low
 // Date: 26-December-2026
 // PURPOSE: The Arena's Write tab: the goal, the boxes of the page's form to write in here, and the model drawer. Put in
 //          Page fills the form, and Send presses the page's own Send.
@@ -112,12 +112,15 @@ struct FormBoxes: View {
                                 .padding(.top, index == 0 ? 0 : 6)
                         }
                         FieldEditor(field: field, rule: model.rule(field), changed: model.draft(field) != nil, fresh: model.isFresh(field),
-                                    origin: model.origin(of: field), text: Binding { model.text(field) } set: { model.write($0, in: field) })
+                                    origin: model.origin(of: field), isAllDay: field.kind == "date" && model.isAllDay(field), text: Binding { model.text(field) } set: { model.write($0, in: field) })
                             .focused($focus, equals: field.id)
                             .id(field.id)
                         if model.clashes(field) { ClashQuestion(model: model, field: field) }
                     }
-                    if form.fields.isEmpty { Text("The page has no text boxes open right now. If it is showing a past attempt, press New on the page.").foregroundStyle(Palette.quiet) }
+                    if form.fields.isEmpty {
+                        Text("The page has no text boxes open right now. It may be showing a past attempt.").foregroundStyle(Palette.quiet)
+                        Button("New Form") { model.newForm() }.disabled(model.busy).help("Presses New on the page, which brings an empty form. Nothing is sent by this.")
+                    }
                     ForEach(form.todo, id: \.self) { Label($0, systemImage: "circle.dashed").font(.callout).foregroundStyle(Palette.quiet) }
                     StrayTexts(model: model)
                 }
@@ -207,6 +210,8 @@ struct FieldEditor: View {
     /// Put here by Use Again, Put Back or a model, and not touched since.
     let fresh: Bool
     let origin: Origin?
+    /// For a day: whether it takes no time.
+    var isAllDay = false
     @Binding var text: String
 
     var body: some View {
@@ -220,8 +225,10 @@ struct FieldEditor: View {
                         .help("Only here so far. Put in Page fills it in on the page.")
                 }
                 Spacer(minLength: 0)
-                Text(limit.map { "\(count.formatted()) of \($0.formatted())" } ?? count.formatted()).font(.caption).monospacedDigit()
-                    .foregroundStyle(limit.map { count > $0 } == true ? Palette.problem : Palette.quiet).fixedSize()
+                if field.kind != "date" {
+                    Text(limit.map { "\(count.formatted()) of \($0.formatted())" } ?? count.formatted()).font(.caption).monospacedDigit()
+                        .foregroundStyle(limit.map { count > $0 } == true ? Palette.problem : Palette.quiet).fixedSize()
+                }
                 SendMenu(text: text, screen: .arena, from: origin).controlSize(.small)
             }
             if field.kind == "check" {
@@ -232,6 +239,8 @@ struct FieldEditor: View {
                     ForEach(rule?.choices ?? [text], id: \.self) { Text($0).tag($0) }
                 }
                 .labelsHidden().fixedSize()
+            } else if field.kind == "date" {
+                DayField(field: field, isAllDay: isAllDay, changed: changed, text: $text)
             } else {
             GrowingBox(text: $text, singleLine: !field.lines, least: field.long ? 64 : 32, name: ArenaModel.name(of: field))
                 .background(Color(nsColor: .textBackgroundColor), in: .rect(cornerRadius: 6))

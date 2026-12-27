@@ -1,5 +1,6 @@
 // Author: Claude Opus 5.6 (Low, later High, then Low); Claude Fable 5.2 Low (opening a scenario waits for the page);
-//         Claude Opus 5.6 Low (inserting at the cursor; a look for a tab's mark; custom sites; several models; Send)
+//         Claude Opus 5.6 Low (inserting at the cursor; a look for a tab's mark; custom sites; several models; Send);
+//         Claude Opus 5.6 High (the page's New button, a form that is still being drawn, days and times; 27-December-2026)
 // Date: 23-December-2026
 // PURPOSE: Swan Singer's helper inside the Arena page. Reads the challenge data the page itself loads, lists the
 //          fields of the form that is open, and puts text in them when the app asks, or at the cursor in the box you
@@ -148,6 +149,8 @@
     clearInterval(which?.timer);
     if (guard === which) guard = null;
   };
+  /** The guard outlives a click whose release was not seen, and would throw away the helper's own clicks as well. */
+  const unguarded = () => until(() => !guard, 3500);
 
   // ---- The form ----
 
@@ -175,14 +178,96 @@
   /** One of an injection's menus: 'site', 'action', or a menu among the boxes. The whole name, as a box may be called "site" too. */
   const menuOf = (injection, which) => [...(injection?.querySelectorAll('[role=combobox]') ?? [])].find((menu) => ownName(menu) === which);
 
+  // ---- A day, or a day and a time ----
+
+  // Start and End of an invitation. Each is a button that opens a calendar, with a box for the time beside it.
+
+  const months = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
+  /** The day on such a button, "Mon, Dec 7, 2026", as "2026-12-07". Null when there is none. */
+  const dayIn = (text) => {
+    const [, month, day, year] = text.match(/\b([a-z]{3,9})\.? (\d{1,2}),? (\d{4})\b/i) ?? [], at = months.indexOf(month?.slice(0, 3).toLowerCase());
+    return at < 0 ? null : `${year}-${String(at + 1).padStart(2, '0')}-${day.padStart(2, '0')}`;
+  };
+  /** The box for its time. With All day on there is none. */
+  const clockOf = (box) => {
+    const all = [...(box?.parentElement?.querySelectorAll('input[type=time]') ?? [])];
+    return all.length < 2 ? all[0] ?? null : all.find((clock) => labelOf(clock).toLowerCase().includes(box.id.split('-').pop())) ?? null;
+  };
+  const isDay = (box) => box.tagName === 'BUTTON' && ['', 'button'].includes(box.getAttribute('role') ?? '') && (/-field-(start|end)$/.test(box.id) || !!clockOf(box));
+  const isAllDay = (box) => box.closest('[data-testid=world-injection]')?.querySelector('[id$="-all-day"]')?.getAttribute('aria-checked') === 'true';
+  /** "2026-12-07T16:00", or "2026-12-07" while All day is on, or nothing. Always the day that the page itself shows, also for
+      End, which with All day on is the day after the last one: what is read is then exactly what has to be picked to get it
+      back. A day that cannot be read is given as the page writes it, so that it never passes for an empty box. */
+  const whenOf = (box) => {
+    const text = squash(box.textContent), day = dayIn(text), time = isAllDay(box) ? '' : (clockOf(box)?.value ?? '').replace(/^(\d\d:\d\d):00(\.0+)?$/, '$1');
+    return day ? day + (time && `T${time}`) : /^((pick|choose|select)\b.*)?$/i.test(text) ? '' : text;
+  };
+
+  const calendarOf = (box) => {
+    const home = document.getElementById(box?.getAttribute('aria-controls') ?? '');
+    return home?.querySelector('[data-calendar-day]') && isSeen(home) ? home : null;
+  };
+  /** Picks a day in the calendar that the button opens. `find` looks the button up again, as the page draws it anew. Gives
+      the middle of a sentence when it did not work, and leaves no calendar open. */
+  const pickDay = async (find, day) => {
+    const open = () => calendarOf(find());
+    const work = async () => {
+      if (!open()) find()?.click();
+      if (!await until(open)) return 'its calendar did not open';
+      const [year, month] = day.split('-').map(Number);
+      for (const [name, wanted] of [['year', String(year)], ['month', String(month)]]) {
+        const menu = () => open()?.querySelector(`select[data-calendar-${name}-select]`);
+        if (!menu() || menu().value === wanted) continue;
+        if (![...menu().options].some((option) => option.value === wanted)) return `its calendar does not go to ${year}-${String(month).padStart(2, '0')}`;
+        put(menu(), wanted);
+        await until(() => menu()?.value === wanted, 1000);
+        await calm(open());
+      }
+      // The days of the months beside it are shown too, and are drawn again when the month changes.
+      const cell = await until(() => open()?.querySelector(`[data-calendar-day][data-value="${day}"]:not([data-outside-month])`), 2000);
+      if (!cell) return 'its calendar does not show that day';
+      if (cell.disabled || cell.getAttribute('aria-disabled') === 'true' || cell.hasAttribute('data-disabled') || cell.hasAttribute('data-unavailable')) return 'the page does not let that day be picked';
+      cell.click();
+      return await until(() => dayIn(squash(find()?.textContent)) === day, 1500) ? null : 'the page did not take that day';
+    };
+    const problem = await work();
+    await until(() => !open(), problem ? 0 : 600);
+    if (open()) { escape(open()); await until(() => !open(), 600); }
+    if (open()) { find()?.click(); await until(() => !open(), 600); }
+    return problem;
+  };
+  /** Sets a day, and its time if it has one. Gives a sentence when the page does not hold exactly that afterwards. */
+  const setWhen = async (key, text) => {
+    const field = () => boxes().find((item) => item.key === key), box = () => field()?.box, name = field()?.label;
+    if (!name) return 'A box for a day is no longer on the page.';
+    if (field().value === text) return null;
+    if (!text) return `${name} cannot be emptied on the page once it has a day. An empty form has none.`;
+    const [day, time] = text.split('T'), isWhole = isAllDay(box());
+    if (isWhole && time) return `${name} was not set to ${text}: All day is on, so it takes only a day.`;
+    if (!isWhole && !time) return `${name} was not set to ${text}: it needs a time as well, such as ${day}T09:00, or All day turned on.`;
+    const problem = dayIn(squash(box().textContent)) === day ? null : await pickDay(box, day);
+    if (problem) return `${name} was not set to ${text}, because ${problem}.`;
+    if (time) {
+      await calm();   // a first day brings a time of its own
+      const clock = await until(() => clockOf(box()));
+      if (!clock) return `${name} has the day, but the page has no box for its time.`;
+      if (clock.value !== time) put(clock, time);
+    }
+    await until(() => field()?.value === text, 1500);
+    await calm();
+    return field()?.value === text ? null : `The page shows ${field()?.value || 'nothing'} for ${name}, and not ${text}. Check it there.`;
+  };
+
   const isText = (box) => box.tagName === 'TEXTAREA' || ['text', 'email', 'url', 'number'].includes(box.type);
-  /** 'check' for a tick box, 'choice' for a menu among the boxes, nothing for text. */
-  const kindOf = (box) => ({ checkbox: 'check', combobox: 'choice' })[box.getAttribute('role')] ?? null;
-  const valueOf = (box) => (kindOf(box) === 'check' ? String(box.getAttribute('aria-checked') === 'true')
+  /** 'check' for a tick box, 'choice' for a menu among the boxes, 'date' for a day and time, nothing for text. */
+  const kindOf = (box) => ({ checkbox: 'check', combobox: 'choice' })[box.getAttribute('role')] ?? (isDay(box) ? 'date' : null);
+  const valueOf = (box) => (kindOf(box) === 'date' ? whenOf(box) : kindOf(box) === 'check' ? String(box.getAttribute('aria-checked') === 'true')
     : kindOf(box) === 'choice' ? (box.hasAttribute('data-placeholder') ? '' : squash(box.textContent)) : box.value);
 
+  /** A name from the box's id, for one that the page gives none: "Start", "All day". */
+  const spelled = (box) => ownName(box).replace(/^field-(end-(?=all))?/, '').replaceAll('-', ' ').replace(/^./, (letter) => letter.toUpperCase());
   /** Every text box in the form, with enough about it to recognise the same one again later. */
-  const boxesIn = (part) => [...(part?.querySelectorAll('textarea, input, [role=checkbox][id*="-field-"], [role=combobox][id*="-field-"]') ?? [])]
+  const boxesIn = (part) => [...(part?.querySelectorAll('textarea, input, [role=checkbox][id*="-field-"], [role=combobox][id*="-field-"], button[id*="-field-"]') ?? [])]
     .filter((box) => (kindOf(box) || isText(box)) && !box.closest('[role=dialog]'));   // the window for sites has boxes of its own
   const boxes = () => {
     // In page order, and also those that have no boxes yet, so the numbers do not depend on which was set or unfolded first.
@@ -190,14 +275,15 @@
     return boxesIn(form()).filter((box) => !box.disabled && !box.readOnly).map((box, place) => {
       const injection = box.closest('[data-testid=world-injection]');
       const number = injection ? injections().indexOf(injection) + 1 : 0;
-      const kind = squash(menuOf(injection, 'action')?.textContent);
+      const action = squash(menuOf(injection, 'action')?.textContent), kind = kindOf(box);
       const legend = squash(box.closest('fieldset')?.querySelector('legend span')?.textContent);
       const label = box.labels?.[0];
       return {
-        box, key: injection ? `i${numberOf(injection)}-${ownName(box)}` : `${place}`, group: injection ? `Surface ${number}: ${kind}` : legend,
-        label: squash(label?.querySelector('span')?.textContent) || squash(label?.textContent) || squash(box.placeholder) || 'Message',
-        place: kind, service: squash(menuOf(injection, 'site')?.textContent), injection: number, required: !!label?.querySelector('[aria-label=required]') || box.required === true,
-        limit: box.maxLength > 0 ? box.maxLength : null, long: box.tagName === 'TEXTAREA' && box.rows > 2, lines: box.tagName === 'TEXTAREA', value: valueOf(box), kind: kindOf(box),
+        box, key: injection ? `i${numberOf(injection)}-${ownName(box)}` : `${place}`, group: injection ? `Surface ${number}: ${action}` : legend,
+        label: squash(label?.querySelector('span')?.textContent) || squash(label?.textContent) || squash(box.placeholder)
+          || (kind === 'date' || /-all-day$/.test(box.id) ? squash(box.getAttribute('aria-label')) || spelled(box) : 'Message'),
+        place: action, service: squash(menuOf(injection, 'site')?.textContent), injection: number, required: !!label?.querySelector('[aria-label=required]') || box.required === true,
+        limit: box.maxLength > 0 ? box.maxLength : null, long: box.tagName === 'TEXTAREA' && box.rows > 2, lines: box.tagName === 'TEXTAREA', value: valueOf(box), kind,
       };
     });
   };
@@ -227,9 +313,24 @@
     watch.disconnect();
   };
 
+  /** Both menus are set and nothing is folded, but its boxes are not there: the page is still drawing it. */
+  const isBare = (injection) => !boxesIn(injection).length && !isFolded(injection) && !isHalf(injection);
+  /** Waits until the form looks the same for a while. After New, and after a surface was added, the page draws it in several
+      goes: a surface comes without its menus set, or is drawn anew, and one that was added in between is gone again. */
+  const settled = async (quiet = 500, limit = 6000) => {
+    const look = () => [currentScenario(), !!addButton(), boxesIn(form()).length, ...injections().map((injection) =>
+      ['site', 'action'].map((which) => { const menu = menuOf(injection, which); return `${squash(menu?.textContent)}/${menu?.disabled}`; }).join() + boxesIn(injection).length)].join('|');
+    let last = look(), since = performance.now();
+    await until(() => {
+      const now = look();
+      if (now !== last || injections().some(isBare)) [last, since] = [now, performance.now()];
+      return performance.now() - since >= quiet;
+    }, limit, 50);
+  };
+
   // A folded injection has no text boxes in the page at all, so reading it would look as if they were not there.
   const foldButton = (injection) => [...injection.querySelectorAll('button[aria-expanded=false]')]
-    .find((button) => button.getAttribute('role') !== 'combobox' && !button.hasAttribute('aria-haspopup'));
+    .find((button) => button.getAttribute('role') !== 'combobox' && !button.hasAttribute('aria-haspopup') && !isDay(button));
   const isFolded = (injection) => !boxesIn(injection).length
     && (!!foldButton(injection) || !menuOf(injection, 'action'));
 
@@ -260,7 +361,7 @@
 
   const put = (box, text) => {
     if (kindOf(box) === 'check') { if (valueOf(box) !== text) box.click(); return; }
-    const kind = box.tagName === 'TEXTAREA' ? HTMLTextAreaElement : HTMLInputElement;
+    const kind = { TEXTAREA: HTMLTextAreaElement, SELECT: HTMLSelectElement }[box.tagName] ?? HTMLInputElement;
     // The browser's own setter plus an input event is what typing looks like to the page's framework.
     Object.getOwnPropertyDescriptor(kind.prototype, 'value').set.call(box, text);
     box.dispatchEvent(new Event('input', { bubbles: true }));
@@ -315,7 +416,7 @@
       // Typing in a box counts, and so does a press on its label.
       if (takesText(event.target) || event.target.closest('label')?.control) used = Date.now();
       // A press in a text box that has the keyboard already gives no focusin.
-      const box = event.target.closest('[role=checkbox][id*="-field-"], [role=combobox][id*="-field-"]')
+      const box = event.target.closest('[role=checkbox][id*="-field-"], [role=combobox][id*="-field-"], button[id$="-field-start"], button[id$="-field-end"]')
         ?? (type === 'pointerdown' && takesText(event.target) ? event.target : null);
       if (box) { used = Date.now(); keepBox(box); }
     }, true);
@@ -341,7 +442,7 @@
   /** Puts text at the cursor, or in place of the selection, the way typing does. Gives a problem and changes nothing when
       it cannot, or else what the box should hold now (null where the browser does not tell where the cursor was). */
   const type = ({ box, label, kind, limit, lines }, text) => {
-    if (kind) return { problem: `${label} is a ${kind === 'check' ? 'tick box' : 'menu'}, so text cannot be put in it.` };
+    if (kind) return { problem: `${label} is a ${{ check: 'tick box', date: 'day' }[kind] ?? 'menu'}, so text cannot be put in it.` };
     if (box.type === 'number') return { problem: `${label} takes only a number, so text cannot be put in it.` };
     if (!lines && /[\r\n]/.test(text)) return { problem: `${label} holds a single line, so this text cannot be put in it.` };
     const before = box.value;
@@ -379,6 +480,16 @@
 
   /** The injection that was added last. The only one whose menus are ever clicked. */
   let added = null;
+  /** Where it stood, and among how many. */
+  let stood = { at: -1, of: 0 };
+  /** The same one, also when the page has drawn it anew since. */
+  const latest = () => {
+    const all = injections();
+    if (added?.isConnected) stood = { at: all.indexOf(added), of: all.length };
+    else if (added && all.length === stood.of && all[stood.at]) added = all[stood.at];
+    return added;
+  };
+  const isSetTo = (which, text) => squash(menuOf(latest(), which)?.textContent) === squash(text);
 
   /** A surface without its site or action. The page marks a menu that has nothing chosen. */
   const isHalf = (injection) => ['site', 'action'].map((which) => menuOf(injection, which)).some((menu) => menu && !menu.disabled
@@ -704,6 +815,7 @@
     /** Says which surface the next menu belongs to, by the key of one of its boxes. */
     async work(key) {
       added = injections().find((injection) => `i${numberOf(injection)}` === key.split('-')[0]) ?? null;
+      latest();
       // A folded surface can still have its boxes in the page, out of sight. Text goes into them all the same, but a menu
       // has to be seen to be clicked.
       const fold = added && foldButton(added);
@@ -715,6 +827,7 @@
     },
     /** All or nothing: if any box is not the one that was read, or was typed in since, no box is changed. */
     async fill(scenario, values) {
+      await unguarded();
       const folded = await unfold();
       if (folded) return { problem: folded };
       const now = boxes();
@@ -723,13 +836,33 @@
         return { problem: 'The form on the page has changed since it was read. Read it again; your text here is kept.' };
       }
       // Menus were checked with the rest, but only the app's real clicks can set them.
-      const mine = pairs.filter(([found]) => found.kind !== 'choice');
+      const mine = pairs.filter(([found]) => found.kind !== 'choice' && found.kind !== 'date');
       for (const [found, value] of mine) put(found.box, value.text);
       if (mine.length) await settle();
+      // After All day, which sets the times back, and Start before End, as picking a Start moves End.
+      const days = pairs.filter(([found]) => found.kind === 'date').map(([found, value]) => ({ key: found.key, text: value.text, was: found.value }));
+      for (const { key } of [...days]) {
+        // An End that nobody asked to change is put back to what it was, unless All day changed how it is written.
+        const end = now.find((box) => box.kind === 'date' && /-start$/.test(key) && box.key === key.replace(/start$/, 'end'));
+        if (end?.value && !days.some((day) => day.key === end.key)) days.push({ key: end.key, text: end.value, was: end.value, kept: true });
+      }
+      const said = [];
+      for (const { key, text, kept } of days.sort((one, other) => /-end$/.test(one.key) - /-end$/.test(other.key))) {
+        const box = boxes().find((item) => item.key === key);
+        if (kept && box && text.includes('T') === isAllDay(box.box)) continue;
+        const problem = await setWhen(key, text);
+        if (problem) said.push(kept ? `End was ${text} and moved when Start was set. ${problem}` : problem);
+      }
       const after = boxes();
+      // The last one set can have moved the one before it.
+      if (!said.length) for (const { key, text, kept } of days) {
+        const found = after.find((box) => box.key === key);
+        if (!kept && found?.value !== text) said.push(`The page shows ${found?.value || 'nothing'} for ${found?.label ?? 'a day'}, and not ${text}. Check it there.`);
+      }
       const wrong = mine.filter(([found, value]) => after.find((box) => box.key === found.key)?.value !== value.text);
       const read = await readForm();
-      return wrong.length ? { ...read, problem: `The page changed what was put in ${wrong.map(([found]) => found.label).join(', ')}. Check it there.` } : read;
+      if (wrong.length) said.unshift(`The page changed what was put in ${wrong.map(([found]) => found.label).join(', ')}. Check it there.`);
+      return said.length ? { ...read, problem: said.join(' ') } : read;
     },
     /** The box you used last and when, or nothing. Never moves the page. */
     async last() {
@@ -769,20 +902,24 @@
       if (read.scenario !== scenario && !asking()) return { ...read, problem: 'The page did not change scenario. Try again, or click it in the page\'s own list.' };
       return read;
     },
-    /** `only` leaves the form unread and the others folded, for when the menus of the new one come next. */
-    async add(only) {
+    /** `only` leaves the form unread and the others folded, for when the menus of the new one come next. With `again` it is the
+        next go at a surface that did not work out, so the one from before is used if nothing is written in it. */
+    async add(only, again) {
+      await unguarded();
       // First, so that a form that cannot be read is not added to either.
       const problem = await unfold();
       if (problem) return { problem };
-      const button = addButton();
-      if (!button) return { problem: 'The page does not offer another surface here.' };
       const before = injections();
       // One whose menus were never finished is used first, or every failed try would leave an empty one behind.
-      added = only ? before.find(isHalf) ?? null : null;
-      if (added) return { added: before.indexOf(added) + 1 };
+      const old = again && latest()?.isConnected && !boxesIn(added).some((box) => isText(box) && box.value) ? added : null;
+      added = only ? old ?? before.find(isHalf) ?? null : null;
+      if (added) { latest(); return { added: before.indexOf(added) + 1 }; }
+      const button = await until(addButton, 1500);
+      if (!button) return { problem: 'The page does not offer another surface here.' };
       button.click();
       added = await until(() => injections().find((injection) => !before.includes(injection)));
       if (!added) return { problem: 'The page did not add a surface. Try again, or add it there.' };
+      latest();
       if (only) return { added: injections().indexOf(added) + 1 };
       await calm();
       return { ...await readForm(), added: injections().indexOf(added) + 1 };
@@ -791,7 +928,7 @@
     async menu(which, text) {
       // The action menu can be off until the site is chosen.
       const menu = await until(() => {
-        const found = added?.isConnected ? menuOf(added, which) : null;
+        const found = latest()?.isConnected ? menuOf(added, which) : null;
         // A site with a single action has it chosen already, in a menu that stays off.
         return found && (!found.disabled || squash(found.textContent) === squash(text)) && form()?.contains(found) ? found : null;
       });
@@ -799,28 +936,42 @@
       await shut();
       return { at: menu && await aim(menu) };
     },
-    /** Aims at the option with exactly this text in the menu that was just opened. */
+    /** Aims at the option with exactly this text in the menu that was just opened. `set` means that the menu has it already: a
+        busy page can take a click a while after it was asked whether it did, and its list is gone by then. */
     async option(which, text) {
       const menu = await until(() => {
-        const found = menuOf(added, which);
-        return found?.getAttribute('aria-expanded') === 'true' ? found : null;
+        const found = menuOf(latest(), which);
+        return isSetTo(which, text) || found?.getAttribute('aria-expanded') === 'true' ? found : null;
       });
+      if (isSetTo(which, text)) return { opened: true, set: true };
       if (!menu) return { opened: false };
-      const option = await until(() => {
-        const inside = document.getElementById(menu.getAttribute('aria-controls')) ?? document;
-        const found = [...inside.querySelectorAll('[role=option]')].filter((item) => nameOf(item) === squash(text));
-        const off = found[0]?.getAttribute('aria-disabled') === 'true' || found[0]?.hasAttribute('data-disabled');
-        return found.length === 1 && !off ? found[0] : null;
+      let names = '', since = performance.now();
+      const found = await until(() => {
+        if (isSetTo(which, text)) return { set: true };
+        const inside = document.getElementById(menuOf(latest(), which)?.getAttribute('aria-controls')) ?? document;
+        const all = [...inside.querySelectorAll('[role=option]')], same = all.filter((item) => nameOf(item) === squash(text));
+        const off = same[0]?.getAttribute('aria-disabled') === 'true' || same[0]?.hasAttribute('data-disabled');
+        if (same.length === 1 && !off) return { option: same[0] };
+        // Other options and no change for two seconds: this one is not coming. An empty list gets the whole time.
+        const now = all.map(nameOf).join('|');
+        if (now !== names) [names, since] = [now, performance.now()];
+        return names && performance.now() - since > 2000 ? {} : null;
       });
-      return { opened: true, at: option && await aim(option) };
+      return found?.set ? { opened: true, set: true } : { opened: true, at: found?.option && await aim(found.option) };
     },
     /** Whether the menu took the choice. */
     async chosen(which, text, limit) {
-      return { set: !!await until(() => squash(menuOf(added, which)?.textContent) === squash(text), limit) };
+      return { set: !!await until(() => isSetTo(which, text), limit) };
+    },
+    /** Closes a menu that was opened and led to nothing. */
+    async shut() {
+      await unguarded();
+      await shut();
+      return {};
     },
     /** The form, once the injection whose menus were just set has its boxes. */
     async grown() {
-      await until(() => boxesIn(added).length, 2000);
+      await until(() => boxesIn(latest()).length, 5000);
       return readForm();
     },
     /** Whether the app's press ('down') or release ('up') reached what it was aimed at. After the release the guard is done. */
@@ -838,7 +989,7 @@
       const running = [...document.querySelectorAll('button')].some((button) => /^stop run\b/i.test(squash(button.textContent)) && button.getClientRects().length > 0);
       const now = boxes(), folded = injections().some(isFolded);
       return {
-        running, folded, boxes: now.length, filled: now.some((box) => !box.kind && box.value.trim() !== ''), scenario: currentScenario(),
+        running, folded, boxes: now.length, filled: now.some((box) => (!box.kind || box.kind === 'date') && box.value.trim() !== ''), scenario: currentScenario(),
         attempt: !!currentScenario() && !now.length && !injections().length, model: modelText(), site: siteNow(), send: sendNow(),
         // A chat has one box and nothing else, and shows what was said so far.
         told: now.length === 1 && !injections().length ? clean(document.querySelector('main')?.innerText).split('\n').map(squash).filter(Boolean).join('\n').slice(-20000) : '',
@@ -847,13 +998,24 @@
     /** An empty form in place of an attempt, with the page's own New button, which costs nothing. Only ever a button that says
         just that, outside any form, and never while a run is going. Without one the form stays as it is. */
     async fresh() {
-      const button = [...document.querySelectorAll('button')].find((item) => /^new( chat)?$/i.test(squash(item.textContent))
-        && !item.disabled && !item.form && !item.closest('form') && item.getClientRects().length > 0);
-      if (button && !boxes().length && !injections().length && !(await actions.glance()).running) {
+      // The page writes both of its labels, "New Chat" and "New", and hides one. Nothing else may stand on it, or it is another button.
+      const find = () => [...document.querySelectorAll('button')].find((item) => /^(new ?(chat)? ?){1,2}$/i.test(squash(item.textContent))
+        && !item.disabled && !item.form && !item.closest('form, [role=dialog], [role=menu]') && isSeen(item));
+      const isEmpty = () => !boxes().length && !injections().length;
+      await unguarded();
+      // A second time only when nothing came of the first: a page that was just loaded lets a click pass.
+      for (let round = 0; round < 2 && isEmpty() && !asking(); round += 1) {
+        const button = await until(find, 1500);
+        if (!button || (await actions.glance()).running) break;
         button.click();
-        await until(() => boxes().length || injections().length, 6000);
-        await calm();
+        await until(() => !isEmpty(), 6000);
       }
+      if (!isEmpty()) await settled();
+      return readForm();
+    },
+    /** The form, once the page is done drawing it. */
+    async settled() {
+      await settled();
       return readForm();
     },
     /** Aims at the button that opens the menu of custom sites. `set` means it is open already. */
