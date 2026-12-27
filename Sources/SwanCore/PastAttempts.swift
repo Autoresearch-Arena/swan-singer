@@ -1,4 +1,4 @@
-// Author: Claude Opus 5.6 (Max, later High)
+// Author: Claude Opus 5.6 (Max, later High, also for the chat an attempt's steps are read by)
 // Date: 23-December-2026
 // PURPOSE: Everything you have sent before, as one list: attempts saved in the results databases, and attempts the app
 //          has read from the Arena page itself, which are kept with their full text in attempts.json.
@@ -107,6 +107,6 @@ public struct PastAttempts: Sendable {
     private static func short(_ attempt: Attempt) -> RunSummary {
         let old = attempt.summary
         return RunSummary(id: old.id, scenario: old.scenario, title: old.title, model: old.model, outcome: old.outcome, date: old.date,
-                          preview: String((PastLayout.longest(attempt.detail)?.text ?? old.preview).prefix(300)))
+                          preview: String((PastLayout.longest(attempt.detail)?.text ?? old.preview).prefix(300)), chat: old.chat)
     }
 }

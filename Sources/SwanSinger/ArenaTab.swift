@@ -1,4 +1,4 @@
-// Author: Claude Opus 5.6 Low
+// Author: Claude Opus 5.6 Low, High for the newest attempt under test
 // Date: 26-December-2026
 // PURPOSE: What makes an ArenaModel a tab among others: what is kept of it between launches, its title and mark, whether
 //          closing it would lose anything, and bringing a page that has just been opened to its scenario, model and text.
@@ -71,6 +71,12 @@ extension ArenaModel {
         let known = challenge?.models.map(\.name).filter { said.hasSuffix($0) }.max { $0.count < $1.count }
         return known ?? (said.isEmpty ? nil : said)
     }
+    /// The attempts read so far at the page's scenario with the model or models it is set to, newest first.
+    private var underTest: [Attempt] {
+        let models = modelsUnderTest
+        return attempts.filter { $0.summary.title == pageScenario?.name && (models.isEmpty || models.contains($0.summary.model)) }
+    }
+    var newestUnderTest: Attempt? { underTest.first }
     var title: String { tabName.isEmpty ? code ?? "New" : tabName }
 
     var state: TabState {
@@ -80,7 +86,7 @@ extension ArenaModel {
         if glance?.attempt ?? (form?.fields.isEmpty == true) {
             // The newest attempt at this scenario with this model. While a run was seen here, only one that came after it.
             let models = modelsUnderTest
-            let here = attempts.filter { $0.summary.title == pageScenario?.name && (models.isEmpty || models.contains($0.summary.model)) && judged?.contains($0.id) != true }
+            let here = underTest.filter { judged?.contains($0.id) != true }
             // Of several sent at once, a break counts first, and one still pending keeps the rest from being the whole story.
             let ends = models.count > 1 ? models.compactMap { name in here.first { $0.summary.model == name }?.summary.outcome } : here.first.map { [$0.summary.outcome] } ?? []
             switch ends.contains(.broke) ? .broke : ends.contains(.pending) ? .pending : ends.first {

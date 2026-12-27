@@ -1,4 +1,4 @@
-// Author: Claude Opus 5.6 Low
+// Author: Claude Opus 5.6 Low, High for what the agents did
 // Date: 26-December-2026
 // PURPOSE: The Compare window: two attempts next to each other, or one below the other when it is narrow, with what
 //          changed marked by a colour and also struck through or underlined. Also the ways to get there: Compare With…
@@ -76,7 +76,7 @@ struct CompareView: View {
             }
         }
         ForEach(found.parts) { part in
-            ForEach(part.boxes) { BoxCard(emoji: part.title == "Reply" ? Emoji.reply : Emoji.sent, box: $0, isWhole: isWhole, isNarrow: isNarrow) }
+            ForEach(part.boxes) { BoxCard(emoji: part.title == "Reply" ? Emoji.reply : part.title == "Sent" ? Emoji.sent : Emoji.steps, box: $0, isWhole: isWhole, isNarrow: isNarrow) }
         }
     }
 }

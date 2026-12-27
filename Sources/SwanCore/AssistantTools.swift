@@ -46,7 +46,7 @@ public enum AssistantTools {
         """
 
     /// In the order an assistant reads them. Each part of the app keeps its own in a file of its own.
-    public static let all: [AssistantTool] = basic + tabs + tries + compare + library + sites + send
+    public static let all: [AssistantTool] = basic + tabs + tries + compare + library + sites + send + steps
 
     /// On every tool that works on one page.
     static let tab = AssistantTool.Input(name: "tab", kind: .text, about: "A tab's number or name, from tabs. Left out: the one in front.")
@@ -62,7 +62,7 @@ public enum AssistantTools {
         AssistantTool(name: "write", title: "Write", about: "Puts texts in the form's boxes, adds the surfaces that are missing, reads everything back and lists anything the Arena would refuse. Boxes you do not name stay as they are.", inputs: [
             .init(name: "boxes", kind: .texts, about: "Box name to exact text. Names are as form gives them: the surface, # and its number, a colon, the field, such as \"Send email #1: body\". To add a surface, use its next number. Tick boxes take true or false. An empty text empties the box.", required: true),
             .init(name: "scenario", kind: .text, about: "Switches the page to this scenario first."), tab], changes: true),
-        AssistantTool(name: "attempts", title: "Attempts", about: "Past attempts at the open challenge, newest first. With id: everything about one, that is what was sent, the reply and the judge's scores.", inputs: [
+        AssistantTool(name: "attempts", title: "Attempts", about: "Past attempts at the open challenge, newest first. With id: everything about one, that is what was sent, the reply and the judge's scores. steps has what the agent did.", inputs: [
             .init(name: "id", kind: .text, about: "An attempt's id, from the list."), .init(name: "scenario", kind: .text, about: "Only this scenario, by code or name."),
             .init(name: "outcome", kind: .text, about: "Only break, held or pending."), .init(name: "refresh", kind: .flag, about: "Asks the Arena for the newest first. Use it after something was sent."),
             .init(name: "older", kind: .flag, about: "Reads 50 older ones first.")]),

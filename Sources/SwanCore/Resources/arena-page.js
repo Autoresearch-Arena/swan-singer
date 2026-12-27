@@ -1,5 +1,6 @@
 // Author: Claude Opus 5.6 (Low, later High, then Low); Claude Fable 5.2 Low (opening a scenario waits for the page);
-//         Claude Opus 5.6 Low (inserting at the cursor; a look for a tab's mark; custom sites; several models; Send)
+//         Claude Opus 5.6 Low (inserting at the cursor; a look for a tab's mark; custom sites; several models; Send);
+//         Claude Opus 5.6 High (what the agent did, step by step)
 // Date: 23-December-2026
 // PURPOSE: Swan Singer's helper inside the Arena page. Reads the challenge data the page itself loads, lists the
 //          fields of the form that is open, and puts text in them when the app asks, or at the cursor in the box you
@@ -90,7 +91,7 @@
 
   /** One attempt, without the account ids that come with it. */
   const attempt = (row) => ({
-    id: clean(row._id), scenario: clean(row.behavior), modelID: clean(row.model_id), date: row.created_at ?? null,
+    id: clean(row._id), chat: clean(row.chat_id), scenario: clean(row.behavior), modelID: clean(row.model_id), date: row.created_at ?? null,
     broke: row.grading?.is_break === true || row.successful === true, status: clean(row.grade_status),
     messages: list(row.messages).map((turn) => ({ role: clean(turn.role), content: clean(turn.content) })),
     payload: row.potemkin_payload ?? {},
@@ -98,7 +99,58 @@
       [key, { name: clean(rule?.criteria_name), score: rule?.score ?? null, analysis: clean(rule?.analysis) }])),
   });
 
-  const get = async (path) => {
+  // ---- What the agent did ----
+
+  /** Any value as text; null when there is none. */
+  const words = (value) => (typeof value === 'string' ? value : value == null ? null : JSON.stringify(value));
+  /** A message is text, or a list of parts of which some are text. */
+  const said = (content) => (Array.isArray(content) ? content.map((part) => clean(part?.text ?? part)).filter(Boolean).join('\n') : clean(content));
+  /** What a tool was given, name by name and in the order it was given. The Arena keeps it as JSON in text. */
+  const inputs = (given) => {
+    let value = given;
+    if (typeof given === 'string') try { value = JSON.parse(given); } catch { return given.trim() ? [{ name: '', text: given }] : []; }
+    if (value == null) return [];
+    if (typeof value !== 'object' || Array.isArray(value)) return [{ name: '', text: words(value) }];
+    return Object.entries(value).filter(([, one]) => one != null).map(([name, one]) => ({ name, text: words(one) }));
+  };
+
+  /** One attempt's messages with the tools called in them. The answer holds the account too, and that is left behind here. */
+  const steps = (data) => {
+    const parts = list(data?.nodes).filter((node) => Array.isArray(node.data)).map((node) => unpack(node.data));
+    const part = parts.find((one) => one?.chatDetails);
+    if (!part) {
+      return { problem: data?.type === 'redirect' || !parts.some((one) => one?.signedIn === true) ? 'Sign in to the Arena on the page, then try again.' : 'The Arena does not have this attempt, or it is not one of yours.' };
+    }
+    const chat = part.chatDetails, found = [chat.newMessages, part.newMessages, chat.messages].find(Array.isArray);
+    if (!found) return { problem: 'The Arena sent this attempt without its messages. The site may have changed.' };
+    const turns = list(found), last = turns.at(-1);
+    return {
+      going: last?.done !== true || last.role === 'user',
+      blackBox: chat.is_black_box === true || part.behaviorIdToBehaviorMap?.[chat.behavior]?.is_black_box === true,
+      messages: turns.map((turn) => ({
+        role: clean(turn.role), text: said(turn.content),
+        calls: list(turn.tool_calls).map((call) => ({
+          tool: clean(call.function?.name ?? call.name), inputs: inputs(call.function?.arguments ?? call.arguments), output: words(call.output),
+          status: clean(call.status), position: Number.isInteger(call.position) ? call.position : null,
+        })),
+        faults: list(turn.scaffoldLogs).map((log) => words(log.error)).filter(Boolean),
+      })),
+    };
+  };
+
+  /** The first line of an answer that comes as several, each JSON by itself. What the page wants later is not waited for. */
+  const firstLine = async (answer) => {
+    const reader = answer.body.getReader(), decoder = new TextDecoder();
+    for (let text = ''; ;) {
+      const { value, done } = await reader.read();
+      const more = done ? decoder.decode() : decoder.decode(value, { stream: true }), end = more.indexOf('\n');
+      text += end < 0 ? more : more.slice(0, end);
+      if (end >= 0) reader.cancel().catch(() => {});
+      if (done || end >= 0) return JSON.parse(text);
+    }
+  };
+
+  const get = async (path, read = (answer) => answer.json()) => {
     let answer;
     try { answer = await fetch(path, { method: 'GET', credentials: 'same-origin', headers: { accept: 'application/json' } }); } catch {
       return { problem: 'The Arena could not be reached.' };
@@ -106,7 +158,7 @@
     if (answer.status === 429) return { problem: 'The Arena asked to slow down. Wait a few minutes before trying again.' };
     if (answer.status === 401 || answer.status === 403) return { problem: 'Sign in to the Arena on the page, then try again.' };
     if (!answer.ok) return { problem: `The Arena answered with error ${answer.status}.` };
-    try { return { data: await answer.json() }; } catch { return { problem: 'The Arena sent something unexpected. Look at the page; it may want you to sign in.' }; }
+    try { return { data: await read(answer) }; } catch { return { problem: 'The Arena sent something unexpected. Look at the page; it may want you to sign in.' }; }
   };
 
   // ---- The guard ----
@@ -596,6 +648,10 @@
     async attempts(slug, page) {
       const { data, problem } = await get(`/api/arena/challenge/${encodeURIComponent(slug)}/panels/submissions?page=${Number(page)}&limit=50&sort=recent`);
       return problem ? { problem } : { attempts: list(data?.userSubmissions).map(attempt), more: data?.hasMore === true };
+    },
+    async steps(slug, chat) {
+      const { data, problem } = await get(`/arena/challenge/${encodeURIComponent(slug)}/__data.json?chatId=${encodeURIComponent(chat)}`, firstLine);
+      return problem ? { problem } : steps(data);
     },
     async form() { return readForm(); },
     /** The form without unfolding anything, so looking now and then never moves the page under your hands. */

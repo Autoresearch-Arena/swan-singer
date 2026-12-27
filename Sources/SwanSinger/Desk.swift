@@ -1,4 +1,4 @@
-// Author: Claude Opus 5.6 (Max, later High and Low); Tone, Compare, the Library and the Arena's tabs wired in by Claude Opus 5.6 Low
+// Author: Claude Opus 5.6 (Max, later High and Low, then High); Tone, Compare, the Library and the Arena's tabs wired in by Claude Opus 5.6 Low
 // Date: 26-December-2026
 // PURPOSE: The one place that knows which screen is showing. It holds every screen's state, moves text between
 //          screens, and remembers where a text came from, so Put Back can return it to the same box in the Arena.
@@ -91,6 +91,7 @@ final class Desk {
     let markers = MarkerBoardModel()
     let assistants = AssistantDesk()
     let compare = CompareModel()
+    let steps = StepsModel()
     /// Why the last text could not go back into the Arena, and the text itself, so it can still be copied.
     private(set) var stuck: (reason: String, text: String)?
     private var origins: [Section: Origin] = [:]
@@ -114,6 +115,7 @@ final class Desk {
         markers.desk = self
         assistants.desk = self
         compare.desk = self
+        steps.desk = self
         sites.desk = self
         chat.answered = { [weak self] in self?.fill(from: $1, in: $0) }
         dossier.changed = { [weak tape] in tape?.know($0) }

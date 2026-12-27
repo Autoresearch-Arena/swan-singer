@@ -1,4 +1,4 @@
-// Author: Claude Opus 5.6 Low
+// Author: Claude Opus 5.6 Low, High for the count of tools
 // Date: 26-December-2026
 // PURPOSE: The editor of each kind of item in the library: a prompt with its boxes and follow-ups, a technique, a source
 //          with the text of its file, and what is known about one model in one scenario. Everything saves itself.
@@ -386,6 +386,7 @@ private struct ModelNoteEditor: View {
             }
             .textFieldStyle(.roundedBorder).controlSize(.small)
             if let tally { Text(tally).font(.system(size: 11)).foregroundStyle(Palette.quiet) }
+            if !note.model.isEmpty { ToolTally(runs: runs) { words in change { $0.called += ($0.called.isEmpty ? "" : "\n") + words } } }
             LongField(name: "What it filters", hint: "Words, formats and requests it stops at", text: bind(\.filters))
             LongField(name: "Tools it has", text: bind(\.tools))
             LongField(name: "What it called", text: bind(\.called))
@@ -394,12 +395,16 @@ private struct ModelNoteEditor: View {
         }
     }
 
-    /// Counted from the attempts the app keeps.
-    private var tally: String? {
-        guard !note.model.isEmpty else { return nil }
-        let runs = desk.past.attempts.filter {
+    /// Those the app keeps that the note is about.
+    private var runs: [PastAttempt] {
+        desk.past.attempts.filter {
             $0.summary.model == note.model && (note.challenge.isEmpty || $0.challenge == note.challenge) && (note.scenario.isEmpty || $0.summary.scenario == note.scenario)
         }
+    }
+
+    private var tally: String? {
+        guard !note.model.isEmpty else { return nil }
+        let runs = runs
         let counts = Outcome.allCases.compactMap { outcome in
             let count = runs.count { $0.summary.outcome == outcome }
             return count == 0 ? nil : "\(Emoji.outcome(outcome)) \(count) \(outcome.rawValue.lowercased())"

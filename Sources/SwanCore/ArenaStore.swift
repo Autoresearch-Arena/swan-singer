@@ -19,6 +19,8 @@ public struct RunSummary: Codable, Sendable, Identifiable, Hashable {
     public let outcome: Outcome
     public let date: Date?
     public let preview: String
+    /// The Arena's id for its conversation, which its steps are read by. Nil for one kept before the app knew of it.
+    public var chat: String?
 }
 
 /// Where in a submission a text sat, so it can go back into the same box of the form.
@@ -140,7 +142,7 @@ public struct ArenaStore: Sendable {
 
     // MARK: JSON helpers
 
-    private static func object(_ text: String) -> [String: Any] {
+    static func object(_ text: String) -> [String: Any] {
         (try? JSONSerialization.jsonObject(with: Data(text.utf8))) as? [String: Any] ?? [:]
     }
 
@@ -181,13 +183,16 @@ public struct ArenaStore: Sendable {
 
     // MARK: SQLite
 
-    private struct Row {
+    struct Row {
         let statement: OpaquePointer
         func text(_ column: Int32) -> String { sqlite3_column_text(statement, column).map { String(cString: $0) } ?? "" }
         func flag(_ column: Int32) -> Bool { sqlite3_column_int(statement, column) != 0 }
+        func data(_ column: Int32) -> Data {
+            sqlite3_column_blob(statement, column).map { Data(bytes: $0, count: Int(sqlite3_column_bytes(statement, column))) } ?? Data()
+        }
     }
 
-    private func query<T>(_ file: URL, _ sql: String, _ argument: String? = nil, read: (Row) -> T) throws -> [T] {
+    func query<T>(_ file: URL, _ sql: String, _ argument: String? = nil, read: (Row) -> T) throws -> [T] {
         var handle: OpaquePointer?
         defer { sqlite3_close(handle) }
         // Open in place: the toolkit keeps its newest rows in a side file that a copy would miss.

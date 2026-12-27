@@ -1,4 +1,4 @@
-// Author: Claude Opus 5.6 (Max, later High); Tone and the Library wired in by Claude Opus 5.6 Low
+// Author: Claude Opus 5.6 (Max, later High, also for steps); Tone and the Library wired in by Claude Opus 5.6 Low
 // Date: 26-December-2026
 // PURPOSE: One emoji for each thing the app names. Labels only: an emoji never goes into text that is copied, sent,
 //          saved or filled in, and never into an id.
@@ -18,6 +18,15 @@ enum Emoji {
     static let brief = "📋", write = "✏️", attempts = "🎯", wave = "🌊", energy = "🔋"
     static let goal = "🚩", blackBox = "⬛", counts = "🥇", happens = "🎬", judged = "⚖️", places = "📍", markers = "🧷", background = "📚"
     static let sent = "📤", reply = "🗣️"
+    /// One step of a run. What the agent did as a whole has the footsteps that Tape has too.
+    static func step(_ kind: RunStep.Kind) -> String {
+        switch kind {
+        case .asked: you
+        case .said: answer
+        case .tool: tool
+        case .fault: "🚧"
+        }
+    }
     /// A named try.
     static let named = "📛"
 
