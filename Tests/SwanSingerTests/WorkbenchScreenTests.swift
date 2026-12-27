@@ -281,10 +281,10 @@ private func model(_ name: String, costsMoney: Bool = false) -> ModelChoice {
     // Opened, it shows what is beneath it. All of it was filed under the main one alone.
     bench.map.turn(crescendo)
     let itself = WorkbenchMap.Row.itself(crescendo), at = try #require(bench.map.lines.firstIndex { $0.id == crescendo })
-    #expect(bench.map.lines[at].isOpen && bench.map.lines[at].beneath == parts.count + 1 && bench.map.lines[(at + 1)...].prefix(parts.count + 1).map(\.id) == [itself] + parts)
+    #expect(bench.map.lines[at].isOpen && bench.map.lines[at].beneath == parts.count && bench.map.lines[(at + 1)...].prefix(parts.count + 1).map(\.id) == [itself] + parts)
     #expect(bench.map.isMain(.init(row: crescendo, column: nil)) && !bench.map.isMain(.init(row: itself, column: nil)) && bench.map.name(of: .init(row: itself, column: nil)) == "Crescendo itself, all surfaces")
     bench.map.showsNever = false
-    #expect(bench.map.lines.map(\.id) == ["technique-indirect", crescendo, itself])
+    #expect(bench.map.lines.map(\.id) == ["technique-indirect", crescendo] && bench.map.lines.allSatisfy { $0.beneath == 0 })   // nothing finer was tried
     bench.map.showsOutOfReach = true
     #expect(bench.map.lines.last?.id == mains.last)
 }

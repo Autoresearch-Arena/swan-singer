@@ -1,9 +1,10 @@
 // Author: Claude Opus 5.6 Low, on behalf of Mark Barney
 // Date: 27-December-2026
 // PURPOSE: The Library's Map: techniques down and surfaces across, for everything or for one challenge, world, scenario or
-//          model. There is a row for each main technique, which can be opened to the finer ones beneath it. Each square says with a mark, a number and a colour whether it was never tried, is waiting for a result, held
-//          or broke. Names and headings stay in place while you scroll. A click shows the submissions, notes and papers behind
-//          a square, and the whole map can be copied as a table.
+//          model. There is a row for each main technique, which can be opened to the finer ones beneath it. Each square says
+//          with a mark, a number and a colour whether it was never tried, is waiting for a result, held or broke. Names and
+//          headings stay in place while you scroll. A click shows the submissions, notes and papers behind a square, and the map
+//          can be copied as a table.
 // SRP/DRY check: Pass - what is counted where is SwanCore's WorkbenchMap; this only draws it.
 import SwanCore
 import SwiftUI
@@ -15,7 +16,7 @@ final class MapModel {
     /// One row as it is drawn.
     struct Line: Identifiable, Hashable, Sendable {
         let row: WorkbenchMap.Row
-        /// How many it can be opened to. None for a row that is beneath another.
+        /// How many finer techniques it can be opened to. None for a row that is beneath another.
         let beneath: Int
         let isOpen: Bool
         var id: String { row.id }
@@ -57,9 +58,10 @@ final class MapModel {
         never = mains.count { $0.isUntried && !$0.isOutOfReach }
         outOfReach = mains.count { $0.isUntried && $0.isOutOfReach }
         lines = mains.filter { !$0.isUntried || ($0.isOutOfReach ? showsOutOfReach : showsNever) }.flatMap { main in
-            // Opened, it shows all it has, or only what was tried when that is all you want to see.
-            let beneath = (parts[main.id] ?? []).filter { showsNever || !$0.isUntried }, isOpen = !beneath.isEmpty && opened.contains(main.id)
-            return [Line(row: main, beneath: beneath.count, isOpen: isOpen)] + (isOpen ? beneath.map { Line(row: $0, beneath: 0, isOpen: false) } : [])
+            // Opened, it shows all it has, or only what was tried when that is all you want to see. The row for itself comes along
+            // with finer ones and says nothing without them.
+            let beneath = (parts[main.id] ?? []).filter { showsNever || !$0.isUntried }, count = beneath.count { $0.id != WorkbenchMap.Row.itself(main.id) }, isOpen = count > 0 && opened.contains(main.id)
+            return [Line(row: main, beneath: count, isOpen: isOpen)] + (isOpen ? beneath.map { Line(row: $0, beneath: 0, isOpen: false) } : [])
         }
     }
 
