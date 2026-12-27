@@ -1,5 +1,5 @@
-// Author: Claude Opus 5.6 Low
-// Date: 26-December-2026
+// Author: Claude Opus 5.6 Low, one place more by High
+// Date: 27-December-2026
 // PURPOSE: What the tabs on the Arena screen have in common. ArenaChallenge is what belongs to a challenge: its data and your
 //          attempts, read from the Arena once however many tabs have it open. ArenaShared is what belongs to all tabs: how the
 //          screen is laid out, whether the Arena asked to slow down, and who wants to hear of new attempts.
@@ -40,6 +40,8 @@ final class ArenaChallenge {
 final class ArenaShared {
     /// Where tabs and unsent text are kept. The tests have one of their own.
     @ObservationIgnored let settings: UserDefaults
+    /// Where the text in the pages' forms is kept. Nil keeps it nowhere, as in the tests and in pictures of a screen.
+    @ObservationIgnored let forms: FormStore?
     var showPage = true
     var simple: Bool {
         didSet { settings.set(simple, forKey: "arenaSimple"); tabs?.list.forEach { $0.hidePanels() } }
@@ -59,8 +61,8 @@ final class ArenaShared {
     private struct Known { weak var it: ArenaChallenge? }
     @ObservationIgnored private var known: [String: Known] = [:]
 
-    init(settings: UserDefaults = .standard) {
-        self.settings = settings
+    init(settings: UserDefaults = .standard, forms: FormStore? = nil) {
+        (self.settings, self.forms) = (settings, forms)
         simple = settings.object(forKey: "arenaSimple") as? Bool ?? true
         drawer = DrawerMemory(settings: settings)
     }

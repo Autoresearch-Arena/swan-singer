@@ -1,5 +1,5 @@
-// Author: Claude Opus 5.6 Low
-// Date: 26-December-2026
+// Author: Claude Opus 5.6 Low, kept text by High
+// Date: 27-December-2026
 // PURPOSE: What the assistants' tools for the tabs that hold one try each do, and which tab any other tool means. An
 //          assistant works in tabs behind yours; only show_tab changes the one in front.
 // SRP/DRY check: Pass - their names and inputs are AssistantToolsTabs in SwanCore; taking calls is AssistantDesk; making,
@@ -73,7 +73,7 @@ extension AssistantDesk {
 
     private func line(_ model: ArenaModel, _ desk: Desk) -> String {
         let parts = [model.tabName.isEmpty ? nil : model.tabName, model.code ?? "no scenario", model.modelName ?? "no model known",
-                     model.page == nil ? "\(model.state.words), page not open yet" : model.state.words]
+                     model.page != nil ? model.state.words : model.arrival?.kept != nil ? "page not open yet" : "\(model.state.words), page not open yet", model.keptWords]
         return "\(number(of: model, desk)). \(parts.compactMap(\.self).joined(separator: " | "))\(model.isInFront ? " | in front" : "")"
     }
 }

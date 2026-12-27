@@ -1,5 +1,5 @@
-// Author: Claude Opus 5.6 (Max, later High and Low); Tone, Compare, the Library and the Arena's tabs wired in by Claude Opus 5.6 Low
-// Date: 26-December-2026
+// Author: Claude Opus 5.6 (Max, later High and Low); Tone, Compare, the Library and the Arena's tabs wired in by Claude Opus 5.6 Low, kept forms by High
+// Date: 27-December-2026
 // PURPOSE: The one place that knows which screen is showing. It holds every screen's state, moves text between
 //          screens, and remembers where a text came from, so Put Back can return it to the same box in the Arena.
 // SRP/DRY check: Pass - what a screen does with a text is that screen's own business; which models to ask is ModelRoles.
@@ -102,8 +102,9 @@ final class Desk {
         set { UserDefaults.standard.set(newValue, forKey: "setupShown") }
     }
 
-    init(settings: UserDefaults = .standard) {
-        tabs = ArenaTabs(settings: settings)
+    /// `forms` is where the text in the Arena pages' forms is kept. Only the app itself gives one.
+    init(settings: UserDefaults = .standard, forms: URL? = nil) {
+        tabs = ArenaTabs(settings: settings, forms: forms)
         chat = ChatModel(roles: roles)
         dossier = DossierModel(roles: roles)
         scripts = ScriptsModel(roles: roles)

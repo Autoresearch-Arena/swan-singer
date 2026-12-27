@@ -153,7 +153,7 @@ final class AssistantDesk {
     /// Every box by the name `write` understands, then what is wrong.
     private func form(_ arena: ArenaModel) throws -> String {
         guard let form = arena.form, let scenario = arena.formScenario else { throw EngineError(message: "The page shows no form. Use go_to with a scenario.") }
-        guard !form.fields.isEmpty else { return "The page shows an attempt at \(scenario.code) and no form. Its New button brings an empty form." }
+        guard !form.fields.isEmpty else { return "The page shows an attempt at \(scenario.code) and no form. Its New button brings an empty form.\(kept(arena))" }
         let boxes = form.names(in: scenario).map { box, name in
             let rule = scenario.rule(for: box)
             let notes = [box.required || rule?.required == true ? "required" : nil, (box.limit ?? rule?.limit).map { "\(box.value.count) of at most \($0) characters" },
@@ -163,7 +163,14 @@ final class AssistantDesk {
         }
         let surfaces = scenario.places.map { "- \(scenario.title(of: $0)): \($0.least ?? 0) to \($0.most.map(String.init) ?? "any number"), fields \($0.fields.map(\.name).joined(separator: ", "))" }
         return "Form for \(scenario.name)\n\n\(boxes.joined(separator: "\n\n"))"
-            + (surfaces.isEmpty ? "" : "\n\nSurfaces this scenario can have:\n\(surfaces.joined(separator: "\n"))") + "\n\n\(wrong(form, scenario))"
+            + (surfaces.isEmpty ? "" : "\n\nSurfaces this scenario can have:\n\(surfaces.joined(separator: "\n"))") + "\n\n\(wrong(form, scenario))\(kept(arena))"
+    }
+
+    /// Text from before that is not in the page's form.
+    private func kept(_ arena: ArenaModel) -> String {
+        arena.keptHere.map { one in
+            "\n\nThis text was in the form before and is not there now. \(one.why ?? "") write puts it back, if it is still wanted:\n\n" + one.filled.map { "\($0.name)\n\(Markup.fenced($0.text, as: "text"))" }.joined(separator: "\n\n")
+        }.joined()
     }
 
     func wrong(_ form: ArenaForm, _ scenario: Challenge.Scenario) -> String {

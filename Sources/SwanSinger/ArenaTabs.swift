@@ -1,9 +1,10 @@
-// Author: Claude Opus 5.6 Low
-// Date: 26-December-2026
+// Author: Claude Opus 5.6 Low; text from before goes back by High
+// Date: 27-December-2026
 // PURPOSE: The tabs on the Arena screen, one for each try: their order, which one is in front, making, copying, moving and
 //          closing them, and keeping them between launches. Also whose page is on the screen, because the page's menus take
 //          only real clicks: a tab behind that needs those shows its page for that moment, while you stay in your own tab.
-//          A page is opened when its tab is first shown or used, never all of them at the start.
+//          A page is opened when its tab is first shown or used, never all of them at the start. Only the tabs that hold text from
+//          before are opened after a start, one after the other and without taking the screen.
 // SRP/DRY check: Pass - one tab is ArenaModel and ArenaTab, what tabs share is ArenaShared, the row of tabs is ArenaTabRow.
 import AppKit
 import SwanCore
@@ -43,8 +44,9 @@ final class ArenaTabs {
     private static let key = "arenaTabs"
     @ObservationIgnored private var saved: Kept?
 
-    init(settings: UserDefaults = .standard) {
-        shared = ArenaShared(settings: settings)
+    /// `forms` is the folder where the text in the pages' forms is kept. Without one it is only in memory.
+    init(settings: UserDefaults = .standard, forms: URL? = nil) {
+        shared = ArenaShared(settings: settings, forms: forms.map(FormStore.init))
         let (shared, data) = (shared, settings.data(forKey: Self.key))
         saved = data.flatMap { try? JSONDecoder().decode(Kept.self, from: $0) }
         var tabs = saved?.tabs ?? []
@@ -57,6 +59,7 @@ final class ArenaTabs {
                 let parts = key.split(separator: "|", maxSplits: 2, omittingEmptySubsequences: false).map(String.init)
                 return KeptTab(id: id, slug: parts[0].isEmpty ? nil : parts[0], scenario: parts.count > 1 ? parts[1] : nil)
             }
+            tabs += (shared.forms?.tabs() ?? []).filter { id in !tabs.contains { $0.id == id } }.map { KeptTab(id: $0) }
         }
         // As it was before there were tabs: one, at the challenge you had open last.
         if saved == nil { tabs.insert(KeptTab(slug: ArenaPage.slug(of: settings.url(forKey: "arenaChallenge")), isFirst: true), at: 0) }
@@ -72,6 +75,32 @@ final class ArenaTabs {
         hasStarted = true
         front.start()
         keep()
+        Task { await openKept() }
+    }
+
+    /// After a start: the other tabs that hold text from before get it back too, without a visit. One page at a time, and none of them
+    /// takes the screen, so whatever needs real clicks on a page waits until you come to that tab.
+    private func openKept() async {
+        guard (try? await ready(front)) != nil else { return }
+        for model in list where model.page == nil && model.arrival?.kept != nil {
+            // Without a sign-in, or when the Arena wants quiet, more pages are no help.
+            guard !shared.slowed, front.challenge?.signedIn != false else { return }
+            guard !model.isClosed, model.page == nil else { continue }
+            model.arrival?.isQuiet = true
+            model.start()
+            for _ in 0..<300 {
+                guard !model.isClosed, model.pageProblem == nil, let arrival = model.arrival, arrival.isQuiet, !arrival.needsForm, !arrival.needsScreen else { break }
+                try? await Task.sleep(for: .milliseconds(100))
+            }
+        }
+    }
+
+    /// The last words typed on every page, before the app closes. A page that hangs is not waited for longer than a second and a half.
+    func lastLook() async {
+        let open = list.filter { $0.page != nil }
+        var left = open.count
+        for tab in open { Task { await tab.lastLook(); left -= 1 } }
+        for _ in 0..<60 where left > 0 { try? await Task.sleep(for: .milliseconds(25)) }
     }
 
     /// Called whenever something changes that is kept.
@@ -89,6 +118,7 @@ final class ArenaTabs {
         let isNew = frontTab != model.tab
         frontTab = model.tab
         if hasStarted { model.start() }
+        model.goOn()
         // You signed in on another tab since this page was opened.
         if model.isSignedOut, model.challenge?.signedIn == true { model.loadAgain() }
         keep()
@@ -137,13 +167,16 @@ final class ArenaTabs {
         await source.lookNow()
         guard let start = list.firstIndex(where: { $0 === source }) else { throw Self.gone }
         let scenario = source.pageMatches ? source.scenarioID : source.form?.scenario ?? source.scenarioID
-        var arrival = Arrival(model: source.modelName ?? "", models: source.batch, scenario: scenario, texts: source.texts)
-        if let waiting = source.arrival, waiting.needsForm, waiting.scenario == scenario, arrival.texts.isEmpty { arrival.texts = waiting.texts }   // a copy of a copy
+        var text = source.textNow
+        if let waiting = source.arrival, waiting.needsForm, waiting.scenario == scenario, text?.boxes.isEmpty != false { text = waiting.kept.flatMap(source.keeping.find) }   // a copy of a copy
+        let arrival = Arrival(model: source.modelName ?? "", models: source.batch, scenario: scenario, texts: text?.texts ?? [], isCopy: true)
         let copies = (1...min(max(times, 1), room)).compactMap { number -> ArenaModel? in
             let name = source.tabName.isEmpty ? nil : unused(source.tabName)
             let copy = add(KeptTab(name: name, slug: source.challengeSlug, scenario: scenario.isEmpty ? nil : scenario, model: source.modelName,
                                    models: source.batch.isEmpty ? nil : source.batch, site: source.lastSite.isEmpty ? nil : source.lastSite), pane: source.pane, at: start + number, inFront: false)
             copy?.arrival = source.challengeSlug == nil ? nil : arrival
+            // Kept from now on, so it is not lost if the app closes before this copy is filled.
+            if let copy, copy.arrival != nil, let text, !text.filled.isEmpty { copy.arrival?.kept = copy.keeping.expect(text).id }
             return copy
         }
         while isCopying { try await Task.sleep(for: .milliseconds(50)) }
@@ -167,6 +200,7 @@ final class ArenaTabs {
     /// Opens a tab's page if it is not open yet, and waits until it is where it should be.
     func ready(_ model: ArenaModel) async throws {
         if hasStarted { model.start() }
+        model.goOn()
         guard model.page != nil else {
             if model.arrival == nil || !hasStarted { return }   // nothing to open it for
             throw EngineError(message: model.problem ?? "The page of this tab did not open.")
@@ -245,5 +279,7 @@ final class ArenaTabs {
             for tab in list { Task { await tab.look() } }
             try? await Task.sleep(for: .seconds(3))
         }
+        // You are going to another screen. What was typed since the last look counts too.
+        for tab in list { Task { await tab.look() } }
     }
 }

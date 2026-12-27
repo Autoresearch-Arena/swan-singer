@@ -1,6 +1,7 @@
 // Author: Claude Opus 5.6 (Low, later High, then Low); Claude Fable 5.2 Low (opening a scenario waits for the page);
-//         Claude Opus 5.6 Low (inserting at the cursor; a look for a tab's mark; custom sites; several models; Send)
-// Date: 23-December-2026
+//         Claude Opus 5.6 Low (inserting at the cursor; a look for a tab's mark; custom sites; several models; Send);
+//         Claude Opus 5.6 High (a look says which surfaces are folded)
+// Date: 27-December-2026
 // PURPOSE: Swan Singer's helper inside the Arena page. Reads the challenge data the page itself loads, lists the
 //          fields of the form that is open, and puts text in them when the app asks, or at the cursor in the box you
 //          used last. Runs in a separate script world, so the page cannot see or change it.
@@ -598,8 +599,12 @@
       return problem ? { problem } : { attempts: list(data?.userSubmissions).map(attempt), more: data?.hasMore === true };
     },
     async form() { return readForm(); },
-    /** The form without unfolding anything, so looking now and then never moves the page under your hands. */
-    async peek() { return injections().some(isFolded) ? { folded: true } : formNow(); },
+    /** The form without unfolding anything, so looking now and then never moves the page under your hands. `away` says which
+        surfaces are folded, by how the keys of their boxes begin and their place on the page. */
+    async peek() {
+      const now = formNow(), away = injections().flatMap((item, at) => (isFolded(item) ? [{ key: `i${numberOf(item)}-`, at: at + 1 }] : []));
+      return away.length ? { ...now, folded: true, away } : now;
+    },
     /** Picks the model under test in the page's own settings panel, which closes by itself. The form stays as it is. */
     async model(name) {
       const button = modelsButton(), options = modelOptions;

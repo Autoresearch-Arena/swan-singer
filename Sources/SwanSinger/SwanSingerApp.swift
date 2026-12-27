@@ -1,5 +1,5 @@
-// Author: Claude Opus 5.6 (Low, later Max and High, then Low); Tone, the assistants' connection, the Library and the Compare window wired in by Claude Opus 5.6 Low
-// Date: 26-December-2026
+// Author: Claude Opus 5.6 (Low, later Max and High, then Low); Tone, the assistants' connection, the Library and the Compare window wired in by Claude Opus 5.6 Low, the last look before a quit by High
+// Date: 27-December-2026
 // PURPOSE: App entry: one window with every screen in the sidebar, the Compare and Settings windows, and the menu commands.
 // SRP/DRY check: Pass - wiring only; each screen lives in its own file, and what they share is Desk.
 import AppKit
@@ -56,7 +56,8 @@ enum Start {
 }
 
 struct SwanSingerApp: App {
-    @State private var desk = Desk()
+    @State private var desk = Desk(forms: FormStore.home)
+    @NSApplicationDelegateAdaptor private var quitting: Quitting
     @Environment(\.scenePhase) private var phase
     static let mainWindow = "main"
 
@@ -64,6 +65,7 @@ struct SwanSingerApp: App {
         Window("Swan Singer", id: Self.mainWindow) {
             MainWindow(desk: desk)
                 .frame(minWidth: 960, minHeight: 560)
+                .task { quitting.before = { [desk] in await desk.tabs.lastLook() } }
                 // Catches words typed in the half second before Quit.
                 .onReceive(NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification)) { _ in desk.save() }
         }

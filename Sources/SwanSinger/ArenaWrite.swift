@@ -1,5 +1,5 @@
 // Author: Claude Opus 5.6 High; boxes that take files, for the Library, by Low
-// Date: 26-December-2026
+// Date: 27-December-2026
 // PURPOSE: The Arena's Write tab: the goal, the boxes of the page's form to write in here, and the model drawer. Put in
 //          Page fills the form, and Send presses the page's own Send.
 // SRP/DRY check: Pass - drafts and filling are ArenaModel; the drawer is ArenaDrawer; the strip is PastPicker, the models and Send are
@@ -20,6 +20,7 @@ struct WriteView: View {
             SiteBar(model: model)
             PastStrip(screen: .arena)
             if model.pageMatches, !model.replacedHere.isEmpty { ReplacedBar(model: model) }
+            KeptTextBar(model: model)
             Palette.line.frame(height: 1)
             // The room is measured, so in a low window the drawer gives way before the boxes disappear.
             GeometryReader { space in

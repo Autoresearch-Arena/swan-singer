@@ -70,8 +70,10 @@ if !tab.wantsSite.isEmpty {
         let followed = tries.followed(in: tab)   // before it is sent, as the page looks different afterwards
         // Until it is known what came of it, a page that is loaded again must not read as if nothing was sent.
         tab.isSendPressed = true
+        tab.willSend(form)
         defer { tab.isSendPressed = false }
         let sent = try await page.send(form)
+        if sent.isTaken { tab.wasSent(form, in: scenario, of: challenge.slug) }
         if mine == tab.turn, let now = try? await page.glance() { tab.saw(now) }
         guard sent.isTaken else {
             let said = sent.said.isEmpty ? "" : " It says: \(sent.said)"
