@@ -1,4 +1,4 @@
-// Author: Claude Opus 5.6 (Low, later Max and High, then Low; one line by High)
+// Author: Claude Opus 5.6 (Low, later Max and High, then Low; one line by High); markers by Claude Opus 5.6 Low, on behalf of Mark Barney
 // Date: 27-December-2026
 // PURPOSE: The Chat screen, laid out like the Claude Code app: the conversation with its message box on the left, the
 //          live Arena page on the right, and between them the board of markers when it is open. Your chats are in the sidebar. An answer's text can go into the page's boxes;

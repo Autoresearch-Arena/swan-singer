@@ -1,4 +1,4 @@
-// Author: Claude Opus 5.6 Low; days by High
+// Author: Claude Opus 5.6 Low; days by High; markers by Claude Opus 5.6 Low, on behalf of Mark Barney
 // Date: 27-December-2026
 // PURPOSE: What an assistant is told about the Arena's form, and which box each fenced text of its answer is for. Strong
 //          models follow the instructions; small ones write the name in many ways, so those are understood too. A name that

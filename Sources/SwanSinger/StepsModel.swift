@@ -1,4 +1,4 @@
-// Author: Claude Opus 5.6 High
+// Author: Claude Opus 5.6 High; markers by Claude Opus 5.6 Low, on behalf of Mark Barney
 // Date: 27-December-2026
 // PURPOSE: What the agent did in the attempts that were opened. Each is looked up once: among those kept, then in the results
 //          you save yourself, then on the Arena, with one request that only reads. What the Arena gave is kept, unless the run

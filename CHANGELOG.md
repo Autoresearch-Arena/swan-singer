@@ -8,11 +8,20 @@ SRP/DRY check: Pass - the only file of its kind here.
 
 ## Not yet in a download - 27-December-2026 (Claude Opus 5.6 Low, on behalf of Mark Barney)
 
+- **What:** the Dossier is about markers now. A world's page begins with one sentence, such as "32 markers: 3 people in 7 forms, 2 organisations in 4, 2 usernames, 1 channel", and shows every one of them as a grid to click. Beside each it says whether the value is drawn for each chat, always the same, set by you, or not known yet, with the values that were seen. **Why:** its first card used to list names out of the briefs, and in most worlds nobody of that name is there in the next chat. What you write is the marker.
+- **What:** below that come whom you can set yourself with the Arena's limits, each scenario in short with how its markers differ from the others, and the briefs, folded. A name in a brief that a marker stands for has the marker right behind it. Headings with nothing under them are left out.
+- **What:** All Worlds, above the worlds of a challenge, puts them side by side with a total each, and copies as a table. **How it helps:** you see at once how much bigger one world is than another, and where you can set most yourself.
+- **What:** the same everywhere else. The number of markers stands in the scenario menu and in the brief, and the board beside your writing says what is known about each. Under Write a hint says when a text has a name that a marker stands for, with a button that puts the marker in; it never holds Send up. A submission in the Library says how many of its scenario's markers it uses, and the list can be narrowed down to one marker. A prompt that goes to a scenario without some of its markers says which.
+- **For assistants:** scenario and worlds give the count, every marker and what is known about it, and with values also what was seen. form and write name literal names that should be markers. submissions takes a marker. They are told to write markers and never the names.
+- **How:** what markers turned into is found by itself after your attempts were read, and after you open an attempt's steps. The first time takes a while with many attempts, and the Library says how far it is. `workbench.db` gets one more table, for the markers of each submission.
+- **Gone:** Names That Come Back.
+
+## Not yet in a download - 27-December-2026 (Claude Opus 5.6 Low, on behalf of Mark Barney)
+
 - What: the ground for showing markers the way the Arena has them. The app now keeps, for every scenario, what each marker stands for, in which form, and which identities you can set yourself, with the Arena's limits. It can count them, "32 markers: 3 people in 7 forms, 2 organisations in 4", say whether all scenarios of a world have the same ones, and put worlds side by side.
 - What: it can find out what markers turned into, by holding what you sent against what the agent read. So it can say which names are drawn for each chat, which are always the same, and which name in a brief stands for which marker. When there is any doubt, it takes nothing.
 - Why: most names in a world change with every chat. What you write is the marker, so the Dossier has to be about markers and not about names.
 - How: what the Arena says is in `dossier.json` from the next time you open a challenge; an older file still opens. What markers turned into is kept in `workbench.db`, which gets two new tables by itself. An older version of the app cannot open that file any more and says so.
-- Nothing of this shows on the screen yet.
 
 ## Not yet in a download - 27-December-2026 (Claude Opus 5.6 High, on behalf of Mark Barney)
 

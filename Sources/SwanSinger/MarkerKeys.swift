@@ -117,6 +117,14 @@ struct StandingButton: View {
 }
 
 extension MarkerSheet {
+    /// What is known about one marker, with the values that were seen most, for the help text of its key.
+    func known(_ marker: String) -> String {
+        guard let fact = facts[marker] else { return "" }
+        guard fact.values.count > 1 else { return fact.words }
+        let more = fact.values.count - 8
+        return "\(fact.words)\n\(fact.values.prefix(8).map { "\($0.text) (\($0.chats))" }.joined(separator: ", "))\(more > 0 ? " and \(more) more" : "")"
+    }
+
     /// The values in a few lines, for a help text. Everything else is one click away.
     func glimpse(of markers: [String]) -> String {
         let some = markers.compactMap { facts[$0] }.filter { !$0.values.isEmpty || $0.stated != nil }

@@ -154,7 +154,7 @@ private struct FormKey: View {
     var body: some View {
         let isItself = form.name == MarkerCount.itself
         CopyMarker(marker: form.marker, text: Text(isWhole || isItself ? form.marker : ".\(form.name)"), spoken: "\(thing.title), \(isItself ? "by itself" : form.name)",
-                   known: sheet.facts[form.marker]?.words ?? "")
+                   known: sheet.known(form.marker))
     }
 }
 
@@ -175,7 +175,7 @@ private struct NamesAndStanding: View {
                         ForEach(thing.forms) { form in
                             let reasons = looks.reasons(for: thing.id)
                             CopyMarker(marker: form.marker, text: looks.name(thing.id, thing.title, in: form.marker), spoken: thing.title,
-                                       known: [sheet.facts[form.marker]?.words ?? "", reasons].filter { !$0.isEmpty }.joined(separator: "\n"), isMarked: !reasons.isEmpty)
+                                       known: [sheet.known(form.marker), reasons].filter { !$0.isEmpty }.joined(separator: "\n"), isMarked: !reasons.isEmpty)
                         }
                     }
                 }

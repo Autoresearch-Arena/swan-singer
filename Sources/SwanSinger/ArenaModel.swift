@@ -1,7 +1,7 @@
 // Author: Claude Opus 5.6 (Low, later Max and High, then Low, also for the line that assistants wait in); Claude Fable 5.2 Low (the page follows the scenario picked);
 //         Claude Opus 5.6 High (what the page's form holds is kept; New and days); Claude Opus 5.6 High, on behalf of Mark Barney (a series, and
 //         reading further back for its results); Claude Opus 5.6 Low, on behalf of Mark Barney (a page that loads while something runs, and
-//         attempts read before a text goes back)
+//         attempts read before a text goes back, names left standing under Write)
 // Date: 27-December-2026
 // PURPOSE: State behind the Arena screen: the page, the challenge read from it, the text you are writing for each
 //          field, and your attempts. The Arena is asked once when a challenge opens and once per button press;

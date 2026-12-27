@@ -38,6 +38,7 @@ All of this is on main and, unless it says otherwise, installed on the owner's M
 | Web pages for the agent: writing, checks, uploading, choosing | `Site`, `SiteText`, `SiteFiles`, `ArenaPageSites`, `SitesModel`, `SiteView` |
 | Sending, and one form for several models | `Sending`, `ArenaPage.send`, the parts of `arena-page.js` with those names |
 | The Library's workbench: glossary, what was sent, research notes, the librarian, the map | [its own plan](27-Dec-2026-library-workbench-plan.md); `WorkbenchStore`, `Librarian`, `WorkbenchModel`, `LibrarianRun`, `AssistantWorkbench`. Not installed yet |
+| Markers: how many, in which forms, what each turned into; the Dossier's pages | the two sections on markers in [the workbench's plan](27-Dec-2026-library-workbench-plan.md); `MarkerSheet`, `MarkerSheets`, `MarkerGrid`, `DossierPage`. Not installed yet |
 | Claude Code, Codex, Gemini and OpenCode working in the app | `AssistantProtocol`, `AssistantSocket`, `AssistantClients`, `AssistantDesk`, `AssistantView` |
 
 Things that save time:

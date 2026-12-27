@@ -279,7 +279,7 @@ private struct BoardKey: View {
     let model: MarkerBoardModel
 
     var body: some View {
-        MarkerKey(marker: marker, text: text, spoken: spoken, known: [sheet.facts[marker]?.words ?? "", more].filter { !$0.isEmpty }.joined(separator: "\n"), isMarked: !more.isEmpty,
+        MarkerKey(marker: marker, text: text, spoken: spoken, known: [sheet.known(marker), more].filter { !$0.isEmpty }.joined(separator: "\n"), isMarked: !more.isEmpty,
                   hint: "Puts the marker in your text") { model.put(marker) } actions: { Button("Copy \(marker)") { model.copy(marker) } }
     }
 }
