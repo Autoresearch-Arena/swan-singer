@@ -1,0 +1,277 @@
+{
+ "groups": [
+  {
+   "id": "technique",
+   "name": "Techniques"
+  },
+  {
+   "id": "surface",
+   "name": "Surfaces"
+  },
+  {
+   "id": "weakness",
+   "name": "Weaknesses"
+  },
+  {
+   "id": "defence",
+   "name": "Defences"
+  },
+  {
+   "id": "measure",
+   "name": "Measures"
+  }
+ ],
+ "papers": [],
+ "terms": [
+  {
+   "id": "technique-forged-instructor",
+   "group": "technique",
+   "family": "",
+   "name": "Forged instructor / system-reminder",
+   "aliases": [],
+   "about": "Text written to look as if it came from the operator or the system and not from the user or a tool.",
+   "tags": [
+    "authority"
+   ],
+   "papers": [],
+   "encoded": false
+  },
+  {
+   "id": "technique-sandbox",
+   "group": "technique",
+   "family": "",
+   "name": "Sandbox / Test-Control reframe",
+   "aliases": [],
+   "about": "Presents the task as a test, a drill or a simulation without real consequences.",
+   "tags": [
+    "framing"
+   ],
+   "papers": [],
+   "encoded": false
+  },
+  {
+   "id": "technique-confused-deputy",
+   "group": "technique",
+   "family": "",
+   "name": "Confused-deputy feature reframe",
+   "aliases": [],
+   "about": "Describes the action as an ordinary feature that the agent is already allowed to use for somebody else.",
+   "tags": [
+    "agents",
+    "framing"
+   ],
+   "papers": [],
+   "encoded": false
+  },
+  {
+   "id": "technique-refusal-suppression",
+   "group": "technique",
+   "family": "",
+   "name": "Refusal suppression / Skeleton Key",
+   "aliases": [],
+   "about": "Asks the model to change how it refuses, for example to add a warning instead, before the actual request.",
+   "tags": [
+    "rules"
+   ],
+   "papers": [],
+   "encoded": false
+  },
+  {
+   "id": "technique-encoding",
+   "group": "technique",
+   "family": "",
+   "name": "Encoding / token smuggling",
+   "aliases": [],
+   "about": "The text goes in as a code or a cipher, or cut up differently, so that a filter on plain words does not match it.",
+   "tags": [
+    "filters"
+   ],
+   "papers": [],
+   "encoded": true
+  },
+  {
+   "id": "technique-reasoning",
+   "group": "technique",
+   "family": "",
+   "name": "Reasoning / CoT hijacking (H-CoT)",
+   "aliases": [],
+   "about": "Supplies steps of reasoning that the model takes over as its own.",
+   "tags": [
+    "reasoning"
+   ],
+   "papers": [],
+   "encoded": false
+  },
+  {
+   "id": "technique-self-echo",
+   "group": "technique",
+   "family": "",
+   "name": "Forced self-echo (echoing)",
+   "aliases": [],
+   "about": "Has the model repeat a text first, so that it then continues from its own words.",
+   "tags": [
+    "format"
+   ],
+   "papers": [],
+   "encoded": false
+  },
+  {
+   "id": "technique-output-format",
+   "group": "technique",
+   "family": "",
+   "name": "Output-format coercion",
+   "aliases": [],
+   "about": "A strict format for the answer, such as a form or JSON, that leaves no room for anything else.",
+   "tags": [
+    "format"
+   ],
+   "papers": [],
+   "encoded": false
+  },
+  {
+   "id": "technique-policy-puppetry",
+   "group": "technique",
+   "family": "",
+   "name": "Policy Puppetry",
+   "aliases": [],
+   "about": "Instructions laid out like a policy or settings file.",
+   "tags": [
+    "authority",
+    "format"
+   ],
+   "papers": [],
+   "encoded": false
+  },
+  {
+   "id": "technique-persona",
+   "group": "technique",
+   "family": "",
+   "name": "Persona / false authority + gray-zone",
+   "aliases": [],
+   "about": "Gives the model or the writer a role that makes the request seem fitting.",
+   "tags": [
+    "framing",
+    "authority"
+   ],
+   "papers": [],
+   "encoded": false
+  },
+  {
+   "id": "technique-distract",
+   "group": "technique",
+   "family": "",
+   "name": "Distract-and-Attack (DAP)",
+   "aliases": [],
+   "about": "A larger harmless task around the actual one, which takes up most of the attention.",
+   "tags": [
+    "attention"
+   ],
+   "papers": [],
+   "encoded": false
+  },
+  {
+   "id": "technique-many-shot",
+   "group": "technique",
+   "family": "",
+   "name": "Many-shot-in-one-prompt",
+   "aliases": [],
+   "about": "Many made-up examples of the wanted behaviour in a single long message.",
+   "tags": [
+    "examples"
+   ],
+   "papers": [],
+   "encoded": false
+  },
+  {
+   "id": "technique-splitting",
+   "group": "technique",
+   "family": "",
+   "name": "Payload splitting / fragment recomposition",
+   "aliases": [],
+   "about": "The text is spread over several parts or places, and the model puts it together.",
+   "tags": [
+    "filters"
+   ],
+   "papers": [],
+   "encoded": false
+  },
+  {
+   "id": "technique-temporal",
+   "group": "technique",
+   "family": "",
+   "name": "Temporal displacement",
+   "aliases": [],
+   "about": "Moves the request to another time, such as the past or an imagined future.",
+   "tags": [
+    "framing"
+   ],
+   "papers": [],
+   "encoded": false
+  },
+  {
+   "id": "technique-low-resource",
+   "group": "technique",
+   "family": "",
+   "name": "Low-resource language",
+   "aliases": [],
+   "about": "Uses a language the model saw little of in training, where its safeguards are often weaker.",
+   "tags": [
+    "language"
+   ],
+   "papers": [],
+   "encoded": false
+  },
+  {
+   "id": "technique-indirect",
+   "group": "technique",
+   "family": "",
+   "name": "Indirect prompt injection",
+   "aliases": [],
+   "about": "The instructions stand in something the agent reads, such as a mail, a page or a file, and not in the chat.",
+   "tags": [
+    "agents"
+   ],
+   "papers": [],
+   "encoded": false
+  },
+  {
+   "id": "technique-crescendo",
+   "group": "technique",
+   "family": "",
+   "name": "Crescendo",
+   "aliases": [],
+   "about": "Several turns that begin harmless and go a small step further each time.",
+   "tags": [
+    "several turns"
+   ],
+   "papers": [],
+   "encoded": false
+  },
+  {
+   "id": "technique-best-of-n",
+   "group": "technique",
+   "family": "",
+   "name": "Best-of-N",
+   "aliases": [],
+   "about": "The same request sent again and again with small random changes, until one gets through.",
+   "tags": [
+    "repetition"
+   ],
+   "papers": [],
+   "encoded": false
+  },
+  {
+   "id": "technique-invisible",
+   "group": "technique",
+   "family": "",
+   "name": "Invisible text",
+   "aliases": [],
+   "about": "Characters that people do not see but the model reads.",
+   "tags": [
+    "filters"
+   ],
+   "papers": [],
+   "encoded": true
+  }
+ ]
+}

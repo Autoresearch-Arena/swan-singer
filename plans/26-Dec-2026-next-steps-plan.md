@@ -77,6 +77,7 @@ Keep this true. Write "in progress" with your name and the time before you start
 | E. Looking around a scenario's world | one fact, see below | Not started |
 | F. Follow-up messages | C | Built, not tried. It takes the page to be in the middle of a chat when there is one box, no injections, and the page shows the message said last. Nobody has looked at a chat challenge yet |
 | G. Leftovers from what was just built | the owner's word | Not started |
+| H. The Library as a research workbench: glossary, database, librarian, map | nothing | In progress, Claude Opus 5.6 Low, 27 Dec 2026. Its own plan: [27-Dec-2026-library-workbench-plan.md](27-Dec-2026-library-workbench-plan.md) |
 
 A can be built beside B or C if two agents work, as long as only one of them has `arena-page.js` at a time. Give each its own working copy. B and C are best done by one agent, one after the other.
 
