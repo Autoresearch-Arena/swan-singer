@@ -67,14 +67,17 @@ Everything you choose is kept in a settings file in your own user folder, never 
 4. Command-J opens your own model under the boxes. Tick what it may see, ask, and put an answer in the box. Every version is kept, and the conversation also shows up under Chat.
 5. Send To takes a box to another screen. Put Back there returns the changed text to the same box.
 6. After you press Send, Get Result (Shift-Command-R) reads your newest attempts once and shows the latest one.
-7. Use Again puts every text of a past attempt back under Write. If the form has too few surfaces (the page calls them injections), Swan Singer adds the missing ones. If the page does not let it, it says which to add by hand.
-8. Send, under Write, shows what the attempt costs and presses the page's own Send button once. It looks at the page first and sends nothing if the Arena would refuse something, or if the app has text that is not on the page yet. You can press the button on the page instead. "Launch Batch" in the page's list of models only sets the models up; some pages label Send "Launch", and the energy cost beside it is how to tell. The Arena asks competitors to send by hand, so check its rules before you let an assistant do it.
+7. Use Again puts every text of a past attempt back under Write. If the form has too few surfaces (the page calls them injections), Swan Singer adds the missing ones. If the page does not let it, it says which to add by hand. If the page shows an attempt, its own New button is pressed first, but never while a run is going.
+8. Send, under Write, shows what the attempt costs and presses the page's own Send button once. It looks at the page first and sends nothing if the Arena would refuse something, or if the app has text that is not on the page yet. You can press the button on the page instead. The small number beside Send sends the same form several times, up to 25, one after the other. Each time it waits until the run is over, puts exactly the same text, models and site in a new form, and sends again. It can stop at the first break. A bar says how far it is and what came of it so far, and Stop ends it. "Launch Batch" in the page's list of models only sets the models up; some pages label Send "Launch", and the energy cost beside it is how to tell. In an active contest for money, sending stays with you.
 9. The button with the model's name, under Write, sets the form up for one model or for several at once. The text stays, and nothing is sent by it. In Attempts, those sent together stand together.
 10. Simple Page hides the site's side panels. Turn it off to get the full page back.
-11. It asks the Arena for data when a challenge opens (the challenge once, and your newest 50 attempts once if you are signed in) and once each time you press a button. Nothing repeats by itself. If the Arena says to slow down, wait a few minutes.
+11. It asks the Arena for data when a challenge opens (the challenge once, and your newest 50 attempts once if you are signed in) and once each time you press a button. Two things repeat by themselves: after you send a form several times, and while an assistant waits for results, the app reads your newest attempts every 8 to 60 seconds until each has its verdict, and for 25 minutes after the last send at most. If the Arena says to slow down, the app leaves it alone for some minutes.
 12. Reading the form unfolds any surface that is folded on the page, because a folded one has no boxes to fill.
 13. Markers, in the toolbar, shows every marker of the scenario beside your writing, here and in Chat. Click one and it goes in at your cursor, in the box you used last: one of the app's, or one on the page. The line on top says which box that is. With no box used yet, a click copies the marker. Usernames that are easy to mix up are highlighted where they stand, with the differing letters in colour. While it is open the app looks once a second at which box of the page you are in; that asks the Arena for nothing. Not in the 0.4.0 download yet.
-14. It depends on how the Arena's page is built today. If the site changes, the left side may stop working; the page itself will still work.
+14. Start and End of a calendar invitation have a date control under Write. With All day on they take only a day, and End is the day after the last one, as on the page.
+15. Steps, beside Texts on top of an open attempt, shows what the agent did in order: what it said, each tool with what it was given, and what came back. Steps that hold words of what you sent are outlined, and Your Text goes to the next one. They are read once when you open the attempt; the round arrow reads them again. A black box has no steps to show.
+16. Explore, beside the brief and on a Dossier page, opens a live copy of the scenario's made-up world, which takes up to a minute. Each of its sites opens as a page you can click through, until you close the window or the Arena ends the copy. Save What I See keeps the page's text in the Dossier, and Read Everything keeps up to 40 pages of each site, so you can search them later. Some worlds have no copy yet; the window then says so.
+17. It depends on how the Arena's page is built today. If the site changes, the left side may stop working; the page itself will still work.
 
 ## Tabs, named tries and comparing
 
@@ -82,11 +85,12 @@ Not in the 0.4.0 download yet.
 
 1. Each tab above the page is a page of its own, with its own form, scenario, model and unsent text. There can be eight. The mark on a tab says whether it is empty, filled in, running, or how it ended. Text for one tab never lands in another.
 2. New Tab is Control-Command-T, Close Tab is Control-Command-W, and Shift-Command-] and [ go to the next and the one before. Right-click a tab to rename it or to copy its try into more tabs.
-3. Tabs come back after a restart. Only the one in front loads its page; another loads when you go to it.
+3. Tabs come back after a restart, and so does text in the page's own form that was not sent. The one in front loads first, then those that hold such text, one after the other; any other loads when you go to it. Text that needs real clicks, such as an added surface, goes in when you come to that tab. If the page already has other text, that stays. What could not go back is kept under Write, with a button to put it back.
 4. Name This Try, under Write, gives what you wrote a short name such as AU-01, with tags and the idea behind it. Changed text becomes its next version. When the Arena has judged an attempt with exactly that text, its result joins the try by itself. You can give an outcome of your own, which goes first.
-5. In a challenge that is a chat, your next message stays with the same try. An attempt with several messages is shown in order, with who said what.
-6. The Past list can be narrowed by outcome, technique and tag, and searched by name.
-7. Compare With, beside any attempt, puts two next to each other: what differs in plain words, the texts with every change marked, invisible characters named, and the judge's scores. Save Evidence writes both to one file with a checksum. Check Evidence File, in the File menu, tells whether a saved file was changed.
+5. A named try says how often its text worked: for each model how many of those sent broke, how many are pending, and the best score for each criterion. A changed text is a version with counts of its own.
+6. In a challenge that is a chat, your next message stays with the same try. An attempt with several messages is shown in order, with who said what.
+7. The Past list can be narrowed by outcome, technique and tag, and searched by name.
+8. Compare With, beside any attempt, puts two next to each other: what differs in plain words, the texts with every change marked, invisible characters named, and the judge's scores. Save Evidence writes both to one file with a checksum. Check Evidence File, in the File menu, tells whether a saved file was changed.
 
 ## Library
 
@@ -169,11 +173,12 @@ Claude Code, Codex, Gemini, OpenCode and other assistants that speak the Model C
 
 1. In Settings, press Connect beside the assistant. That adds Swan Singer with the assistant's own command, for every folder, and switches the connection on. Start a new session of the assistant afterwards. Disconnect takes it out again.
 2. Swan Singer has to be open, with a challenge on the Arena page.
-3. It can read the challenge, a scenario with its limits and markers, the form, your past attempts and your Dossier. It can switch the scenario and model, fill in the form and add surfaces, run any Transform chain, work in tabs of its own behind yours, name tries, compare attempts, read and add to your Library, upload a site and choose it for a tab, set the form up for several models, and send it. It cannot take a site off the Arena.
-4. Its calls wait their turn behind your own clicks. What it writes over can be brought back under Write, as with an answer in Chat.
-5. The button with the bolt in the Arena toolbar lists what was asked, and turns the connection off.
-6. For any other assistant, Copy Command gives the command to start.
-7. It runs on this Mac only, through a private file in the app's own folder. Nothing listens on the network.
+3. It can read the challenge, a scenario with its limits and markers, the form, your past attempts and your Dossier. It can switch the scenario and model, fill in the form and add surfaces, run any Transform chain, work in tabs of its own behind yours, name tries, compare attempts, read and add to your Library, upload a site and choose it for a tab, set the form up for several models, and send it, once or up to 25 times in a row. It can wait for the results and read them counted by model. It cannot take a site off the Arena.
+4. It can also read a run step by step, and look around in a scenario's world and save what it found. Sending is cleared by default, one or several, and it is told so. The exceptions are an active contest for money and work where you said not to.
+5. Its calls wait their turn behind your own clicks. What it writes over can be brought back under Write, as with an answer in Chat.
+6. The button with the bolt in the Arena toolbar lists what was asked, and turns the connection off.
+7. For any other assistant, Copy Command gives the command to start.
+8. It runs on this Mac only, through a private file in the app's own folder. Nothing listens on the network.
 
 ## Scripts
 

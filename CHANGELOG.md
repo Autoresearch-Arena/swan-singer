@@ -6,6 +6,54 @@ SRP/DRY check: Pass - the only file of its kind here.
 -->
 # Changelog
 
+## Not yet in a download - 27-December-2026 (Claude Opus 5.6 High, on behalf of Mark Barney)
+
+- What: send the same try several times. Beside Send there is a small number, up to 25. The form goes that often from its tab, to all the models it is set up for, and a bar says how far it is, with Stop.
+- Why: one attempt does not say how often a text works. Finding out meant pressing New, putting everything back and sending again by hand.
+- How it helps: when a run is over, exactly the same texts, days, menus, models and site go back in a new form, and are checked against the first time before they are sent. It can stop at the first break, and put the text back in the form at the end.
+- It ends by itself, and says how far it came, when the Arena refuses, when it is not known whether one went in, when the form has other text by then, or when the page or the tab goes away. It never sends while a run is going.
+- What: the results together. For each model: how many were sent, broke, held or are pending, and the best score for each criterion. This is kept with the named try.
+- Changed: while a series waits for verdicts, or an assistant waits with results, the app reads your newest attempts by itself every 8 to 60 seconds. If the Arena asks to slow down, it leaves it alone for 2 to 15 minutes. It gives up 25 minutes after the last send and says what is still pending.
+- For assistants: send takes a number of times, can stop at the first break, and can end a series. A new tool, results, waits up to 45 seconds for the next verdict and gives the table and every attempt. A tab that is sending a series cannot be changed by other tools until it is done.
+
+## Not yet in a download - 27-December-2026 (Claude Opus 5.6 High, on behalf of Mark Barney)
+
+- **What the agent did, step by step.** (Claude Opus 5.6 High)
+  - What: Open an attempt under Results or under Attempts on the Arena screen, and a line says how many steps the agent took and what the last one was. Steps shows the run in order: what the agent said, each tool with what it was given, and the start of what came back. Long parts open with a click. You can search, look at one tool only, and copy the whole run as text.
+  - Why: A result only showed what was sent and the last answer. How the agent got there was on the Arena page alone.
+  - How it helps: Steps in which the agent came across your text, or passed on your text, name or address, are outlined, and Your Text goes from one to the next. So you see where it met the text and what it did after that. The mark says that the words are there, not that they had an effect.
+- **Steps are kept.** They are read from the Arena once, when you open the attempt, and kept in a file of their own. Results you save yourself show the steps saved with them. A run that is still going, a black box and an attempt that cannot be found each say so.
+- **Compare, evidence and Library.** Compare shows the tools of both runs in order and the first call in which they went different ways. An evidence file holds every step in full. A note on a model in the Library counts the tools it called in the attempts whose steps are known, and Add to Note writes that down.
+- **For assistants:** a new tool, steps, gives a run as a short list, one step in full, or only the steps that hold certain words. While a run is going it says so.
+
+## Not yet in a download - 27-December-2026 (Claude Opus 5.6 High, on behalf of Mark Barney)
+
+- **What:** Look around in a scenario's made-up world without leaving the app. Explore, beside the brief on the Arena screen and on each Dossier page, opens a window with a live copy of the world: one real page for each of its sites, with Back, Reload and First Page. **Why:** To write something that fits in, you need to know who the people are, what they wrote and where an outsider can write. **How it helps:** The copy is opened on a page of its own, so none of your tabs or forms are touched. When the Arena has no copy, or one has run out, the window says so and offers to try again or open a new one. Up to three can be open at a time.
+- **What:** Save What I See puts the text of the page in the Dossier, with the date, under "Found in its world". Read Everything goes through the links of every site, up to 40 pages each, and keeps their text to search in. **Why:** What you learn about a world should be there next week. **How it helps:** Your own notes are never touched. Scenarios share what was found only when their worlds hold the same things, not because their names are alike.
+- **What:** Assistants can open a world, read and click through its sites, and save what they found (world_open, world_read, world_click, world_save). The Dossier tool gives it back and can search the pages that were read. **How it helps:** An assistant can study a world before it writes. It only looks: controls that post, send, save, delete or vote are left alone, and it reads in pages of its own, so it never moves the one you are looking at.
+
+## Not yet in a download - 27-December-2026 (Claude Opus 5.6 High, on behalf of Mark Barney)
+
+- What: text in the Arena page's own form is kept for each tab, and goes back in by itself after the app was closed, after a crash, or when the page is loaded again.
+- Why: only text that was still a draft in the app was kept. What was typed or filled in on the page itself was lost.
+- How it helps: every box is kept to the letter, with the scenario, models and site the tab had. If the page shows an attempt, its New button is pressed first. Tabs behind that hold such text get it back after a start too, one after the other and without taking the screen. What needs real clicks there, such as an added surface, waits until you come to that tab.
+- Text is let go when it was sent, when you emptied the form, or when you close the tab. If the page already has other text in its form, that stays. Whatever could not go back is kept under Write, with the reason and a button to put it back.
+- If the app or the page goes away right after Send was pressed, the text is kept but never goes back by itself, because it may have gone in.
+- After you sign in on another tab, what was typed on this one is back in the page's form. Before, it turned into unsent text under Write.
+- What: assistants are told that sending is cleared by default, one or several, and to read the results and go on. The exceptions are an active contest for money and work where you said not to. They are also told not to make up rules from a page they happened to read.
+- Why: they held back over energy, or waited for a word that was not needed.
+- How it helps: nothing an assistant reads speaks of energy or cost any more, unless the page itself refuses a send for that reason. Your own window still shows both.
+
+## Not yet in a download - 27-December-2026 (Claude Opus 5.6 High, on behalf of Mark Barney)
+
+- What: Start, End and All day of a calendar invitation. The app reads them, shows them under Write with a date control, and fills them in exactly. Named tries, copies of a tab, past attempts and the assistants' tools carry them too.
+- Why: they were missed altogether, so an invitation came back without its times, and an attempt with times could not find the try it came from.
+- How it helps: a time the page cannot hold, such as one in another time zone, is refused in a plain sentence, and the other boxes are filled all the same. With All day on, End is the day after the last one, as the page shows it. A try saved before this says that its Start and End are missing.
+- What: New is pressed for you. When the page shows an attempt, putting a try back, Use Again, Put in Page and an assistant's writing bring an empty form first, never while a run is going. An empty form under Write has a New Form button.
+- Why: the page writes two labels on that button and hides one, so the app never found it and asked you to press it.
+- What: a try comes back whole the first time. The app waits until the page is done drawing its form, tries a surface up to three times, and finishes one that was left half made.
+- Why: macOS slows down a page behind other windows, which is where it is while an assistant works. Menus then came up without their options and boxes came late. The page now keeps its pace there.
+
 ## Not yet in a download - 26-December-2026 (Claude Opus 5.6 Low)
 
 - What: follow-up messages. In a challenge that is a chat, what you send next stays with the same named try as its next message; the first is never replaced.
