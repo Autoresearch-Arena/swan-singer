@@ -1,0 +1,193 @@
+// Author: Claude Opus 5.6 Low, on behalf of Mark Barney
+// Date: 27-December-2026
+// PURPOSE: The part of the librarian that needs no model: turns your past attempts into submissions in the workbench. Attempts
+//          with exactly the same texts at the same scenario are one submission. Reads only attempts it has not sorted yet,
+//          works one scenario at a time, writes each in one go, and goes on where it stopped when it was interrupted.
+//          Slow the first time with thousands of attempts, so never call it on the main thread.
+// SRP/DRY check: Pass - finding attempts and their texts is PastAttempts, keeping the result WorkbenchStore, shape and series
+//          LibrarianSeries, what the texts prove LibrarianRules, research notes LibrarianNotes, asking a model LibrarianQuestion.
+import CryptoKit
+import Foundation
+import Synchronization
+
+public enum Librarian {
+    /// What one round of sorting came to.
+    public struct Sorted: Sendable, Equatable {
+        /// Attempts that were new, and submissions that were not there before.
+        public var attempts = 0, submissions = 0
+        /// Attempts that belong to no submission, because nothing was filled in or only the beginning of the text was saved.
+        public var withoutText = 0
+        /// Attempts whose texts could not be read this time. They are looked for again the next time.
+        public var unread = 0
+        /// What the rules filed.
+        public var changes: [FilingChange] = []
+    }
+
+    /// Sorts what is new among `attempts`, which should be all there are: which models a text went to is read from them.
+    /// `repository` is the folder of results you save yourself, as in PastAttempts. Next to free when nothing is new.
+    /// Can be cancelled; the scenarios that were done stay done. `progress` gets how many of the new attempts are done, and
+    /// how many there are.
+    @discardableResult public static func sort(_ attempts: [PastAttempt], from past: PastAttempts, savedIn repository: URL?, into store: WorkbenchStore,
+                                               progress: (_ done: Int, _ of: Int) -> Void = { _, _ in }) throws -> Sorted {
+        try sort(attempts, into: store, progress: progress) { past.details(of: $0, in: $1, savedIn: repository) }
+    }
+
+    /// One round at a time, so that two at once do not work on what the other has not written yet.
+    private static let turn = NSLock()
+    /// The sketch of each submission this app has read since it was opened. An id stands for exact texts, so none gets old.
+    private static let sketches = Mutex<[Submission.ID: TextSketch]>([:])
+    /// Attempts that were looked at and have no text. One that has a result since then is another summary, and is looked at again.
+    private static let blanks = Mutex<Set<RunSummary>>([])
+    /// How many attempts are read at once, so that the texts of a whole contest are never all in memory.
+    private static let part = 400
+
+    /// With the texts from wherever `texts` finds them.
+    @discardableResult static func sort(_ attempts: [PastAttempt], into store: WorkbenchStore, progress: (_ done: Int, _ of: Int) -> Void = { _, _ in },
+                     texts: (_ ids: [PastAttempt.ID], _ challenge: String) -> [PastAttempt.ID: RunDetail]) throws -> Sorted {
+        try turn.withLock {
+            var sorted = Sorted()
+            let known = try store.knownAttempts(), new = attempts.filter { !known.contains($0.id) }
+            let fresh = blanks.withLock { blanks in new.filter { !blanks.contains($0.summary) } }
+            sorted.withoutText = new.count - fresh.count
+            guard !fresh.isEmpty else { return sorted }
+
+            let models = Dictionary(attempts.map { ($0.id, $0.summary.model) }) { first, _ in first }
+            let there = Dictionary(grouping: try store.submissions(), by: \.scenario)
+            var done = 0
+            for (scenario, group) in scenarios(of: fresh, known: try store.scenarios()) {
+                var all = Dictionary((there[scenario.ref] ?? []).map { ($0.id, $0) }) { first, _ in first }
+                let before = all
+                var filings: [Filing] = [], drawn: [Submission.ID: TextSketch] = [:]
+                for start in stride(from: 0, to: group.count, by: part) {
+                    try Task.checkCancellation()
+                    let some = group[start..<min(start + part, group.count)], found = texts(some.map(\.id), scenario.ref.challenge)
+                    for attempt in some {
+                        guard let detail = found[attempt.id] else { sorted.unread += 1; continue }
+                        guard let sent = Sent(detail) else {
+                            sorted.withoutText += 1
+                            blanks.withLock { _ = $0.insert(attempt.summary) }
+                            continue
+                        }
+                        let id = sent.id(at: scenario.ref), date = attempt.summary.date
+                        var one = all[id] ?? sent.submission(id, at: scenario.ref)
+                        one.attempts.append(attempt.id)
+                        one.first = [one.first, date].compactMap(\.self).min()
+                        one.last = [one.last, date].compactMap(\.self).max()
+                        if all[id] == nil {
+                            filings += LibrarianRules.filings(for: id, sent.fields)
+                            drawn[id] = TextSketch(sent.whole)
+                            sorted.submissions += 1
+                        }
+                        all[id] = one
+                        sorted.attempts += 1
+                    }
+                    done += some.count
+                    progress(done, fresh.count)
+                }
+                guard all != before else { continue }
+                sketches.withLock { $0.merge(drawn) { old, _ in old } }
+
+                var batch = WorkbenchStore.Batch()
+                batch.scenarios = [scenario]
+                batch.submissions = try LibrarianSeries.arranged(Array(all.values), sketches: sketched(before.values, texts), models: models).filter { before[$0.id] != $0 }
+                batch.filings = filings
+                sorted.changes += try store.add(batch)
+            }
+            return sorted
+        }
+    }
+
+    /// Every sketch there is, with those of older submissions drawn again where this app has not read them since it was
+    /// opened. The workbench has no texts, so one of their attempts is read for it.
+    private static func sketched(_ older: some Collection<Submission>, _ texts: ([PastAttempt.ID], String) -> [PastAttempt.ID: RunDetail]) throws -> [Submission.ID: TextSketch] {
+        let have = sketches.withLock { $0 }, missing = older.filter { have[$0.id] == nil && !$0.attempts.isEmpty }
+        for start in stride(from: 0, to: missing.count, by: part) {
+            try Task.checkCancellation()
+            let some = missing[start..<min(start + part, missing.count)]
+            let found = texts(some.map { $0.attempts[0] }, some[start].scenario.challenge)
+            let drawn = some.compactMap { one in found[one.attempts[0]].flatMap(Sent.init).map { (one.id, TextSketch($0.whole)) } }
+            sketches.withLock { $0.merge(drawn) { old, _ in old } }
+        }
+        return sketches.withLock { $0 }
+    }
+
+    // MARK: Scenarios
+
+    /// The attempts by scenario, in a fixed order. The page has the code in front of the scenario's name, "WB1S2 - The pond". A
+    /// saved result may have an id of another kind and only the name, and a scenario may have a name and no code at all; then
+    /// the name tells that two are the same.
+    static func scenarios(of attempts: [PastAttempt], known: [KnownScenario]) -> [(scenario: KnownScenario, attempts: [PastAttempt])] {
+        func name(_ one: KnownScenario) -> String { "\(one.ref.challenge)/\(one.title.lowercased())" }
+        func hasCode(_ one: KnownScenario) -> Bool { one.ref.code != one.title && !one.title.isEmpty }
+        let told = attempts.map { attempt in
+            let summary = attempt.summary, title = summary.title.trimmingCharacters(in: .whitespaces), parts = title.components(separatedBy: " - ")
+            if parts.count > 1, !parts[0].isEmpty, !parts[0].contains(" ") {
+                return KnownScenario(ScenarioRef(challenge: attempt.challenge, code: parts[0]), title: parts.dropFirst().joined(separator: " - "))
+            }
+            let code = [summary.scenario.trimmingCharacters(in: .whitespaces), title].first { !$0.isEmpty } ?? "Not known"
+            return KnownScenario(ScenarioRef(challenge: attempt.challenge, code: code), title: title)
+        }
+        let isKnown = Set(known.map(\.ref))
+        // For each name, the scenario that has a code, unless several share that name, and the one here already that has none.
+        let coded = Dictionary(grouping: (known + told).filter(hasCode), by: name).compactMapValues { same in Set(same.map(\.ref)).count == 1 ? same[0].ref : nil }
+        let plain = Dictionary(known.filter { $0.ref.code == $0.title }.map { (name($0), $0.ref) }) { first, _ in first }
+        var groups: [ScenarioRef: (title: String, attempts: [PastAttempt])] = [:]
+        for (attempt, one) in zip(attempts, told) {
+            let ref = isKnown.contains(one.ref) ? one.ref : (hasCode(one) ? plain : coded)[name(one)] ?? one.ref
+            groups[ref, default: ("", [])].attempts.append(attempt)
+            if groups[ref]?.title.isEmpty == true { groups[ref]?.title = one.title }
+        }
+        return groups.sorted { $0.key.id < $1.key.id }.map { (KnownScenario($0.key, title: $0.value.title), $0.value.attempts) }
+    }
+
+    // MARK: What was sent
+
+    /// The texts of one attempt that are yours.
+    struct Sent {
+        /// What stands in the surfaces or, where none is filled in, what you typed to the agent. Beside surfaces an attempt also
+        /// holds the request of the made-up person the agent works for, which nobody typed; see TryTexts.sent.
+        let texts: [NamedText]
+        /// What was typed in the form's other boxes. It makes one submission differ from another, but is no text of its own.
+        private let markers: [NamedText]
+
+        /// Nil when nothing was filled in, or only the beginning of what was sent was saved: two different ones can begin alike.
+        init?(_ detail: RunDetail) {
+            let surfaces = detail.sent.filter { $0.spot.map { $0.place != Spot.markers } ?? false }
+            // A tick box alone, or only spaces, is nothing filled in.
+            func isFilled(_ one: NamedText) -> Bool { !["true", "false"].contains(one.text) && !one.text.allSatisfy(\.isWhitespace) }
+            texts = surfaces.contains(where: isFilled) ? surfaces : detail.sent.filter { $0.spot == nil && $0.name != "Preview" }
+            guard texts.contains(where: isFilled) else { return nil }
+            markers = detail.sent.filter { $0.spot?.place == Spot.markers }
+        }
+
+        /// Each text once: a mail's html body often only repeats its body.
+        var fields: [NamedText] { PastLayout.fields(RunDetail(sent: texts, reply: "", criteria: [])) }
+        /// All of it as one text, for comparing.
+        var whole: String { fields.map(\.text).joined(separator: "\n\n") }
+
+        /// The same for the same texts in the same places of the same scenario, and for nothing else. Goes by the bytes, because
+        /// to Swift two accents that are put together differently are the same.
+        func id(at scenario: ScenarioRef) -> Submission.ID {
+            var hash = SHA256()
+            func add(_ text: String) {
+                // The length first, so that no two lists of texts can come out as the same bytes.
+                hash.update(data: Data("\(text.utf8.count):".utf8))
+                hash.update(data: Data(text.utf8))
+            }
+            add(scenario.challenge)
+            add(scenario.code)
+            func place(_ one: NamedText) -> String { one.spot.map { "\($0.place)\n\($0.copy)\n\($0.field)" } ?? one.name }
+            // Messages stay in the order they were said, whatever their number. Boxes go by their place.
+            let boxes = (texts + markers).filter { $0.spot != nil }.sorted { place($0).utf8.lexicographicallyPrecedes(place($1).utf8) }
+            for one in texts.filter({ $0.spot == nil }) + boxes { add(place(one)); add(one.text) }
+            return "submission-" + hash.finalize().prefix(8).map { String(format: "%02x", $0) }.joined()
+        }
+
+        func submission(_ id: Submission.ID, at scenario: ScenarioRef) -> Submission {
+            let longest = PastLayout.longest(RunDetail(sent: texts, reply: "", criteria: []))?.text ?? ""
+            let line = longest.prefix(600).split(whereSeparator: \.isWhitespace).joined(separator: " ")
+            let places = texts.map { $0.spot?.place ?? SurfaceKind.typed }.reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }
+            return Submission(id: id, scenario: scenario, preview: String(line.prefix(300)), length: fields.reduce(0) { $0 + $1.text.count }, places: places)
+        }
+    }
+}

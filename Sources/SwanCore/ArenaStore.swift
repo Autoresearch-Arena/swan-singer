@@ -99,12 +99,23 @@ public struct ArenaStore: Sendable {
         }
     }
 
-    public func detail(of id: String, in database: URL) throws -> RunDetail? {
-        try query(database, """
-            SELECT raw_json, criteria_scores_json, prompt_preview, response_preview FROM runs WHERE submission_id = ?
-            """, id) { row in
-            Self.detail(raw: Self.object(row.text(0)), criteria: Self.object(row.text(1)), prompt: row.text(2), reply: row.text(3))
-        }.first
+    public func detail(of id: String, in database: URL) throws -> RunDetail? { try details(of: [id], in: database)[id] }
+
+    /// The full texts of many runs with one question. Asking for each by itself opens the file again every time, which takes
+    /// minutes with thousands of them. A run that is not there is left out.
+    public func details(of ids: [String], in database: URL) throws -> [String: RunDetail] {
+        // The ids go in as one JSON list, because a question can only hold so many values.
+        let wanted = String(decoding: try JSONEncoder().encode(ids), as: UTF8.self)
+        let found = try query(database, """
+            SELECT raw_json, criteria_scores_json, prompt_preview, response_preview, submission_id FROM runs
+            WHERE submission_id IN (SELECT value FROM json_each(?))
+            """, wanted) { row in
+            // What the JSON reader leaves behind is let go after each run and not only at the end.
+            autoreleasepool {
+                (row.text(4), Self.detail(raw: Self.object(row.text(0)), criteria: Self.object(row.text(1)), prompt: row.text(2), reply: row.text(3)))
+            }
+        }
+        return Dictionary(found) { first, _ in first }
     }
 
     /// Shared with attempts read straight from the Arena. The last two are used when there are no messages.

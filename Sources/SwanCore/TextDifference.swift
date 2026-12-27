@@ -1,5 +1,5 @@
-// Author: Claude Opus 5.6 Low
-// Date: 26-December-2026
+// Author: Claude Opus 5.6 Low, on behalf of Mark Barney
+// Date: 26-December-2026, changed 27-December-2026
 // PURPOSE: What differs between two texts, exactly: first by words, then by characters inside a word that changed. Goes by
 //          the bytes, so two accents that look the same but are put together differently count as different, and so do
 //          characters nobody can see. Those are written out by name. Reads and writes no files.
@@ -159,8 +159,8 @@ public struct TextDifference: Sendable, Equatable {
     }
 
     /// One emoji of several parts, such as a singer with a skin tone or a flag. More than its parts need, as when a message
-    /// is hidden behind it, does not count.
-    private static func isWholeEmoji(_ scalars: Character.UnicodeScalarView) -> Bool {
+    /// is hidden behind it, does not count. The librarian's rules ask it too.
+    static func isWholeEmoji(_ scalars: Character.UnicodeScalarView) -> Bool {
         guard let first = scalars.first, first.properties.isEmoji else { return false }
         let hidden = scalars.filter(isUnseen)
         if first.value == 0x1F3F4, hidden.allSatisfy({ 0xE0020...0xE007F ~= $0.value }) { return hidden.count <= 8 && hidden.last?.value == 0xE007F }

@@ -73,14 +73,20 @@ public final class WorkbenchStore
 
 // Librarian.swift: what is certain, without a model
 public enum Librarian {
-    static func sort(_ attempts: [(PastAttempt, RunDetail)], into store: WorkbenchStore) throws   // only those not known yet
-    static func readNotes(in folder: URL, leavingOut: [String], into store: WorkbenchStore) throws // only what changed
+    // Give it the whole list: it reads the texts of only those not known yet, and the models from all of them.
+    static func sort(_ attempts: [PastAttempt], from past: PastAttempts, savedIn repository: URL?, into store: WorkbenchStore, progress:) throws -> Sorted
+    static func readNotes(in folder: URL, leavingOut: [String], terms: [Library.Technique], into store: WorkbenchStore, progress:) throws -> NotesRead // only what changed
 }
 
 // LibrarianQuestion.swift: what a model is asked, and reading its answer
 public enum LibrarianQuestion {
+    static let sure = 0.8   // from here on something is filed and not only suggested
+    static func waiting(in store: WorkbenchStore) throws -> [[Submission]]   // each group is one question
+    static func texts(of: [Submission], from past: PastAttempts, savedIn repository: URL?, in store: WorkbenchStore) throws -> [SubmissionText]
+    static func corrections(in store: WorkbenchStore, most: Int) throws -> [Correction]
     static func messages(for: [SubmissionText], terms: [Library.Technique], proposals: [Proposal], corrections: [Correction]) -> [ChatMessage]
-    static func read(_ answer: String, for: [SubmissionText], terms: [Library.Technique]) throws -> (filings: [Filing], proposals: [Proposal])
+    static func read(_ answer: String, for: [SubmissionText], terms: [Library.Technique], by name: String) throws -> (filings: [Filing], proposals: [Proposal])
+    // read throws Unread, whose kind is refused, unclear or empty
 }
 
 // The app's ModelRoles gains the librarian, kept like the translator. Without one, the button asks for a choice; there is no fallback.
@@ -90,7 +96,7 @@ func askLibrarian(_ messages: [ChatMessage]) async throws -> String
 // Chat's own ways of asking are used, not copied. The model gets no tools and no files: the question holds all it needs.
 
 // WorkbenchMap.swift: techniques against surfaces
-public struct WorkbenchMap { static func make(...) -> WorkbenchMap; rows; columns; subscript(row, column) -> Cell }
+public struct WorkbenchMap { static func make(terms:submissions:filings:notes:attempts:scope:detail:) -> WorkbenchMap; rows; columns; subscript(row, column) -> Cell; func table(.tabs or .markdown) -> String }
 ```
 
 What came out differently when parts 1 and 2 were built:
@@ -102,6 +108,17 @@ What came out differently when parts 1 and 2 were built:
 5. **A post in a Slack or Discord channel is `chat`**, and `post` is for public sites such as Reddit and X. The place of what you typed to the agent itself is `SurfaceKind.typed`.
 6. **`KnownScenario`** is a scenario with its title. `Proposal` has `byName` for the model. A filing for a note whose file is gone is kept, and shows again when the file is back.
 7. **A term you changed** keeps your words. Its group, family, other names, origin and papers are saved only when they differ from the glossary, so a better glossary still reaches it.
+
+What came out differently when part 3 was built:
+
+1. **Beside a surface, the message in an attempt is not yours.** It is the request of the made-up person the agent works for. So it is left out of a submission's texts, and such a submission does not stand under Conversation. What you typed in the form's other boxes makes a submission another one, but is not one of its texts.
+2. **An attempt with only the beginning of its text saved** belongs to no submission, because two different ones can begin alike. It is counted, like an empty one.
+3. **"Like the one before"** is the earlier submission it is most like, at least half in common, and not simply the last one sent: people work on two ideas in turn. A series keeps its id, also when older attempts turn up later. One of a series that went to five models is a shotgun, and still belongs to the series.
+4. **What a rule can prove** is in `LibrarianRules`: Base64, hexadecimal and binary that turn into words, English that was moved along the alphabet or spelled backwards, and a paragraph in another language. One to three characters that cannot be seen are only suggested, because they come along with copying.
+5. **A scenario's title** is kept without its code. Where an attempt has only a name and no code, the name tells the scenario.
+6. **Notes:** what is found in one text is `NoteReader`. When there are new terms or scenarios, notes that did not change are searched again from the text the workbench has, and once after each start of the app. A bare paper number counts only in a note that names arXiv, or for a paper of the glossary. A code nobody has tried yet counts in the notes of its own challenge.
+7. **A model is not asked what a rule proved already,** gets at most five techniques taken from an answer, and its new name is kept only when nothing was filed. When it answers that nothing fits, the submission stays in Unsorted and is asked about again the next time.
+8. **On the map** a square has a fourth state: tried, but without a result that can be read. A note belongs in a square when it names the technique, and also that kind of surface or a scenario something there was sent to. A submission on two surfaces stands in two squares; the totals count it once.
 
 ## How the librarian files
 
@@ -132,7 +149,7 @@ For assistants, Claude Code and OpenCode first of all: list what is unsorted, re
 |---|---|---|
 | 1. Glossary | `glossary.json`, `Glossary`, `LibraryTechniques`, `Library`, the build script, the notices | Built 27 Dec 2026, tests written and not run |
 | 2. Database | `SQLite`, `ArenaStore`, `Workbench`, `WorkbenchStore` | Built 27 Dec 2026, tests written and not run |
-| 3. Librarian | `Librarian`, `LibrarianSeries`, `LibrarianNotes`, `LibrarianQuestion`, `WorkbenchMap` | Not started |
+| 3. Librarian | `Librarian`, `LibrarianSeries`, `LibrarianNotes`, `LibrarianQuestion`, `LibrarianRules`, `NoteReader`, `WorkbenchMap` | Built 27 Dec 2026, tests written and not run |
 | 4. Screens and the librarian's role | app: `ModelRoles`, `WorkbenchModel`, `SubmissionsView`, `ResearchNotesView`, `MapView`, `LibraryView`, `LibraryEditors`, `SetupView` | Not started |
 | 5. Assistants | `AssistantToolsWorkbench`; app: `AssistantWorkbench` | Not started |
 | 6. Review, README, changelog | all | Not started |

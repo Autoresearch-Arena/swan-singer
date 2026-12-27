@@ -1,5 +1,5 @@
-// Author: Claude Opus 5.6 (Max, later High)
-// Date: 23-December-2026
+// Author: Claude Opus 5.6 (Max, later High); reading many at once by Claude Opus 5.6 Low, on behalf of Mark Barney
+// Date: 23-December-2026, changed 27-December-2026
 // PURPOSE: Everything you have sent before, as one list: attempts saved in the results databases, and attempts the app
 //          has read from the Arena page itself, which are kept with their full text in attempts.json.
 // SRP/DRY check: Pass - reading a database is ArenaStore; laying an attempt out is PastLayout; the list on screen is
@@ -37,12 +37,21 @@ public struct PastAttempts: Sendable {
 
     /// The full text of one attempt, or nil when it is nowhere to be found.
     public func detail(of attempt: PastAttempt, savedIn repository: URL?) -> RunDetail? {
+        details(of: [attempt.id], in: attempt.challenge, savedIn: repository)[attempt.id]
+    }
+
+    /// The full texts of many attempts of one challenge, read in one go. Those that are nowhere to be found are left out.
+    public func details(of ids: [PastAttempt.ID], in challenge: String, savedIn repository: URL?) -> [PastAttempt.ID: RunDetail] {
+        guard !ids.isEmpty else { return [:] }
         let store = ArenaStore()
-        let wave = repository.map(store.competitions)?.first { $0.name == attempt.challenge }
-        let saved = wave.flatMap { try? store.detail(of: attempt.id, in: $0.database) }
-        // A saved copy without judge's notes may be from before the result was in.
-        if let saved, !saved.criteria.isEmpty { return saved }
-        return Self.kept.withLock { kept in try? read(&kept)[attempt.id]?.detail } ?? saved
+        let wave = repository.map(store.competitions)?.first { $0.name == challenge }
+        var found = wave.flatMap { try? store.details(of: ids, in: $0.database) } ?? [:]
+        // A saved copy without judge's notes may be from before the result was in, so one from the page goes before it.
+        let missing = ids.filter { found[$0]?.criteria.isEmpty ?? true }
+        guard !missing.isEmpty else { return found }
+        let own = Self.kept.withLock { kept in (try? read(&kept)) ?? [:] }
+        for id in missing { if let record = own[id] { found[id] = record.detail } }
+        return found
     }
 
     /// Keeps attempts just read from the Arena page. A file that cannot be read is kept under another name first, and
