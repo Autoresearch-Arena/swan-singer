@@ -1,5 +1,5 @@
-// Author: Claude Opus 5.6 Low
-// Date: 26-December-2026
+// Author: Claude Opus 5.6 Low, what status says of sending by High
+// Date: 27-December-2026
 // PURPOSE: What each tool does when an assistant such as Claude Code uses it. Answers in plain text, from what the app
 //          already knows wherever that is enough, and works on the page in the same line as your own clicks. Also holds the
 //          switch and the list of what was asked.
@@ -130,11 +130,10 @@ final class AssistantDesk {
                      "Scenario on the page: \(here?.name ?? "none")", "Model on the page: \(model.flatMap { $0.isEmpty ? nil : $0 } ?? "none picked")"]
         await arena.lookNow()
         if arena.isBatch, !arena.batch.isEmpty { lines.append("Set up for: \(arena.batch.joined(separator: ", "))") }
-        if let send = arena.glance?.send { lines.append("Sending costs \(send.cost.map(String.init) ?? "an unknown amount of") energy\(send.off ? ", and the page does not allow it yet" : "")") }
+        if let send = arena.glance?.send { lines.append(send.off ? "The page does not let the form be sent yet." : "The page lets the form be sent.") }
         if let site = arena.site, !site.isEmpty { lines.append("Custom site: \(site)") }
         if desk.tabs.list.count > 1 { lines.append("Tab: \(number(of: arena, desk)) of \(desk.tabs.list.count), \(arena.title)") }
         if let wave = challenge.openWave() { lines.append("Open wave: \(wave)") }
-        if let energy = challenge.energy?.now() { lines.append("Energy: \(energy.points) of \(energy.most), and \(energy.bonus) bonus, as of when the challenge was read") }
         if let form = arena.form, let here {
             let count = form.problems(in: here).count
             lines.append(form.fields.isEmpty ? "The page shows an attempt and no form. Its New button brings an empty form."

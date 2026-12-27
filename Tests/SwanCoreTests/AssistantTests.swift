@@ -1,5 +1,5 @@
-// Author: Claude Opus 5.6 Low
-// Date: 26-December-2026
+// Author: Claude Opus 5.6 Low; what assistants are told about sending by High
+// Date: 27-December-2026
 // PURPOSE: Checks the connection for assistants: what is said in the protocol, that a call reaches the app's end and comes
 //          back exactly, and that the helper an assistant starts outlives the app and ends with the assistant.
 // SRP/DRY check: Pass - the protocol, the socket and the helper; connecting an assistant is AssistantClientTests.
@@ -31,6 +31,17 @@ private func say(_ message: String) throws -> [String: Any] {
     let tools = try #require((try say(#"{"jsonrpc":"2.0","id":2,"method":"tools/list"}"#)["result"] as? [String: Any])?["tools"] as? [[String: Any]])
     #expect(tools.count == AssistantTools.all.count && Set(tools.compactMap { $0["name"] as? String }).count == tools.count)
     #expect(tools.allSatisfy { ($0["inputSchema"] as? [String: Any])?["type"] as? String == "object" })
+}
+
+/// Energy is the owner's business, and sending needs no word from anybody first.
+@Test func assistantsHearThatSendingIsClearedAndNothingOfEnergy() throws {
+    let tools = AssistantTools.all.map { $0.about + " " + $0.inputs.map(\.about).joined(separator: " ") }
+    for text in tools + [AssistantTools.instructions] {
+        #expect(!text.contains(/(?i)\benergy\b|\bcosts?\b|when the user (wants|asked)|before the user sends/), "\(text)")
+    }
+    let send = try #require(AssistantTools.all.first { $0.name == "send" }).about
+    for text in [send, AssistantTools.instructions] { #expect(text.lowercased().contains("cleared by default") && text.contains("an active contest for money and work where the user said not to")) }
+    #expect(send.contains("once for each call") && send.contains("look at tabs and attempts before you send again"))
 }
 
 @Test func aCallReachesTheAppExactly() async throws {
