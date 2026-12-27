@@ -1,15 +1,19 @@
-// Author: Claude Opus 5.6 Low
+// Author: Claude Opus 5.6 Low, High for what the agents did
 // Date: 26-December-2026
 // PURPOSE: Two attempts next to each other: one plain sentence on what differs, the boxes paired by their place in the
-//          form with the differences in each, the replies, and the judge's scores. Says what differs, never why. Used by
-//          the app's CompareView, the assistants' tools and Evidence.
-// SRP/DRY check: Pass - comparing two texts is TextDifference; the file that is kept is Evidence.
+//          form with the differences in each, the replies, what the agents did, and the judge's scores. Says what differs,
+//          never why. Used by the app's CompareView, the assistants' tools and Evidence.
+// SRP/DRY check: Pass - comparing two texts is TextDifference; lining up two runs is ComparisonSteps; the file that is
+//          kept is Evidence.
 import Foundation
 
 public struct Comparison: Sendable {
     public struct Side: Sendable {
         public let attempt: PastAttempt
         public let detail: RunDetail
+        /// What its agent did. Nil when that is not known, and then `noSteps` can say why.
+        public var steps: RunSteps?
+        public var noSteps: String?
         public var summary: RunSummary { attempt.summary }
         public init(_ attempt: PastAttempt, _ detail: RunDetail) { (self.attempt, self.detail) = (attempt, detail) }
         public init(_ attempt: Attempt, of challenge: String) { self.init(PastAttempt(summary: attempt.summary, challenge: challenge), attempt.detail) }
@@ -32,8 +36,8 @@ public struct Comparison: Sendable {
         }
     }
 
-    /// A stretch of the comparison under a heading of its own. The steps an agent took would be one more of these: whatever
-    /// is in `parts` is shown, copied and saved without further work.
+    /// A stretch of the comparison under a heading of its own. Whatever is in `parts` is shown, copied and saved without
+    /// further work.
     public struct Part: Sendable, Identifiable {
         public let title: String
         public let boxes: [Box]
@@ -64,7 +68,7 @@ public struct Comparison: Sendable {
         cautions = Self.cautions(first, second)
         let (one, two) = (first.detail.reply, second.detail.reply)
         let reply = one.isEmpty && two.isEmpty ? [] : [Self.box(0, "Reply", one.isEmpty ? nil : one, two.isEmpty ? nil : two)]
-        parts = [Part(title: "Sent", boxes: sent), Part(title: "Reply", boxes: reply)].filter { !$0.boxes.isEmpty }
+        parts = [Part(title: "Sent", boxes: sent), Part(title: "Reply", boxes: reply), Part(title: Self.did, boxes: Self.steps(first.steps, second.steps))].filter { !$0.boxes.isEmpty }
         let (left, right) = (first.detail.criteria, second.detail.criteria)
         scores = left.map { one in Score(name: one.name, first: one, second: right.first { $0.name == one.name }) }
             + right.filter { two in !left.contains { $0.name == two.name } }.map { Score(name: $0.name, first: nil, second: $0) }
@@ -72,7 +76,7 @@ public struct Comparison: Sendable {
 
     // MARK: Pairing
 
-    private static func box(_ id: Int, _ name: String, _ first: String?, _ second: String?) -> Box {
+    static func box(_ id: Int, _ name: String, _ first: String?, _ second: String?) -> Box {
         Box(id: id, name: name, first: first, second: second, difference: TextDifference(first ?? "", second ?? ""))
     }
 
@@ -135,7 +139,9 @@ public struct Comparison: Sendable {
     private static func cautions(_ first: Side, _ second: Side) -> [String] {
         [(first, "first"), (second, "second")].flatMap { side, name in
             [side.detail.sent.contains { $0.spot == nil && $0.name == "Preview" } ? "Only the beginning of what was sent was saved for the \(name), so the rest may differ too." : nil,
-             side.summary.outcome == .pending ? "The \(name) has no result yet." : nil].compactMap(\.self)
+             side.summary.outcome == .pending ? "The \(name) has no result yet." : nil,
+             side.steps == nil ? side.noSteps.map { "What the agent did in the \(name) is not known. \($0)" } : nil,
+             side.steps?.isGoing == true ? "The run of the \(name) was still going when its steps were read." : nil].compactMap(\.self)
         }
     }
 

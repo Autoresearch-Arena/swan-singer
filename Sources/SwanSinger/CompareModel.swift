@@ -1,4 +1,4 @@
-// Author: Claude Opus 5.6 Low
+// Author: Claude Opus 5.6 Low, High for what the agents did
 // Date: 26-December-2026
 // PURPOSE: State behind the Compare window: finds two attempts among those on the Arena screen and the past ones, has them
 //          compared off the main thread, and saves and checks evidence files.
@@ -38,7 +38,7 @@ final class CompareModel {
     /// For the assistants, who name them by their ids. In the order given.
     func comparison(of first: String, and second: String) async throws -> Comparison { try await compare(find(first), find(second)) }
 
-    private func find(_ id: String) throws -> PastAttempt {
+    func find(_ id: String) throws -> PastAttempt {
         let past = desk?.past.attempts.first { $0.id == id }
         if let arena = desk?.arena, let slug = arena.challenge?.slug, let here = arena.attempts.first(where: { $0.id == id }), !Self.isOutdated(here, past) { return PastAttempt(summary: here.summary, challenge: slug) }
         if let past { return past }
@@ -46,7 +46,7 @@ final class CompareModel {
     }
 
     private func compare(_ one: PastAttempt, _ two: PastAttempt) async throws -> Comparison {
-        let (first, second) = try await (side(one), side(two))
+        let (first, second) = try await (withSteps(side(one)), withSteps(side(two)))
         return await Task.detached { Comparison(first, second) }.value
     }
 
@@ -56,12 +56,19 @@ final class CompareModel {
     }
 
     /// What the Arena screen has read goes first, unless it is still without the result.
-    private func side(_ attempt: PastAttempt) async throws -> Comparison.Side {
+    func side(_ attempt: PastAttempt) async throws -> Comparison.Side {
         if let here = desk?.arena.attempts.first(where: { $0.id == attempt.id }), !Self.isOutdated(here, attempt) { return Comparison.Side(here, of: attempt.challenge) }
         guard let detail = await desk?.past.detail(of: attempt) else {
             throw EngineError(message: "The text of the attempt at \(attempt.summary.scenario) with \(attempt.summary.model) could not be found.")
         }
         return Comparison.Side(attempt, detail)
+    }
+
+    /// Two attempts can be compared without them, so then it only says why.
+    private func withSteps(_ side: Comparison.Side) async -> Comparison.Side {
+        var side = side
+        do { side.steps = try await desk?.steps.steps(of: side.attempt) } catch { side.noSteps = error.localizedDescription }
+        return side
     }
 
     // MARK: Evidence

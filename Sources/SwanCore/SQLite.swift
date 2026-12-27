@@ -27,6 +27,10 @@ public final class Database {
             guard let start = sqlite3_column_text(statement, Int32(column)) else { return "" }
             return String(decoding: UnsafeBufferPointer(start: start, count: Int(sqlite3_column_bytes(statement, Int32(column)))), as: UTF8.self)
         }
+        /// The bytes as they are, such as something packed. Empty when there is nothing.
+        public func data(_ column: Int) -> Data {
+            sqlite3_column_blob(statement, Int32(column)).map { Data(bytes: $0, count: Int(sqlite3_column_bytes(statement, Int32(column)))) } ?? Data()
+        }
         public func flag(_ column: Int) -> Bool { sqlite3_column_int(statement, Int32(column)) != 0 }
         public func whole(_ column: Int) -> Int { Int(sqlite3_column_int64(statement, Int32(column))) }
         public func number(_ column: Int) -> Double { sqlite3_column_double(statement, Int32(column)) }

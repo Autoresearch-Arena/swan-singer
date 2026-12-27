@@ -1,8 +1,9 @@
-// Author: Claude Opus 5.6 (Low, later Max and High, then Low)
+// Author: Claude Opus 5.6 (Low, later Max and High, then Low, High for steps)
 // Date: 26-December-2026
-// PURPOSE: The Results screen: every saved Arena attempt with search and filters, and one attempt in full, with a way to compare two.
+// PURPOSE: The Results screen: every saved Arena attempt with search and filters, and one attempt in full, with what the agent
+//          did and a way to compare two.
 //          Reads the arena.db files a sync tool has saved (layout in the README), and reloads when the app comes forward.
-// SRP/DRY check: Pass - reading is SwanCore's ArenaStore.
+// SRP/DRY check: Pass - reading is SwanCore's ArenaStore; the steps of a run are StepsView.
 import AppKit
 import SwanCore
 import SwiftUI
@@ -256,17 +257,23 @@ struct RunDetailView: View {
     let detail: RunDetail?
     /// The challenge's short name.
     let challenge: String
+    /// Stays as you left it from one attempt to the next.
+    @AppStorage("runShowsSteps") private var showsSteps = false
 
     var body: some View {
         if let run {
+            let attempt = PastAttempt(summary: run, challenge: challenge)
             VStack(spacing: 0) {
                 // Stays in place while the texts scroll, so Send To is always at hand.
-                RunHeader(attempt: PastAttempt(summary: run, challenge: challenge), detail: detail)
+                RunHeader(attempt: attempt, detail: detail)
+                StepsLine(attempt: attempt, detail: detail, showsSteps: $showsSteps)
                 Palette.line.frame(height: 1)
-                ScrollView {
-                    if let detail { RunTexts(detail: detail) }
+                if showsSteps { StepsPane(attempt: attempt, detail: detail) } else {
+                    ScrollView {
+                        if let detail { RunTexts(detail: detail) }
+                    }
+                    .id(run.id)   // another attempt starts at the top
                 }
-                .id(run.id)   // another attempt starts at the top
             }
             .background(Palette.ground)
         } else {

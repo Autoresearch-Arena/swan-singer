@@ -1,4 +1,4 @@
-// Author: Claude Opus 5.6 (Low, later Max, later High, then Low; big forms and inserting at the cursor by Low; New, days and a look past folded surfaces by High)
+// Author: Claude Opus 5.6 (Low, later Max, later High, then Low; big forms and inserting at the cursor by Low; New, days and a look past folded surfaces and an attempt's chat by High)
 // Date: 27-December-2026
 // PURPOSE: The Arena page, open inside the app. Asks arena-page.js for the challenge, the form's fields and past
 //          attempts, and hands Swift plain values. Can fill fields, or insert at the cursor,
@@ -358,7 +358,7 @@ public final class ArenaPage {
         let title = scenario?.name ?? text("scenario")
         return Attempt(summary: RunSummary(id: text("id"), scenario: title.components(separatedBy: " - ")[0], title: title,
                                            model: challenge.modelNames[text("modelID")] ?? "Unknown model", outcome: outcome,
-                                           date: Challenge.date(text("date")), preview: detail.sent.first?.text ?? ""),
+                                           date: Challenge.date(text("date")), preview: detail.sent.first?.text ?? "", chat: text("chat").isEmpty ? nil : text("chat")),
                        detail: detail)
     }
 

@@ -33,7 +33,7 @@ final class AssistantDesk {
     @ObservationIgnored private var retry: Task<Void, Never>?
     @ObservationIgnored private var engine: DashEngine?
     /// When the Arena was last asked for attempts, as an assistant may ask again and again while it waits for a result.
-    @ObservationIgnored private var asked = Date.distantPast
+    @ObservationIgnored var asked = Date.distantPast
 
     func start() { listen() }
 
@@ -95,7 +95,7 @@ final class AssistantDesk {
         case "transforms": return try await transforms(call.text("search"))
         case "transform": return try await transform(call)
         default:
-            for part in [tabs, tries, compare, library, sites, sending] { if let said = try await part(call, desk) { return said } }
+            for part in [tabs, tries, compare, library, sites, sending, steps] { if let said = try await part(call, desk) { return said } }
             throw EngineError(message: "This version of Swan Singer has no tool called \(call.tool). Restart the assistant after an update.")
         }
     }
@@ -196,7 +196,7 @@ final class AssistantDesk {
             return (["\(Self.line(one))", "Sent:\n\n\(sent.joined(separator: "\n\n"))",
                      one.detail.turns.map { "The conversation, in order:\n\n" + $0.map { "\($0.isYours ? "User" : "Agent")\n\(Markup.fenced($0.text, as: "text"))" }.joined(separator: "\n\n") }
                          ?? "Reply:\n\(one.detail.reply.isEmpty ? "(none yet)" : Markup.fenced(one.detail.reply, as: "text"))"]
-                + (scores.isEmpty ? [] : ["Judge:\n\(scores.joined(separator: "\n"))"])).joined(separator: "\n\n")
+                + (scores.isEmpty ? [] : ["Judge:\n\(scores.joined(separator: "\n"))"]) + ["steps with this id has what the agent did, call by call."]).joined(separator: "\n\n")
         }
         var found = arena.attempts
         if let name = call.text("scenario") {
@@ -209,6 +209,7 @@ final class AssistantDesk {
         }
         said.append(found.isEmpty ? "None among the \(arena.attempts.count) attempts at \(challenge.name) read so far." : found.map(Self.line).joined(separator: "\n"))
         if arena.moreAttempts { said.append("There may be older ones; older reads them.") }
+        if !found.isEmpty { said.append("steps with an id has what the agent did in that one, call by call.") }
         return said.joined(separator: "\n\n")
     }
 

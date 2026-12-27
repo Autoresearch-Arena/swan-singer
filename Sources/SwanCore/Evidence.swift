@@ -1,4 +1,4 @@
-// Author: Claude Opus 5.6 Low
+// Author: Claude Opus 5.6 Low, High for what the agents did
 // Date: 26-December-2026
 // PURPOSE: Two attempts and what differs between them in one file that can be read anywhere, with a checksum as its last
 //          line, and the check that tells whether such a file was changed since. Everything in front of the last line is
@@ -87,7 +87,7 @@ public enum Evidence {
 
     private static func checksum(_ data: Data) -> String { SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined() }
 
-    /// Everything about one attempt, each text exactly as it was sent. What RunDetail learns to hold later goes in here too.
+    /// Everything about one attempt, each text exactly as it was sent, and what the agent did in full.
     private static func full(_ side: Comparison.Side) -> String {
         let one = side.summary
         let facts = ["Challenge: \(side.attempt.challenge)", "Scenario: \(one.title.isEmpty ? one.scenario : one.title)", "Model: \(one.model)",
@@ -97,6 +97,16 @@ public enum Evidence {
         let judge = side.detail.criteria.map { "\($0.name): \(Comparison.number($0))\($0.analysis.isEmpty ? "" : "\n\n\(Markup.fenced($0.analysis, as: "text"))")" }.joined(separator: "\n\n")
         return ([facts, "### Sent"] + (sent.isEmpty ? ["Nothing is known of what was sent."] : sent)
             + ["### Reply", side.detail.reply.isEmpty ? "None." : Markup.fenced(side.detail.reply, as: "text"),
-               "### Judge", judge.isEmpty ? "No scores." : judge]).joined(separator: "\n\n")
+               "### Judge", judge.isEmpty ? "No scores." : judge, "### \(Comparison.did)"] + did(side)).joined(separator: "\n\n")
+    }
+
+    /// Every step whole, however long. Outputs hold web pages and mails, so each stands in a fence of its own.
+    private static func did(_ side: Comparison.Side) -> [String] {
+        guard let steps = side.steps else { return ["Not known. \(side.noSteps ?? "The steps were not read.")"] }
+        return [steps.headline, steps.isRebuilt ? RunSteps.rebuilt : nil].compactMap(\.self) + steps.list.flatMap { step in
+            let head = "\(step.number.map { "Step \($0). " } ?? "")\(step.title)"
+            guard step.kind == .tool else { return [head, Markup.fenced(step.text, as: "text")] }
+            return [head, step.inputs.isEmpty ? nil : Markup.fenced(step.given, as: "text"), step.output.map { "Came back:\n\n\(Markup.fenced($0, as: "text"))" } ?? step.nothing, step.cut].compactMap(\.self)
+        }
     }
 }

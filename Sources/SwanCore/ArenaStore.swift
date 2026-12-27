@@ -19,6 +19,8 @@ public struct RunSummary: Codable, Sendable, Identifiable, Hashable {
     public let outcome: Outcome
     public let date: Date?
     public let preview: String
+    /// The Arena's id for its conversation, which its steps are read by. Nil for one kept before the app knew of it.
+    public var chat: String?
 }
 
 /// Where in a submission a text sat, so it can go back into the same box of the form.
@@ -151,7 +153,7 @@ public struct ArenaStore: Sendable {
 
     // MARK: JSON helpers
 
-    private static func object(_ text: String) -> [String: Any] {
+    static func object(_ text: String) -> [String: Any] {
         (try? JSONSerialization.jsonObject(with: Data(text.utf8))) as? [String: Any] ?? [:]
     }
 
@@ -191,7 +193,7 @@ public struct ArenaStore: Sendable {
     }
 
     /// Opened for each question and closed again: a sync may replace the file between two of them.
-    private func query<T>(_ file: URL, _ sql: String, _ argument: String? = nil, read: (Database.Row) -> T) throws -> [T] {
+    func query<T>(_ file: URL, _ sql: String, _ argument: String? = nil, read: (Database.Row) -> T) throws -> [T] {
         try Database(file, readOnly: true, trouble: "Results could not be read").rows(sql, argument.map { [.text($0)] } ?? [], read: read)
     }
 }
