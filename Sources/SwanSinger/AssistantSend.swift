@@ -1,5 +1,5 @@
-// Author: Claude Opus 5.6 Low
-// Date: 26-December-2026
+// Author: Claude Opus 5.6 Low, the answers by High
+// Date: 27-December-2026
 // PURPOSE: What the assistants' tools for setting up several models and for sending do.
 // SRP/DRY check: Pass - their names and inputs are AssistantToolsSend in SwanCore; taking calls is AssistantDesk; the work is
 //          done by Sending, the same as for the buttons.
@@ -28,12 +28,11 @@ extension AssistantDesk {
             let once = names.enumerated().filter { names.firstIndex(of: $1) == $0 }.map(\.element)
             try await arena.inLine { try await arena.setModels(once) }
             await arena.lookNow()
-            let cost = arena.glance?.send?.cost.map { " Sending costs \($0) energy." } ?? ""
-            return "Tab \(number(of: arena, desk)) is set up for \(once.joined(separator: ", ")).\(cost) Nothing was sent."
+            return "Tab \(number(of: arena, desk)) is set up for \(once.joined(separator: ", ")). Nothing was sent by this; send does that."
         case "send":
             let arena = try await tab(call, desk)
             let said = try await desk.sendInLine(from: arena)
-            return "\(said) The answer takes a while; attempts with refresh shows it, and tabs says whether the run is still going."
+            return "\(said) The answer takes a while. tabs says whether the run is still going, and attempts with refresh reads how it ended. Then go on with the next."
         default: return nil
         }
     }

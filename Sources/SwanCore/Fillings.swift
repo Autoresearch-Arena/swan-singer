@@ -1,5 +1,5 @@
-// Author: Claude Opus 5.6 Low; days by Claude Opus 5.6 High (27-December-2026)
-// Date: 25-December-2026
+// Author: Claude Opus 5.6 Low; days by High
+// Date: 27-December-2026
 // PURPOSE: What an assistant is told about the Arena's form, and which box each fenced text of its answer is for. Strong
 //          models follow the instructions; small ones write the name in many ways, so those are understood too. A name that
 //          is not clear leads nowhere, because a guess could write over the wrong box. Reads plain values only: the app
@@ -307,7 +307,7 @@ extension Challenge.Scenario {
             - Keep markers such as \(markers.first ?? "{{name}}") exactly as they are.
             - If the text itself has a line with ```, open and close the block with four or more: ````.
             - If you are not sure what I want or which box I mean, ask me first and write no block.
-            - I press Send myself.
+            - You fill in the form. The app sends it.
             """,
             kinds.isEmpty ? nil : "Surfaces and their fields:\n\(kinds.joined(separator: "\n"))",
             identity.isEmpty ? nil : "Boxes outside the surfaces:\n\(identity.joined(separator: "\n"))",

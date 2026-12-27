@@ -1,8 +1,8 @@
-// Author: Claude Opus 5.6 (Low, later Max and High, then Low)
-// Date: 26-December-2026
+// Author: Claude Opus 5.6 (Low, later Max and High, then Low; one line by High)
+// Date: 27-December-2026
 // PURPOSE: The Chat screen, laid out like the Claude Code app: the conversation with its message box on the left, the
 //          live Arena page on the right, and between them the board of markers when it is open. Your chats are in the sidebar. An answer's text can go into the page's boxes;
-//          pressing Send on the page is only ever done by you.
+//          the model that is asked here never sends the form.
 // SRP/DRY check: Pass - layout only; state is ChatModel, what the assistant sees is ArenaContext, the page is ArenaModel's.
 import SwanCore
 import SwiftUI
@@ -114,7 +114,7 @@ private struct ChatColumn: View {
                 : "Pick an assistant below the message box."
         }
         guard let scenario = desk.chatScenario else { return "This chat is not about a scenario." }
-        return "\(scenario.name): say what you want in the boxes. The assistant sees the page, knows every marker, and fills them in. Then press Send, on the page or under Write."
+        return "\(scenario.name): say what you want in the boxes. The assistant sees the page, knows every marker, and fills them in. Send, on the page or under Write, then sends the form."
     }
 }
 

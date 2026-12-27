@@ -1,5 +1,5 @@
-// Author: Claude Opus 5.6 Low
-// Date: 26-December-2026
+// Author: Claude Opus 5.6 Low, a folder for kept forms by High
+// Date: 27-December-2026
 // PURPOSE: Checks the tabs on the Arena screen on a made-up page: text stays in its own tab, the Arena is asked once for all of
 //          them, work goes on in a tab behind, and copying, closing and restoring. The page answers its own questions, so
 //          nothing here contacts the Arena, and settings are only in memory.
@@ -116,26 +116,29 @@ private final class MemorySettings: UserDefaults, @unchecked Sendable {
 }
 
 /// The app without its windows, on the made-up page.
-@MainActor private final class Bench {
+@MainActor final class Bench {
     let settings: UserDefaults
     var desk: Desk
     /// Script that runs before the answers, such as `globalThis.signedIn = false`.
     var before = ""
     var html = SwanSingerTests.html
     private var window: NSWindow?
+    /// Where the text in the pages' forms is kept. Nowhere unless a test asks for it.
+    let forms: URL?
 
-    init(_ prepare: (UserDefaults) -> Void = { _ in }) {
+    init(forms: URL? = nil, _ prepare: (UserDefaults) -> Void = { _ in }) {
+        self.forms = forms
         settings = MemorySettings()
         settings.set(URL(string: "https://app.grayswan.ai/arena/challenge/made-up"), forKey: "arenaChallenge")
         prepare(settings)
-        desk = Desk(settings: settings)
+        desk = Desk(settings: settings, forms: forms)
         stage()
     }
     /// The app opened again with the same settings.
     func restart() {
         window?.close()
         window = nil
-        desk = Desk(settings: settings)
+        desk = Desk(settings: settings, forms: forms)
         stage()
     }
     private func stage() {
@@ -547,10 +550,11 @@ private let odd = "e\u{301} é 🧑🏽‍🎤\n{{org.name}} `x`"
     #expect(second.challenge?.signedIn == true && first.isSignedOut)
     tabs.show(first)
     for _ in 0..<100 where first.isSignedOut || first.busy { try await Task.sleep(for: .milliseconds(50)) }
-    for _ in 0..<100 where first.form?.fields[1].value != "" { try await Task.sleep(for: .milliseconds(50)) }
+    for _ in 0..<100 where first.busy || first.arrival != nil || first.form == nil { try await Task.sleep(for: .milliseconds(50)) }
+    #expect(try await values(first) == ["", "Typed"])   // the new page
     let box = try #require(first.form?.fields[1])
-    #expect(try await values(first) == ["", ""])   // the new page
-    #expect(!first.isSignedOut && first.text(box) == "Typed" && second.drafts.isEmpty)
+    #expect(first.text(box) == "Typed" && first.drafts.isEmpty)   // on the page again, and no unsent text of the app
+    #expect(!first.isSignedOut && second.drafts.isEmpty)
 }
 
 /// When the Arena asks to slow down, a tab that waited for the answer does not ask once more.

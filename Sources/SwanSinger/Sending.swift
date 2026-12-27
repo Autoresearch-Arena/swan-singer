@@ -1,7 +1,8 @@
-// Author: Claude Opus 5.6 Low
-// Date: 26-December-2026
+// Author: Claude Opus 5.6 Low, what each side is told by High
+// Date: 27-December-2026
 // PURPOSE: Sending a tab's form from the app, for the button under Write and for assistants: looks at the page once more, says
-//          what stands in the way, presses the page's own Send once, names the try if it has no name, and says what it cost.
+//          what stands in the way, presses the page's own Send once, names the try if it has no name, and says what came of it.
+//          What it cost is said in the app's own window only.
 //          Also the models a form is set up for, one or several, and which attempts were sent together.
 // SRP/DRY check: Pass - the click is SwanCore's ArenaPage.send, what the Arena would refuse is Fillings, names are
 //          TriesModel; the buttons are ModelsBar and SendButton here.
@@ -14,7 +15,8 @@ extension Desk {
         tab.isSending = true
         tab.run { [self] in
             defer { tab.isSending = false }
-            tab.note = try await sendNow(from: tab)
+            let news = try await sendNow(from: tab)
+            tab.note = "\(news.words) \(news.cost)"
         }
     }
 
@@ -23,11 +25,12 @@ extension Desk {
         guard !tab.isSending else { throw EngineError(message: "A send is already under way in this tab, so this one did nothing. Look at tabs and attempts.") }
         tab.isSending = true
         defer { tab.isSending = false }
-        return try await tab.inLine { [self] in try await sendNow(from: tab) }
+        return try await tab.inLine { [self] in try await sendNow(from: tab).words }
     }
 
-    /// For use inside `run` or `inLine`. Gives what happened in words.
-    private func sendNow(from tab: ArenaModel) async throws -> String {
+    /// For use inside `run` or `inLine`. Gives what happened in words, and apart from that what it cost: that is for your own
+    /// window, because an assistant has nothing to do with it.
+    private func sendNow(from tab: ArenaModel) async throws -> (words: String, cost: String) {
         guard let page = tab.page, let challenge = tab.challenge else { throw EngineError(message: "Open a challenge on the page first.") }
         let mine = tab.turn, loan = await tab.takeScreen(page)
         defer { tab.giveBack(loan) }
@@ -67,15 +70,16 @@ if !tab.wantsSite.isEmpty {
         let followed = tries.followed(in: tab)   // before it is sent, as the page looks different afterwards
         // Until it is known what came of it, a page that is loaded again must not read as if nothing was sent.
         tab.isSendPressed = true
+        tab.willSend(form)
         defer { tab.isSendPressed = false }
         let sent = try await page.send(form)
+        if sent.isTaken { tab.wasSent(form, in: scenario, of: challenge.slug) }
         if mine == tab.turn, let now = try? await page.glance() { tab.saw(now) }
-        let cost = send.cost.map { "\($0) energy" } ?? "an amount the page did not show"
         guard sent.isTaken else {
             let said = sent.said.isEmpty ? "" : " It says: \(sent.said)"
             throw EngineError(message: "Send was pressed once, but the page does not show a run.\(said) Look at the page and at Attempts before you send again; it may have gone in.")
         }
-        var said = "Sent to \(models.isEmpty ? before.model.isEmpty ? "the model on the page" : before.model : models.count > 3 ? "\(models.count) models" : models.formatted(.list(type: .and))). It cost \(cost)."
+        var said = "Sent to \(models.isEmpty ? before.model.isEmpty ? "the model on the page" : before.model : models.count > 3 ? "\(models.count) models" : models.formatted(.list(type: .and)))."
         // It went in, so whatever cannot be written down is only added to that.
         do {
             if let followed, let chat = tab.chat, let text = texts.first(where: { $0.spot == nil })?.text {
@@ -92,8 +96,9 @@ if !tab.wantsSite.isEmpty {
                 }
             }
         } catch { said += " It could not be written down with your tries: \(error.localizedDescription)" }
-        if mine == tab.turn, let left = await tab.energyLeft() { said += " \(left) energy left." }
-        return said
+        var cost = "It cost \(send.cost.map { "\($0) energy" } ?? "an amount the page did not show")."
+        if mine == tab.turn, let left = await tab.energyLeft() { cost += " \(left) energy left." }
+        return (said, cost)
     }
 
     /// Every try that was sent has a name, so its results can find it. A changed text is the next version of the one the tab holds.

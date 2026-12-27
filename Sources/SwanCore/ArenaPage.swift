@@ -1,5 +1,5 @@
-// Author: Claude Opus 5.6 (Low, later Max, later High, then Low; big forms and inserting at the cursor by Low; New and days by High, 27-December-2026)
-// Date: 23-December-2026
+// Author: Claude Opus 5.6 (Low, later Max, later High, then Low; big forms and inserting at the cursor by Low; New, days and a look past folded surfaces by High)
+// Date: 27-December-2026
 // PURPOSE: The Arena page, open inside the app. Asks arena-page.js for the challenge, the form's fields and past
 //          attempts, and hands Swift plain values. Can fill fields, or insert at the cursor,
 //          when told to. Send is pressed only through `send`, once each time it is called.
@@ -191,6 +191,22 @@ public final class ArenaPage {
         struct Folded: Decodable { let folded: Bool? }
         let data = try await reply("peek")
         return try JSONDecoder().decode(Folded.self, from: data).folded == true ? nil : JSONDecoder().decode(ArenaForm.self, from: data)
+    }
+    /// The same, also while something is folded away: the boxes of a folded surface are as they were in `last`.
+    public func peek(knowing last: ArenaForm?) async throws -> ArenaForm {
+        struct Folded: Decodable { struct Part: Decodable { let key: String; let at: Int }; let away: [Part]? }
+        let data = try await reply("peek"), form = try JSONDecoder().decode(ArenaForm.self, from: data)
+        guard let last, last.scenario == form.scenario, let away = try JSONDecoder().decode(Folded.self, from: data).away else { return form }
+        let hidden = away.flatMap { part in
+            last.fields.filter { $0.key.hasPrefix(part.key) }.map {
+                FormField(key: $0.key, group: $0.group, label: $0.label, place: $0.place, service: $0.service, value: $0.value, injection: part.at,
+                          required: $0.required, long: $0.long, lines: $0.lines, limit: $0.limit, kind: $0.kind)
+            }
+        }
+        // In page order, because the second of two like surfaces is told from the first by that. Boxes outside them stay in front or behind.
+        let seen = form.fields.filter { $0.injection > 0 }, start = form.fields.prefix { $0.injection == 0 }, rest = form.fields.dropFirst(start.count).filter { $0.injection == 0 }
+        let inside = (seen + hidden).enumerated().sorted { ($0.element.injection, $0.offset) < ($1.element.injection, $1.offset) }.map(\.element)
+        return ArenaForm(scenario: form.scenario, fields: start + inside + rest, todo: form.todo, canAdd: form.canAdd)
     }
     /// Switches the page to another model under test.
     public func choose(model name: String) async throws {

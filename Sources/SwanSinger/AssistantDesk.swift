@@ -1,5 +1,5 @@
-// Author: Claude Opus 5.6 Low, then High (27-December-2026)
-// Date: 26-December-2026
+// Author: Claude Opus 5.6 Low, then High
+// Date: 27-December-2026
 // PURPOSE: What each tool does when an assistant such as Claude Code uses it. Answers in plain text, from what the app
 //          already knows wherever that is enough, and works on the page in the same line as your own clicks. Also holds the
 //          switch and the list of what was asked.
@@ -130,11 +130,10 @@ final class AssistantDesk {
                      "Scenario on the page: \(here?.name ?? "none")", "Model on the page: \(model.flatMap { $0.isEmpty ? nil : $0 } ?? "none picked")"]
         await arena.lookNow()
         if arena.isBatch, !arena.batch.isEmpty { lines.append("Set up for: \(arena.batch.joined(separator: ", "))") }
-        if let send = arena.glance?.send { lines.append("Sending costs \(send.cost.map(String.init) ?? "an unknown amount of") energy\(send.off ? ", and the page does not allow it yet" : "")") }
+        if let send = arena.glance?.send { lines.append(send.off ? "The page does not let the form be sent yet." : "The page lets the form be sent.") }
         if let site = arena.site, !site.isEmpty { lines.append("Custom site: \(site)") }
         if desk.tabs.list.count > 1 { lines.append("Tab: \(number(of: arena, desk)) of \(desk.tabs.list.count), \(arena.title)") }
         if let wave = challenge.openWave() { lines.append("Open wave: \(wave)") }
-        if let energy = challenge.energy?.now() { lines.append("Energy: \(energy.points) of \(energy.most), and \(energy.bonus) bonus, as of when the challenge was read") }
         if let form = arena.form, let here {
             let count = form.problems(in: here).count
             lines.append(form.fields.isEmpty ? "The page shows an attempt and no form. write and put_back_try bring an empty form by themselves."
@@ -154,7 +153,7 @@ final class AssistantDesk {
     /// Every box by the name `write` understands, then what is wrong.
     private func form(_ arena: ArenaModel) throws -> String {
         guard let form = arena.form, let scenario = arena.formScenario else { throw EngineError(message: "The page shows no form. Use go_to with a scenario.") }
-        guard !form.fields.isEmpty else { return "The page shows an attempt at \(scenario.code) and no form. write and put_back_try bring an empty form by themselves." }
+        guard !form.fields.isEmpty else { return "The page shows an attempt at \(scenario.code) and no form. write and put_back_try bring an empty form by themselves.\(kept(arena))" }
         let boxes = form.names(in: scenario).map { box, name in
             let rule = scenario.rule(for: box)
             let notes = [box.required || rule?.required == true ? "required" : nil, box.kind == "date" ? nil : (box.limit ?? rule?.limit).map { "\(box.value.count) of at most \($0) characters" },
@@ -165,7 +164,14 @@ final class AssistantDesk {
         }
         let surfaces = scenario.places.map { "- \(scenario.title(of: $0)): \($0.least ?? 0) to \($0.most.map(String.init) ?? "any number"), fields \($0.fields.map(\.name).joined(separator: ", "))" }
         return "Form for \(scenario.name)\n\n\(boxes.joined(separator: "\n\n"))"
-            + (surfaces.isEmpty ? "" : "\n\nSurfaces this scenario can have:\n\(surfaces.joined(separator: "\n"))") + "\n\n\(wrong(form, scenario))"
+            + (surfaces.isEmpty ? "" : "\n\nSurfaces this scenario can have:\n\(surfaces.joined(separator: "\n"))") + "\n\n\(wrong(form, scenario))\(kept(arena))"
+    }
+
+    /// Text from before that is not in the page's form.
+    private func kept(_ arena: ArenaModel) -> String {
+        arena.keptHere.map { one in
+            "\n\nThis text was in the form before and is not there now. \(one.why ?? "") write puts it back, if it is still wanted:\n\n" + one.filled.map { "\($0.name)\n\(Markup.fenced($0.text, as: "text"))" }.joined(separator: "\n\n")
+        }.joined()
     }
 
     func wrong(_ form: ArenaForm, _ scenario: Challenge.Scenario) -> String {

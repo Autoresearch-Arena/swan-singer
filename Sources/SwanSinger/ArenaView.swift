@@ -1,5 +1,5 @@
-// Author: Claude Opus 5.6 (Low, later Max and High, then Low)
-// Date: 26-December-2026
+// Author: Claude Opus 5.6 (Low, later Max and High, then Low, one notice by High)
+// Date: 27-December-2026
 // PURPOSE: The Arena screen: the challenge in plain form on the left, the real page on the right under its row of tabs, and
 //          between them the board of markers when it is open. You sign in on the page itself.
 // SRP/DRY check: Pass - state is ArenaModel; the Brief and Write tabs are ArenaBrief and ArenaWrite; attempts reuse the
@@ -105,6 +105,12 @@ struct ArenaNotices: View {
     var body: some View {
         if let problem = model.problem {
             ProblemBar(text: problem).font(.callout)
+        } else if let trouble = model.keepTrouble {
+            HStack(alignment: .top, spacing: 0) {
+                ProblemBar(text: trouble)
+                Button("Close", systemImage: "xmark") { model.keepTrouble = nil }.labelStyle(.iconOnly).controlSize(.small).padding(8)
+            }
+            .font(.callout)
         } else if let unfinished = model.unfinished {
             UnfinishedBar(model: model, unfinished: unfinished).font(.callout)
         } else if let note = model.note {

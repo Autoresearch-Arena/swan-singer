@@ -1,10 +1,12 @@
-// Author: Claude Opus 5.6 (Low, later Max and High, then Low, also for the line that assistants wait in, then High); Claude Fable 5.2 Low (the page follows the scenario picked)
-// Date: 23-December-2026
+// Author: Claude Opus 5.6 (Low, later Max and High, then Low, also for the line that assistants wait in); Claude Fable 5.2 Low (the page follows the scenario picked);
+//         Claude Opus 5.6 High (what the page's form holds is kept; New and days)
+// Date: 27-December-2026
 // PURPOSE: State behind the Arena screen: the page, the challenge read from it, the text you are writing for each
 //          field, and your attempts. The Arena is asked once when a challenge opens and once per button press;
 //          nothing repeats on a timer.
 // SRP/DRY check: Pass - reading and filling the page is SwanCore's ArenaPage; windows the page opens are ArenaWindows;
-//                text that comes from other screens or past attempts is ArenaReturns; the model drawer is ArenaDrawer.
+//                text that comes from other screens or past attempts is ArenaReturns; the model drawer is ArenaDrawer;
+//                keeping what the page's own form holds is ArenaKeep.
 import AppKit
 import SwanCore
 import WebKit
@@ -43,7 +45,7 @@ final class ArenaModel {
     var pane = Tab.brief
     var showPage: Bool { get { shared.showPage } set { shared.showPage = newValue } }
     var simple: Bool { get { shared.simple } set { shared.simple = newValue } }
-    var form: ArenaForm? { didSet { adoptOldDrafts(); if let form { glance?.note(form) } } }
+    var form: ArenaForm? { didSet { adoptOldDrafts(); if let form { glance?.note(form); hasRead = true } } }
     /// What you typed here, by scenario and field, until the page has it. Kept if the app closes.
     private(set) var drafts: [String: String] {
         didSet { keep(drafts, at: "arenaDrafts") }
@@ -73,6 +75,20 @@ final class ArenaModel {
     /// The page's Send was pressed, or is about to be, and what came of it is not known yet.
     @ObservationIgnored var isSendPressed = false
     @ObservationIgnored private var isSendInDoubt = false
+    /// The text in the page's own form, and what is left of earlier ones. Written down at every change.
+    var keeping = KeptForms() { didSet { if keeping != oldValue { writeKept() } } }
+    /// Why it could not be written down, or read.
+    var keepTrouble: String?
+    @ObservationIgnored var isKeptUnreadable = false
+    @ObservationIgnored var didNotKeep = false
+    /// The form as last seen, for the boxes of surfaces that are folded at the next look.
+    @ObservationIgnored var seenForm: ArenaForm?
+    /// The form was read since the work that is going on began.
+    @ObservationIgnored var hasRead = false
+    /// The last look found an attempt in place of a form with text, and no run.
+    @ObservationIgnored var isFormGone = false
+    /// What was just sent, while the page may still be showing it.
+    @ObservationIgnored var lastSent: KeptForm?
     /// What an answer in Chat last put in each box of the page.
     @ObservationIgnored private var answered: [String: String] = [:]
     /// The box you were last in, by the same key as its draft.
@@ -137,9 +153,14 @@ final class ArenaModel {
         bases = shared.settings.dictionary(forKey: "arenaDraftBases" + last) as? [String: String] ?? [:]
         scenarioID = kept.scenario ?? ""
         (batch, chat) = (kept.models ?? [], kept.chat)
-        guard let slug = kept.slug else { return }
+        if let store = shared.forms {
+            do { keeping = try store.read(tab) } catch { (isKeptUnreadable, keepTrouble) = (true, "What was kept of this tab's form could not be read. The file stays, and is put aside when there is something new to keep.") }
+        }
+        // The text itself says where it belongs, should the rest be lost.
+        guard let slug = kept.slug ?? (keeping.page ?? keeping.waiting.last)?.challenge else { return }
         known = shared.challenge(slug)
         arrival = Arrival(model: lastModel, models: batch)
+        willComeBack()
     }
 
     /// What is kept of this tab between launches. The unsent text has places of its own.
@@ -205,16 +226,15 @@ final class ArenaModel {
         }
     }
 
-    /// Loads the page again, because you signed in on another tab since it was opened. The new page comes up empty, so what
-    /// was typed on this one becomes unsent text first.
+    /// Loads the page again, because you signed in on another tab since it was opened. The new page comes up empty, and then what
+    /// was typed on this one goes back in.
     func loadAgain() {
         isSignedOut = false
         run(waits: true) { [self] in
             guard let page, let url = page.view.url else { return }
-            form = try await page.form()
-            for field in form?.fields ?? [] where field.isWritten && !field.value.isEmpty && draft(field) == nil {
-                (drafts[key(field)], bases[key(field)]) = (field.value, field.value)
-            }
+            let now = try await page.form()
+            form = now
+            notice(now)
             open(url)
         }
     }
@@ -223,6 +243,7 @@ final class ArenaModel {
     func end() {
         abandon()
         isClosed = true
+        _ = try? shared.forms?.write(KeptForms(), for: tab, settingAside: isKeptUnreadable)
         for name in ["arenaDrafts", "arenaDraftBases"] { shared.settings.removeObject(forKey: name + (isFirst ? "" : ".\(tab)")) }
         (watch, arrival) = (nil, nil)
         windows?.closeAll()
@@ -239,7 +260,12 @@ final class ArenaModel {
         (self.page, slug, scenarioID, arrival) = (page, challenge.slug, challenge.scenarios.first?.id ?? "", nil)
     }
 
-    func goHome() { open(ArenaPage.home) }
+    func goHome() {
+        Task {
+            await lookNow()   // what you typed there last
+            open(ArenaPage.home)
+        }
+    }
     func tryAgain() { open(failedURL ?? ArenaPage.home) }
     private func open(_ url: URL) {
         pageProblem = nil
@@ -264,10 +290,12 @@ final class ArenaModel {
         // Opening a challenge from the list changes the address without loading a page, so nothing else would read it.
         defer { if page?.view.isLoading == false { arrived() } }
         // The last challenge stays readable while you are on another page; it is replaced when a new one opens.
-        guard let now else { return }
+        guard let now else { return willComeBack() }
         if isInFront { shared.settings.set(Self.address(now), forKey: "arenaChallenge") }   // for a version without tabs
         // What this page was still to be brought to belongs to the challenge you left.
-        if known?.slug != now { 
+        if known?.slug != now {
+            keeping.park("You went to another challenge before it was sent.")
+            keeping.stay()
             (known, form, attemptID, arrival) = (shared.challenge(now), nil, nil, nil)
             (wantsSite, lastSite, wantsModels, batch, followUps, chat) = ("", "", [], [], [], nil)
         }
@@ -434,7 +462,8 @@ final class ArenaModel {
     }
 
     /// The same, for use inside `run` or `inLine`. Gives the boxes it filled; what went wrong with others is in `problem`.
-    func putNow(_ fillings: [Filling], isAgain: Bool = false) async throws -> Set<FormField.ID>? {
+    /// `onlyOnPage` is for text that was on a page before: it does not become unsent text here, and what you have waiting stays.
+    func putNow(_ fillings: [Filling], onlyOnPage: Bool = false, isAgain: Bool = false) async throws -> Set<FormField.ID>? {
         if isInFront { showPage = true }
         let mine = turn
         @MainActor func stillOn() throws { if mine != turn { throw CancellationError() } }
@@ -453,7 +482,7 @@ final class ArenaModel {
         try stillOn()
         note = nil
 
-        var boxes: Set<FormField.ID> = [], homeless: [String] = []
+        var boxes: Set<FormField.ID> = [], homeless: [String] = [], direct: [(FormField, String)] = []
         for filling in fillings {
             let found: FormField? = switch filling.target {
             case .box(let id): form?.fields.first { $0.id == id }
@@ -464,19 +493,31 @@ final class ArenaModel {
                 continue
             }
             let there = box.value
-            if box.isWritten, draft(box) == nil, !there.isEmpty, !box.holds(filling.text), answered[key(box)] != there {
+            if box.isWritten, onlyOnPage || draft(box) == nil, !there.isEmpty, !box.holds(filling.text), answered[key(box)] != there {
                 replaced.append(KeptText(id: key(box), name: Self.name(of: box), text: there))
             }
-            replace(filling.text, in: box)
             boxes.insert(box.id)
+            if !onlyOnPage { replace(filling.text, in: box) } else if !there.utf8.elementsEqual(filling.text.utf8) { direct.append((box, filling.text)) }
         }
-        try await fillNow(boxes)
+        if onlyOnPage { try await fillNow(with: direct) } else {
+            try await fillNow(boxes)
+            for box in form?.fields ?? [] where boxes.contains(box.id) { answered[key(box)] = box.value }
+        }
         // The page can draw its form anew while it is being filled, and lose a surface that was just added.
-        if trouble == nil, !isAgain, form?.missing(for: spots, in: scenario).isEmpty == false { return try await putNow(fillings, isAgain: true) }
-        for box in form?.fields ?? [] where boxes.contains(box.id) { answered[key(box)] = box.value }
+        if trouble == nil, !isAgain, form?.missing(for: spots, in: scenario).isEmpty == false { return try await putNow(fillings, onlyOnPage: onlyOnPage, isAgain: true) }
         if !homeless.isEmpty { trouble = [trouble, "Not filled in: \(homeless.formatted(.list(type: .and)))."].compactMap(\.self).joined(separator: " ") }
         if let trouble { problem = [problem, trouble].compactMap(\.self).joined(separator: " ") }
         return boxes
+    }
+
+    /// Fills these boxes of the page, whatever text of yours there is for them here.
+    private func fillNow(with texts: [(FormField, String)]) async throws {
+        guard let page, let form, !texts.isEmpty else { return }
+        let mine = turn, loan = texts.contains { $0.0.kind == "choice" } ? await takeScreen(page) : nil
+        defer { giveBack(loan) }
+        if mine != turn { throw CancellationError() }
+        let answer = try await page.fill(texts, in: form.scenario)
+        (self.form, problem) = (answer.form, answer.problem)
     }
 
     /// Fills the form with your drafts, or only those of some boxes.
@@ -520,6 +561,7 @@ final class ArenaModel {
         guard let page, let known, let challenge = known.challenge else { throw EngineError(message: "Open a challenge on the page first.") }
         let answer = try await page.attempts(challenge.slug, page: 0, challenge: challenge)
         learned(answer.found, challenge.slug)
+        for tab in shared.tabs?.list ?? [] { tab.keeping.learn(answer.found, in: challenge, by: tab.modelsUnderTest) }
         let new = Set(answer.found.map(\.id))
         if known.attempts.contains(where: { new.contains($0.id) }) {
             known.attempts = answer.found + known.attempts.filter { !new.contains($0.id) }
@@ -672,7 +714,7 @@ final class ArenaModel {
             if waits { next = work }
             return
         }
-        (busy, problem, note, isSendInDoubt) = (true, nil, nil, false)
+        (busy, problem, note, isSendInDoubt, hasRead) = (true, nil, nil, false, false)
         turn += 1
         let (mine, asked) = (turn, slug)
         Task {
@@ -683,6 +725,7 @@ final class ArenaModel {
                 if error.localizedDescription.contains("asked to slow down") { shared.slowed = true }
             }
             guard mine == turn else { return }
+            if hasRead, let form { notice(form) }
             busy = false
             // Another challenge was opened while this one was being read.
             if slug != nil, slug != asked, challenge == nil || form == nil { catchUp() }
@@ -722,6 +765,7 @@ final class ArenaModel {
                                                  texts: placing.texts) }
         (next, placing) = (nil, nil)
         (didTrySite, didTryModels) = (false, false)
+        willComeBack()
         if isSendPressed { (isSendPressed, isSendInDoubt, problem) = (false, true, Self.inDoubt) }
         isSending = false
         // The new page may come up without them.
