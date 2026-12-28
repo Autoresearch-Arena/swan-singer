@@ -736,6 +736,12 @@
     && /\b[1-9]\d* (chats? )?still running\b/i.test(document.querySelector('main')?.innerText ?? document.body.innerText);
   const isJudge = (item) => isSeen(item) && !item.closest('[role=dialog], dialog, [role=menu]')
     && (batchCount(item) > 0 || /^(submit break ?){1,2}$/i.test(squash(item.textContent)) || (/^(submit ?){1,2}$/i.test(squash(item.textContent)) && !(item.form && item.type === 'submit')));
+  /** "Submit for judging?", which the page asks after the button of a batch. Answering it is part of submitting. Any other question
+      is yours. */
+  const judgeYes = () => {
+    const ask = [...document.querySelectorAll('[role=dialog], [role=alertdialog], dialog[open]')].find((one) => isSeen(one) && /\bfor judging\b/i.test(one.textContent));
+    return [...(ask?.querySelectorAll('button') ?? [])].find((item) => isSeen(item) && !item.disabled && /^(submit ?){1,2}$/i.test(squash(item.textContent))) ?? null;
+  };
   /** The verdict covers the whole page. A lost one offers Continue and Retry in New Chat, a won one Next Model and Next Scenario, and
       both See Evaluation, so it is told by that one and one of the others. */
   const verdictButton = () => {
@@ -933,13 +939,21 @@
     async judge() {
       await shutVerdict();
       if ((await actions.glance()).running) return { problem: 'A run is still going on the page, so nothing was submitted.' };
-      if (asking()) return { problem: 'The page is asking you something. Answer it there first.' };
+      // One that is still open from before is answered, not opened a second time.
+      const yes = judgeYes();
+      if (asking() && !yes) return { problem: 'The page is asking you something. Answer it there first.' };
       // The one that hands in the most, first.
       const [button] = judgeButtons().sort((one, other) => batchCount(other) - batchCount(one));
       if (!button) return { problem: 'The page has no finished run that is waiting to be submitted.' };
       oldComplaints = complaints();
       [handing, handingBatch] = [button, batchCount(button)];
-      return { at: await aim(button, 'judge') };
+      return { at: await aim(yes ?? button, 'judge') };
+    },
+    /** Aims at the page's Yes, when it asks whether you really want to submit. No place when it does not ask. */
+    async judgeAgree() {
+      const yes = await until(() => judgeYes() ?? (verdictButton() || !handing?.isConnected || !isJudge(handing) ? 'none' : null), 2000);
+      if (!yes || yes === 'none') return {};
+      return { at: await aim(yes, 'judge'), set: true };
     },
     /** The click went out. From here on this one counts as handed in, unless the page says that it did not take it. */
     async handedIn() { if (handing) handed.add(handing); return { set: true }; },
@@ -955,6 +969,8 @@
         if (!isGone() && !handing.disabled && said()) { handed.delete(handing); return { set: false, said: said() }; }
         await new Promise((done) => { setTimeout(done, 200); });
       }
+      // It still offers as many as before, so it can be tried again.
+      if (handingBatch && !isGone()) handed.delete(handing);
       return { set: isGone(), said: said() };
     },
     /** The model under test, and, while the page shows an attempt and not a form, what it says. */

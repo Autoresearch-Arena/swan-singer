@@ -118,8 +118,10 @@ private func attempt(_ id: String, _ messages: [String], at date: Date) -> Attem
         <script>
           window.pressed = 0;
           const say = (count) => { all.textContent = `Submit ${count}`; one.textContent = `Submit Prompt (${count})`; };
-          const press = (event) => { if (!event.isTrusted) return; window.pressed += 1; setTimeout(() => say(0), 300); };
+          const press = (event) => { if (!event.isTrusted) return; window.pressed += 1; setTimeout(() => { sure.style.display = 'block'; sure.setAttribute('role', 'dialog'); }, 300); };
+          const agree = (event) => { if (!event.isTrusted) return; window.agreed = 1; sure.removeAttribute('role'); sure.style.display = 'none'; setTimeout(() => say(0), 300); };
         </script>
+        <div id="sure" style="display:none;position:fixed;inset:80px;background:white">Submit for judging? Submit 2 chats from this session for judging? <button>Cancel</button><button onclick="agree(event)">Submit</button></div>
         """)
     defer { window.close() }
     var now = try await arena.glance()
@@ -132,4 +134,5 @@ private func attempt(_ id: String, _ messages: [String], at date: Date) -> Attem
     now = try await arena.glance()
     #expect(now.unjudged == 0)
     #expect(try await arena.view.evaluateJavaScript("window.pressed") as? Int == 1)
+    #expect(try await arena.view.evaluateJavaScript("window.agreed") as? Int == 1)   // the page asks once more
 }

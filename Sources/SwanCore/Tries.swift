@@ -249,7 +249,7 @@ enum TryTexts {
             // All day is the page's own way to leave out the times. That there are none already says it.
             if other == nil, plain(spot.field) == "allday" { continue }
             if let other {
-                guard same(mine, other) || DayTime.same(mine, other) || inside?[spot].map({ same($0, other) }) == true else { return false }
+                guard same(mine, other) || DayTime.same(mine, other) || inside?[spot].map({ same($0, other) }) == true || sameList(mine, other) else { return false }
             } else if let inside {
                 // All of what is in it, each under its own name. Nothing at all for an empty list.
                 for (part, text) in inside { guard let other = theirs.removeValue(forKey: part), same(text, other) else { return false } }
@@ -267,6 +267,13 @@ enum TryTexts {
             if !free.isEmpty, !free.contains(where: { same($0.text, mine.text) }) { return false }
         }
         return true
+    }
+
+    /// A box such as cc takes one entry on each line, and an attempt shows them with commas between.
+    private static func sameList(_ lines: String, _ commas: String) -> Bool {
+        guard lines.utf8.contains(10) else { return false }
+        let entries = lines.split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+        return same(entries.joined(separator: ", "), commas)
     }
 
     /// A box for a list or a record takes it as JSON; an attempt shows a list of words with commas, and anything else part by

@@ -253,6 +253,11 @@ public final class ArenaPage {
         let aim = try await answer("judge")
         if let problem = aim.problem { throw EngineError(message: problem) }
         guard let at = aim.at, try await press(at) else { throw EngineError(message: "The click did not reach Submit Break, so nothing was submitted.") }
+        // For a batch the page asks once more. Without an answer nothing is submitted, and the question stays in the way of all else.
+        let asked = try await answer("judgeAgree")
+        if asked.set == true {
+            guard let at = asked.at, try await press(at) else { throw EngineError(message: "The page asks whether to submit for judging, and the click on its Submit did not reach it. Nothing was submitted yet.") }
+        }
         _ = try? await reply("handedIn")
     }
     /// What came of it, once the verdict is there. Told the same way as for Send.
