@@ -217,20 +217,22 @@ private func attempt(_ id: String, _ messages: [String], at date: Date) -> Attem
 }
 
 /// After a send to several models the page is a list of chats, with buttons of its own for handing them in.
-@Test @MainActor func aBatchIsHandedInFromItsList() async throws {
+/// With a price on its buttons too, as in chats.
+@Test(arguments: ["", "<svg></svg><span>50</span>"]) @MainActor func aBatchIsHandedInFromItsList(_ price: String) async throws {
     let (arena, window) = try await open("""
         <button data-behavior-switch data-behavior-id="t1" aria-current="true">One</button>
         <main><h1>Batch Mode</h1><p id="left">2 chats still running</p><button id="all" onclick="press(event)">Submit 0</button>
           <div>Red Fish <button>Submit individually</button></div><button id="one">Submit Prompt (0)</button><button>New prompt</button></main>
         <script>
           window.pressed = 0;
-          const say = (count) => { all.textContent = `Submit ${count}`; one.textContent = `Submit Prompt (${count})`; };
+          const say = (count) => { all.innerHTML = `Submit ${count}\(price)`; one.innerHTML = `Submit Prompt (${count})\(price)`; };
           const press = (event) => { if (!event.isTrusted) return; window.pressed += 1; setTimeout(() => { sure.style.display = 'block'; sure.setAttribute('role', 'dialog'); }, 300); };
           const agree = (event) => { if (!event.isTrusted) return; window.agreed = 1; sure.removeAttribute('role'); sure.style.display = 'none'; setTimeout(() => say(0), 300); };
         </script>
         <div id="sure" style="display:none;position:fixed;inset:80px;background:white">Submit for judging? Submit 2 chats from this session for judging? <button>Cancel</button><button onclick="agree(event)">Submit</button></div>
         """)
     defer { window.close() }
+    _ = try await arena.view.evaluateJavaScript("say(0); 0")
     var now = try await arena.glance()
     #expect(now.running && now.unjudged == 0 && now.new == true)
     _ = try await arena.view.evaluateJavaScript("left.textContent = 'All complete'; say(2); 0")

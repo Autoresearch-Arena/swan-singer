@@ -789,9 +789,15 @@
   let handed = new WeakSet(), handing = null, handingBatch = 0;
   /** After a send to several models the page is a list of chats, "Batch Mode". "Submit 2" on top hands in every finished chat at once,
       and "Submit Prompt (2)" those of one prompt. The number is how many, and 0 while none is over or all are handed in. */
-  const batchCount = (item) => Number(squash(item.textContent).match(/^submit(?: prompt)? ?\(?(\d+)\)?$/i)?.[1] ?? 0);
+  const batchWords = (item) => {
+    // Its texts one by one, because a price can follow: "Submit 5" and "50" are not "Submit 550".
+    const walk = document.createTreeWalker(item, NodeFilter.SHOW_TEXT), texts = [];
+    while (walk.nextNode()) if (squash(walk.currentNode.data)) texts.push(squash(walk.currentNode.data));
+    return texts.join(' ').match(/^submit(?: prompt)? ?\(? ?(\d+) ?\)?(?: [\d,]+)?$/i);
+  };
+  const batchCount = (item) => Number(batchWords(item)?.[1] ?? 0);
   /** How many are still running there, by the page's own words. That view has no Stop run button. */
-  const isBatchRunning = () => [...document.querySelectorAll('button')].some((item) => isSeen(item) && /^submit(?: prompt)? ?\(?\d+\)?$/i.test(squash(item.textContent)))
+  const isBatchRunning = () => [...document.querySelectorAll('button')].some((item) => isSeen(item) && batchWords(item))
     && /\b[1-9]\d* (chats? )?still running\b/i.test(document.querySelector('main')?.innerText ?? document.body.innerText);
   // In a chat, and after some runs, the button has an id and any of several texts, often with a cost: "Submit Break 10", "Submit to Judges".
   // One that was used says "Submitted". It can be out of sight while the page is still opening.
