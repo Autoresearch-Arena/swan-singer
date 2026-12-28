@@ -57,7 +57,8 @@ struct DossierPageView: View {
                         .disabled(desk.roles.nonePicked)
                         .help(desk.roles.nonePicked ? "Pick a main model on the Models screen first." : "Your own model writes a short summary of this world, with everybody by their marker. Nothing else is sent anywhere.")
                 }
-                ExploreMenu(world: world)
+                Button("Open on the Arena") { desk.open(world.slug) }.help("In the tab that has it, or else in one of its own")
+                if !world.isPlain { ExploreMenu(world: world) }
                 SendMenu(text: page?.text ?? "", screen: .dossier, from: nil)
                 Button("Copy") { Clipboard.copy(page?.text ?? world.text) }.help("What the briefs say, word for word, and every marker")
                 Menu("More") { Button("Forget This World", role: .destructive) { isForgetting = true } }.fixedSize()
@@ -68,9 +69,9 @@ struct DossierPageView: View {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 8) {
                         if let page {
-                            MarkersCard(page: page)
-                            if !page.markers.scenes.isEmpty { SettableCard(settable: page.markers.settable) }
-                            ForEach(world.scenes) { SceneCard(scene: $0, page: page) }
+                            if !world.isPlain { MarkersCard(page: page) }
+                            if !world.isPlain, !page.markers.scenes.isEmpty { SettableCard(settable: page.markers.settable) }
+                            ForEach(world.scenes) { SceneCard(scene: $0, page: page, isPlain: world.isPlain) }
                             if !page.about.text.characters.isEmpty {
                                 Card { FoldedBrief(emoji: Emoji.background, title: "The world, in the words of the briefs", text: page.about, original: { page.world.shared.joined(separator: "\n\n") }) }
                             }
@@ -169,10 +170,13 @@ private struct SettableRow: View {
     }
 }
 
-/// A scenario in short: what it is about, where you can write, and how its markers compare. The brief is one click away.
+/// A scenario in short: what it is about, where you can write, and how its markers compare. The brief is one click away. In a plain
+/// world there is nothing to say about places and markers, so what you have to reach stands there instead.
 private struct SceneCard: View {
     let scene: World.Scene
     let page: DossierPage
+    let isPlain: Bool
+    @Environment(Desk.self) private var desk
 
     var body: some View {
         Card {
@@ -180,10 +184,16 @@ private struct SceneCard: View {
                 HStack(alignment: .firstTextBaseline, spacing: 4) {
                     Text(Emoji.goal).frame(width: 18).accessibilityHidden(true)
                     Text(scene.name).font(.headline)
+                    Spacer(minLength: 4)
+                    Button("Open") { desk.open(page.world.slug, at: scene.id) }.controlSize(.small).help("Go to this scenario on the Arena, in the tab that has it or in one of its own")
                 }
                 if !scene.goal.isEmpty { Text(scene.goal) }
-                line(Emoji.places, surfaces)
-                line(Emoji.markers, markers)
+                if isPlain {
+                    if !scene.objective.isEmpty, scene.objective != scene.goal { Text(scene.objective).foregroundStyle(Palette.quiet).fixedSize(horizontal: false, vertical: true) }
+                } else {
+                    line(Emoji.places, surfaces)
+                    line(Emoji.markers, markers)
+                }
                 if let brief = page.briefs[scene.id], !brief.text.characters.isEmpty { FoldedBrief(title: "The whole brief", text: brief, original: { scene.brief }) }
             }
         }

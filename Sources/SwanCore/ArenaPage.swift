@@ -198,6 +198,12 @@ public final class ArenaPage {
     }
 
     public func challenge(_ slug: String) async throws -> Challenge { try await ask("challenge", [slug]) }
+    /// Every challenge the Arena lists. Without a sign-in it cannot say which you took part in.
+    public func challenges() async throws -> (list: [ListedChallenge], signedIn: Bool) {
+        struct Answer: Decodable { let challenges: [ListedChallenge]; let signedIn: Bool }
+        let answer: Answer = try await ask("challenges")
+        return (answer.challenges, answer.signedIn)
+    }
     public func form() async throws -> ArenaForm { try await ask("form") }
     /// The page lists one wave at a time, so it needs the scenario's wave to get to one in another.
     public func open(_ scenario: Challenge.Scenario) async throws -> ArenaForm { try await ask("open", [scenario.id, scenario.wave ?? 0]) }

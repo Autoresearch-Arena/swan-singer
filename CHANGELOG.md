@@ -8,6 +8,16 @@ SRP/DRY check: Pass - the only file of its kind here.
 
 ## Not yet in a download - 27-December-2026 (Claude Opus 5.6 Low, on behalf of Mark Barney)
 
+- What: the Dossier has every challenge the Arena lists, the tutorials among them, in three groups: open now, those you took part in, and all others. Before, it knew only challenges you had opened in a tab.
+- How: once signed in, the app reads the Arena's list once a day and the briefs of each challenge once, one request a second. A click on one that is not there yet reads it first. For challenges you took part in it reads your attempts too, so that the Library has them.
+- What: Open on the Arena, on a Dossier page, and Open beside each scenario go there, in the tab that has it or in one of its own.
+- What: a challenge without markers has a plainer page, with what has to be reached in each scenario and nothing about markers.
+- What: a right-click on a challenge leaves it out. It is not shown and never asked for until you bring it back.
+- For assistants: worlds covers all of them and takes a challenge's name, and new_tab opens a tab at any challenge.
+- Files: new are `ChallengeList.swift`, `ChallengeShelf.swift` and `WorldList.swift`; changed `arena-page.js`, `ArenaPage.swift`, `Dossier.swift`, `DossierView.swift`, `DossierPage.swift`, `ArenaTabs.swift`, `AssistantTabs.swift`, `AssistantDesk.swift`. Tests are written and were not run.
+
+## Not yet in a download - 27-December-2026 (Claude Opus 5.6 Low, on behalf of Mark Barney)
+
 - Fixed: saved results could not be opened while nobody was writing to them, and the app went on without them and without a word. Such a file is in SQLite's write-ahead mode, whose side files go away when the last sync closes it, and SQLite does not open it to read only after that. The app reads it as it stands now. When a sync starts in that moment, it asks again.
 - Why it matters: with the saved results went whole challenges, such as the tutorials, most texts in the Library's Submissions, the steps of past attempts, and everything markers had turned into. It came and went with the last sync, so it looked like something else each time.
 - New: when saved results are there and cannot be read, the Library and the Past list say so on top.

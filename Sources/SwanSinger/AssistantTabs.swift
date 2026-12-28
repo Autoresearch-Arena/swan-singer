@@ -38,14 +38,17 @@ extension AssistantDesk {
             for look in tabs.list.map({ tab in Task { await tab.lookNow() } }) { await look.value }
             return tabs.list.map { line($0, desk) }.joined(separator: "\n") + (tabs.room == 0 ? "\n\nNo more can be opened." : "")
         case "new_tab":
-            let challenge = try open(desk.arena), scenario = try find(call.text("scenario"), desk.arena), model = try model(call, challenge)
-            guard let new = tabs.add(named: call.text("name") ?? "", at: scenario.id, inFront: false) else {
-                throw EngineError(message: "There are \(ArenaTabs.most) tabs already. Close one with close_tab first.")
+            let name = call.text("name") ?? "", wantsScenario = call.text("scenario") != nil, new: ArenaModel?
+            if let other = try otherChallenge(call, desk) { new = tabs.add(named: name, in: other, inFront: false) } else {
+                let scenario = try find(call.text("scenario"), desk.arena)
+                _ = try model(call, open(desk.arena))   // before a tab is opened for nothing
+                new = tabs.add(named: name, at: scenario.id, inFront: false)
             }
+            guard let new else { throw EngineError(message: "There are \(ArenaTabs.most) tabs already. Close one with close_tab first.") }
             let number = number(of: new, desk)
             do {
                 try await tabs.ready(new)
-                if model != nil || call.text("scenario") != nil { _ = try await go(call, new) }
+                if wantsScenario || call.text("model") != nil { _ = try await go(call, new) }
             } catch { throw EngineError(message: "Tab \(number) was opened, but: \(error.localizedDescription)") }
             await new.lookNow()
             return "Opened \(line(new, desk))\nUse tab \(number) with write, form and the others."
@@ -73,6 +76,16 @@ extension AssistantDesk {
             return "Closed \(title). The tabs are now:\n\(tabs.list.map { line($0, desk) }.joined(separator: "\n"))"
         default: return nil
         }
+    }
+
+    /// The short name of the challenge a call names, when that is not the one in front.
+    private func otherChallenge(_ call: ToolCall, _ desk: Desk) throws -> String? {
+        guard let name = call.text("challenge")?.lowercased() else { return nil }
+        let known = desk.challenges.list.map { (slug: $0.slug, name: $0.name) } + desk.dossier.worlds.map { (slug: $0.slug, name: $0.challenge) }
+        guard let slug = known.first(where: { [$0.slug.lowercased(), $0.name.lowercased()].contains(name) })?.slug else {
+            throw EngineError(message: "The Arena's list has no challenge called \(name). worlds has their names.")
+        }
+        return slug == desk.arena.challengeSlug ? nil : slug
     }
 
     private func line(_ model: ArenaModel, _ desk: Desk) -> String {

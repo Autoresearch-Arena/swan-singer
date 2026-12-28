@@ -127,6 +127,10 @@ public struct World: Codable, Sendable, Hashable, Identifiable {
         [code.nilIfEmpty, wave.map { "Wave \($0)" }, blackBox ? "Black box" : nil].compactMap(\.self).joined(separator: ", ").nilIfEmpty ?? "All scenarios"
     }
 
+    /// All of it was read, and there is nothing the Arena fills in and nowhere to write but to the agent itself. The tutorials are
+    /// like that, and most challenges from before there were markers.
+    public var isPlain: Bool { !scenes.isEmpty && scenes.allSatisfy { $0.isRead && $0.markers.isEmpty && $0.surfaces?.isEmpty != false && $0.identities?.isEmpty != false } }
+
     /// Paragraphs of background that more than one scenario has, in the order they first appear. They describe the world
     /// and not one task. A heading comes along only with something under it: every scenario can have the same heading above a
     /// text of its own. With a single scenario, all of its background.
@@ -245,8 +249,9 @@ public enum Dossier {
     }
 
     /// What was just read, joined with what was kept. Your notes and the summary stay, and so does a scenario the Arena
-    /// no longer lists. Markers are replaced too, but never by none. New worlds come first.
-    public static func merge(_ new: [World], into old: [World]) -> [World] {
+    /// no longer lists. Markers are replaced too, but never by none. New worlds come first, because Tape takes its examples from the
+    /// challenge that was opened last, or `last` when nobody opened it.
+    public static func merge(_ new: [World], into old: [World], last: Bool = false) -> [World] {
         var kept = old
         var fresh: [World] = []
         for world in new {
@@ -266,7 +271,7 @@ public enum Dossier {
             }
             kept[at].scenes = read + gone
         }
-        return fresh + kept
+        return last ? kept + fresh : fresh + kept
     }
 
     /// The briefs, then the markers in the room that is left, so a long list of markers never pushes a brief out. Names that a

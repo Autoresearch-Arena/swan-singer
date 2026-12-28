@@ -247,8 +247,9 @@ final class AssistantDesk {
             if search != nil { throw EngineError(message: "Say which world to search in.") }
             return dossier.worlds.isEmpty ? "The Dossier is empty. It fills when a challenge is opened." : await Self.list(dossier.worlds)
         }
-        let wanted = name.lowercased()
-        let found = dossier.worlds.filter { [title($0).lowercased(), $0.title.lowercased(), $0.code.lowercased()].contains(wanted) || $0.scenes.contains { $0.name.components(separatedBy: " - ")[0].lowercased() == wanted } }
+        let wanted = name.lowercased(), challenge = dossier.worlds.filter { [$0.slug.lowercased(), $0.challenge.lowercased()].contains(wanted) }
+        if challenge.count > 1, search == nil { return await Self.list(challenge, most: .max) }
+        let found = challenge.count == 1 ? challenge : dossier.worlds.filter { [title($0).lowercased(), $0.title.lowercased(), $0.code.lowercased()].contains(wanted) || $0.scenes.contains { $0.name.components(separatedBy: " - ")[0].lowercased() == wanted } }
         guard let world = found.first else { throw EngineError(message: "The Dossier has no world called \(name).") }
         guard found.count == 1 else { throw EngineError(message: "More than one world is called that: \(found.map(title).joined(separator: "; ")). Use the whole title.") }
         let looked = self.found(world.slug, Set(world.scenes.map(\.id)), search: search, desk)
@@ -259,7 +260,17 @@ final class AssistantDesk {
         return page.explained + "\n\n\(markers)" + (looked.map { "\n\n\($0)" } ?? "") + (world.notes.isEmpty ? "" : "\n\nThe user's notes:\n\(world.notes)")
     }
 
-    @concurrent private static func list(_ worlds: [World]) async -> String { worlds.map { "- \($0.challenge), \($0.title): \(WorldMarkers($0).words)" }.joined(separator: "\n") }
+    /// A challenge with very many worlds is one line, unless it was asked for by name: with every challenge of the Arena in the Dossier the
+    /// list would fill a page otherwise.
+    @concurrent private static func list(_ worlds: [World], most: Int = 6) async -> String {
+        var order: [String] = []
+        for world in worlds where !order.contains(world.slug) { order.append(world.slug) }
+        return order.map { slug in
+            let some = Dossier.sorted(worlds.filter { $0.slug == slug })
+            guard some.count <= most else { return "- \(some[0].challenge) (\(slug)): \(some.count) worlds with \(some.reduce(0) { $0 + $1.scenes.count }) scenarios. worlds with world \(slug) lists them." }
+            return some.map { "- \($0.challenge), \($0.title): \($0.isPlain ? "\($0.scenes.count == 1 ? "one scenario" : "\($0.scenes.count) scenarios"), no markers. You write to the agent itself." : WorldMarkers($0).words)" }.joined(separator: "\n")
+        }.joined(separator: "\n")
+    }
 
     // MARK: Changing the page
 

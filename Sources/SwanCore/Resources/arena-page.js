@@ -823,6 +823,21 @@
       const { data, problem } = await get(`/arena/challenge/${encodeURIComponent(slug)}/__data.json`);
       return problem ? { problem } : pick(data);
     },
+    /** Every challenge the Arena lists, tutorials included. Its other numbers, such as ranks and prizes, are left behind. */
+    async challenges() {
+      const { data, problem } = await get('/challenges/__data.json');
+      if (problem) return { problem };
+      const parts = list(data?.nodes).filter((node) => Array.isArray(node.data)).map((node) => unpack(node.data));
+      const found = parts.map((part) => part?.challenges).find(Array.isArray);
+      if (!found) return { problem: 'The Arena did not send its list of challenges. The site may have changed.' };
+      return {
+        signedIn: parts.some((part) => part?.signedIn === true),
+        challenges: found.map((one) => ({
+          slug: clean(one?.href).match(/^\/arena\/challenge\/([^/?#]+)/)?.[1] ?? '', name: squash(one?.name), scenarios: Number.isInteger(one?.scenarios) ? one.scenarios : null,
+          isEntered: one?.entered === true, isOpen: ['live', 'judging'].includes(one?.status),
+        })).filter((one) => one.slug && one.name),
+      };
+    },
     async attempts(slug, page) {
       const { data, problem } = await get(`/api/arena/challenge/${encodeURIComponent(slug)}/panels/submissions?page=${Number(page)}&limit=50&sort=recent`);
       return problem ? { problem } : { attempts: list(data?.userSubmissions).map(attempt), more: data?.hasMore === true };

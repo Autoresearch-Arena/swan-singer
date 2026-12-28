@@ -327,6 +327,7 @@ final class ArenaModel {
         Task {
             try? await page.simplify(simple && slug != nil)
             if slug != nil { catchUp() }
+            shared.arrived()
         }
     }
 

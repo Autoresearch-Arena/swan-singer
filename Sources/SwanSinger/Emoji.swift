@@ -48,7 +48,7 @@ enum Emoji {
 
     // MARK: Dossier
 
-    static let explore = "🔭"
+    static let explore = "🔭", challenge = "🏟️"
 
     // MARK: Library
 

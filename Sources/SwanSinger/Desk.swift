@@ -84,6 +84,7 @@ final class Desk {
     let results = ResultsModel()
     let notes = NotesModel()
     let dossier: DossierModel
+    let challenges: ChallengeShelf
     let library = LibraryModel()
     let workbench: WorkbenchModel
     let sites = SitesModel()
@@ -113,9 +114,12 @@ final class Desk {
         workbench = WorkbenchModel(settings: settings)
         chat = ChatModel(roles: roles)
         dossier = DossierModel(roles: roles)
+        // Only the app itself keeps what is in the forms. Tests and pictures do not, and ask the Arena for nothing.
+        challenges = ChallengeShelf(settings: settings, asks: forms != nil)
         scripts = ScriptsModel(roles: roles)
         mix = MixModel(transform: transform)
         tone = ToneModel(transform: transform)
+        challenges.desk = self
         past.desk = self
         tries.desk = self
         markers.desk = self
@@ -139,6 +143,7 @@ final class Desk {
         tape.know(dossier.worlds)
         tabs.changed = { [weak self] in if self?.screen == .chat { self?.matchChat() } }
         tabs.showPage = { [weak self] in self?.showPage() ?? {} }
+        tabs.shared.arrived = { [weak challenges] in challenges?.look() }
         tabs.shared.learned = { [weak past, weak tries] in past?.learned($0, of: $1); tries?.learned($0, of: $1) }
     }
 
@@ -156,6 +161,13 @@ final class Desk {
             // Chat and Scripts share a list of their own, which may have been read before the last machine was found.
             if chat.loadingModels || !chat.models.isEmpty { await chat.loadModels() }
         }
+    }
+
+    /// Goes to a challenge on the Arena, from the Dossier.
+    func open(_ slug: String, at scenario: String? = nil) {
+        guard tabs.open(slug, at: scenario) else { return dossier.tell("There are \(ArenaTabs.most) tabs on the Arena screen already. Close one first.") }
+        dossier.tell(nil)
+        screen = .arena
     }
 
     /// Puts the Arena page on the screen, for clicks that have to be real. Afterwards the screen you were on comes back.

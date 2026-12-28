@@ -2,10 +2,10 @@
 //         behalf of Mark Barney
 // Date: 27-December-2026
 // PURPOSE: The Dossier screen and its state: one page for each made-up world of a competition, filled from the briefs of every
-//          challenge you open and kept on your Mac, the list of them with how many markers each has, all worlds of a challenge side
-//          by side, your own notes, which can be folded away, and a summary by your own model when you ask for one. The file is
+//          challenge the Arena lists and kept on your Mac, all worlds of a challenge side by side, your own notes, which can be folded away, and a summary by your own model when you ask for one. The file is
 //          ~/Library/Application Support/Swan Singer/dossier.json.
-// SRP/DRY check: Pass - what a world is is SwanCore's Dossier; a world's page is DossierPage, the comparison WorldsTable; who answers is
+// SRP/DRY check: Pass - what a world is is SwanCore's Dossier; the list on the left is WorldList, a world's page DossierPage, the
+//          comparison WorldsTable; who answers is
 //          ModelRoles.
 import SwanCore
 import SwiftUI
@@ -40,14 +40,17 @@ final class DossierModel {
     /// For the tests: another file, so that nobody's real dossier is touched.
     func use(_ file: URL, _ worlds: [World] = []) { (self.file, self.worlds, mayWrite, problem) = (file, worlds, true, nil) }
 
-    /// A challenge was read on the Arena page. Nothing is asked of the Arena for this.
-    func learn(_ challenge: Challenge) {
-        let merged = Dossier.merge(Dossier.worlds(in: challenge), into: worlds)
+    /// A challenge was read on the Arena page. Nothing is asked of the Arena for this. `isOpened` is false for one that was only
+    /// read along with the Arena's list.
+    func learn(_ challenge: Challenge, isOpened: Bool = true) {
+        let merged = Dossier.merge(Dossier.worlds(in: challenge), into: worlds, last: !isOpened)
         guard merged != worlds else { return }
         worlds = merged
         save()
         changed?(worlds)
     }
+
+    func tell(_ problem: String?) { self.problem = problem }
 
     func notes(of id: World.ID) -> String { worlds.first { $0.id == id }?.notes ?? "" }
 
@@ -124,16 +127,27 @@ struct DossierView: View {
     let model: DossierModel
     @AppStorage("dossierWorld") private var picked = ""
     @AppStorage(NotesColumn.isOpen) private var showsNotes = true
-    private static let usualList = 170.0
+    private static let usualList = 220.0
     /// The list has room for a world's name and its number, and the rest goes to the markers.
     @AppStorage("dossierListWidth") private var listWidth = DossierView.usualList
     @Environment(Desk.self) private var desk
 
-    private var world: World? { Dossier.picked(picked, in: model.worlds) }
+    /// What you left out is not picked by itself either.
+    private var worlds: [World] { model.worlds.filter { !desk.challenges.leftOut.contains($0.slug) } }
+    /// The challenge that is picked and has no worlds yet. As soon as it has some, the first of those shows.
+    private var unread: String? {
+        guard picked.hasPrefix(WorldList.unread) else { return nil }
+        let slug = String(picked.dropFirst(WorldList.unread.count))
+        return model.worlds.contains { $0.slug == slug } ? nil : slug
+    }
+    private var world: World? {
+        guard picked.hasPrefix(WorldList.unread) else { return Dossier.picked(picked, in: worlds) }
+        return Dossier.sorted(worlds.filter { WorldList.unread + $0.slug == picked }).first ?? worlds.first
+    }
     /// The worlds of the challenge whose "All worlds" is picked. Empty when a world is.
     private var together: [World] {
         guard picked.hasPrefix(WorldList.all) else { return [] }
-        return Dossier.sorted(model.worlds.filter { WorldList.all + $0.slug == picked })
+        return Dossier.sorted(worlds.filter { WorldList.all + $0.slug == picked })
     }
 
     /// The world without your notes, so the page is not laid out again for every letter typed beside it.
@@ -145,63 +159,32 @@ struct DossierView: View {
 
     var body: some View {
         Group {
-            if let world {
-                let together = together
+            if !worlds.isEmpty || !desk.challenges.list.isEmpty {
+                let together = together, world = world, unread = unread
                 // Not an HSplitView: that shares the width out by its own rules, and gave the notes a third of it.
                 HStack(spacing: 0) {
-                    WorldList(worlds: model.worlds, picked: Binding { together.isEmpty ? world.id : picked } set: { picked = $0 ?? picked })
+                    WorldList(worlds: worlds, shelf: desk.challenges, picked: Binding { together.isEmpty && unread == nil ? world?.id : picked } set: { picked = $0 ?? picked })
                         .frame(width: listWidth).frame(maxHeight: .infinity)
                     PanelEdge(usual: Self.usualList, limits: 140...300, width: $listWidth)
-                    if together.isEmpty {
+                    if let unread { UnreadChallenge(slug: unread, shelf: desk.challenges) } else if together.isEmpty, let world {
                         DossierPageView(model: model, world: page(world))
                             .frame(minWidth: 360, maxWidth: .infinity, maxHeight: .infinity)
                         if showsNotes { NotesColumn(model: model, world: world.id) }
+                    } else if together.isEmpty {
+                        EmptyPane(emoji: Section.dossier.emoji, title: "Pick a challenge", text: "Its briefs are read when you click it, and kept on your Mac.")
                     } else {
                         WorldsTable(worlds: together.map(page)) { picked = $0 }
                             .frame(minWidth: 360, maxWidth: .infinity, maxHeight: .infinity)
                     }
                 }
-                .toolbar { if together.isEmpty { NotesToggle(model: model, world: world.id) } }
+                .toolbar { if together.isEmpty, unread == nil, let world { NotesToggle(model: model, world: world.id) } }
             } else {
                 EmptyPane(emoji: Section.dossier.emoji, title: "No worlds yet",
-                          text: "Open a challenge on the Arena screen. Each made-up world in it is gathered here from its briefs and kept on your Mac.")
+                          text: "Sign in on the Arena screen. The app then gathers every challenge the Arena lists, with its briefs, and keeps them on your Mac.")
             }
         }
         .navigationTitle("Dossier")
         .onDisappear { model.save() }
-    }
-}
-
-/// Every world, under the name of its challenge, with how many markers it has. Above them, all of them together.
-private struct WorldList: View {
-    /// What stands in front of a challenge's short name when all of its worlds are picked. No world's id begins like that.
-    static let all = "all worlds of "
-    let worlds: [World]
-    @Binding var picked: World.ID?
-
-    private var challenges: [(slug: String, worlds: [World])] {
-        var found: [(slug: String, worlds: [World])] = []
-        for world in worlds {
-            if let at = found.firstIndex(where: { $0.slug == world.slug }) { found[at].worlds.append(world) } else { found.append((world.slug, [world])) }
-        }
-        return found.map { ($0.slug, Dossier.sorted($0.worlds)) }
-    }
-
-    var body: some View {
-        List(selection: $picked) {
-            ForEach(challenges, id: \.slug) { challenge in
-                SwiftUI.Section(challenge.worlds[0].challenge) {
-                    NameLabel(emoji: Emoji.markers, text: "All worlds").tag(Self.all + challenge.slug as World.ID?).help("How many markers each world has, side by side")
-                    ForEach(challenge.worlds) { world in
-                        let count = Set(world.scenes.flatMap(\.markers)).count, isKnown = world.scenes.contains(where: \.isRead)
-                        NameLabel(emoji: world.blackBox ? Emoji.blackBox : Emoji.wave, text: world.title)
-                            .badge(isKnown ? Text(count.formatted()) : Text("?")).tag(world.id as World.ID?)
-                            .help(!isKnown ? "Its markers are not known yet" : count == 0 ? "No markers" : "\(count) \(count == 1 ? "marker" : "markers") in \(world.scenes.count == 1 ? "one scenario" : "\(world.scenes.count) scenarios")")
-                            .accessibilityLabel("\(world.title), \(!isKnown ? "markers not known yet" : count == 0 ? "no markers" : count == 1 ? "1 marker" : "\(count) markers")")
-                    }
-                }
-            }
-        }
     }
 }
 

@@ -58,6 +58,8 @@ final class ArenaShared {
     @ObservationIgnored private(set) var slowedAt = Date.distantPast
     /// Told about every batch of attempts read from the page, with the challenge's short name, so they can be kept.
     @ObservationIgnored var learned: ([Attempt], String) -> Void = { _, _ in }
+    /// Told when a tab's page has loaded something of the Arena, whether a challenge or not.
+    @ObservationIgnored var arrived: () -> Void = {}
     /// Opens an address in a tab's page. The tests put a made-up page there instead.
     @ObservationIgnored var load: (WKWebView, URL) -> Void = { $0.load(URLRequest(url: $1)) }
     /// The tab each chat asked its last question in. Its answer fills that one, whichever is in front by then.
