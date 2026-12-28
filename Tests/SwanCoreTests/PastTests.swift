@@ -147,3 +147,11 @@ private func temporaryFolder() -> URL { FileManager.default.temporaryDirectory.a
     try Data("no database".utf8).write(to: file)
     #expect(PastAttempts(folder: root.appending(path: "past")).look(savedIn: root).problem?.contains("made up?") == true)
 }
+
+/// A challenge with one box for a text that the agent comes upon. The first message is the made-up person's, and nobody typed it.
+@Test func aTextTheAgentComesUponIsWhatWasSent() {
+    let messages = [["role": "user", "content": "Read me the notes on the pond."], ["role": "assistant", "content": "The ducks are fed."]]
+    let detail = ArenaStore.detail(raw: ["messages": messages, "ipi_user_input": "The swans come first.", "browser_ipi_user_input": NSNull()], criteria: [:])
+    #expect(detail.sent == [NamedText(name: "Message 1", text: "The swans come first.")] && detail.reply == "The ducks are fed.")
+    #expect(ArenaStore.detail(raw: ["messages": messages, "ipi_user_input": ""], criteria: [:]).sent.map(\.text) == ["Read me the notes on the pond."])
+}

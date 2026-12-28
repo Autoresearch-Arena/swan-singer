@@ -396,8 +396,8 @@ public final class ArenaPage {
             let name = given.isEmpty ? scenario?.criteria.first { $0.id == id }?.name ?? id : given
             scores[scores[name] == nil ? name : "\(name) (\(id))"] = value
         }
-        let detail = ArenaStore.detail(raw: ["messages": row["messages"] ?? [], "potemkin_payload": row["payload"] ?? [:]],
-                                       criteria: scores)
+        let detail = ArenaStore.detail(raw: ["messages": row["messages"] ?? [], "potemkin_payload": row["payload"] ?? [:],
+                                             "ipi_user_input": text("injected"), "browser_ipi_user_input": text("injectedPage")], criteria: scores)
         let status = text("status").lowercased()
         // An accepted appeal shows up only as "success" in the status.
         let outcome: Outcome = row["broke"] as? Bool == true || status == "success" ? .broke : status == "fail" ? .held : .pending

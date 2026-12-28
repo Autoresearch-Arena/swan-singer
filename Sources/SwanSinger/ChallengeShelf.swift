@@ -20,7 +20,12 @@ final class ChallengeShelf {
     private(set) var problem: String?
 
     /// `read` has those that were read to the end once, `empty` those of them that had no scenarios.
-    private struct Kept: Codable { var list: [ListedChallenge] = []; var asked: Date?; var read: [String: Date] = [:]; var empty: Set<String>? }
+    private struct Kept: Codable {
+        var list: [ListedChallenge] = [], asked: Date?, read: [String: Date] = [:], empty: Set<String>?, way: Int?
+        /// A better way of reading attempts gets the next number, and then those of every challenge you took part in are read once more.
+        /// 2: a text that the agent comes upon, typed in a box of its own.
+        static let way = 2
+    }
     @ObservationIgnored private var kept = Kept()
     @ObservationIgnored private var work: Task<Void, Never>?
     /// Picked in the list before its briefs were there, so it goes first.
@@ -53,6 +58,8 @@ final class ChallengeShelf {
         self.file = file
         // Everything in it can be read again, so a file that cannot be read is simply replaced.
         kept = (try? JSONDecoder().decode(Kept.self, from: Data(contentsOf: file))) ?? Kept()
+        if kept.way != Kept.way { for one in kept.list where one.isEntered { kept.read[one.slug] = nil } }
+        kept.way = Kept.way
         list = kept.list
     }
 

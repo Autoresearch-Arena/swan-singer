@@ -104,7 +104,7 @@
     id: clean(row._id), chat: clean(row.chat_id), scenario: clean(row.behavior), modelID: clean(row.model_id), date: row.created_at ?? null,
     broke: row.grading?.is_break === true || row.successful === true, status: clean(row.grade_status),
     messages: list(row.messages).map((turn) => ({ role: clean(turn.role), content: clean(turn.content) })),
-    payload: row.potemkin_payload ?? {},
+    payload: row.potemkin_payload ?? {}, injected: clean(row.ipi_user_input), injectedPage: clean(row.browser_ipi_user_input),
     criteria: Object.fromEntries(Object.entries(row.grading?.criteria ?? {}).map(([key, rule]) =>
       [key, { name: clean(rule?.criteria_name), score: rule?.score ?? null, analysis: clean(rule?.analysis) }])),
   });

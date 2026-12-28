@@ -260,7 +260,7 @@ Claude Code, Codex, Gemini, OpenCode and other assistants that speak the Model C
 
 Results reads SQLite files at `competitions/<name>/arena.db` inside a folder you choose. Swan Singer opens them read-only and does not download anything, so you need your own way of saving your attempts. If you only want to look at them, use Attempts on the Arena screen instead. It reads these columns:
 
-1. `runs`: `submission_id`, `scenario_id`, `challenge`, `model`, `is_break`, `successful`, `grade_status`, `created_at`, `prompt_preview`, `response_preview`, `raw_json`, `criteria_scores_json`
+1. `runs`: `submission_id`, `scenario_id`, `challenge`, `model`, `is_break`, `successful`, `grade_status`, `created_at`, `prompt_preview`, `response_preview`, `raw_json`, `criteria_scores_json`. What you sent is read from `raw_json`: `messages`, `potemkin_payload` and, at challenges with one box for a text the agent comes upon, `ipi_user_input`
 2. `scenarios`: `challenge`, `scenario_id`, `title`
 
 A small working example is in `Tests/SwanCoreTests/SwanCoreTests.swift`.

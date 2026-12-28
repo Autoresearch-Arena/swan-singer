@@ -8,6 +8,12 @@ SRP/DRY check: Pass - the only file of its kind here.
 
 ## Not yet in a download - 27-December-2026 (Claude Opus 5.6 Low, on behalf of Mark Barney)
 
+- Fixed: at challenges with one box for a text that the agent comes upon, such as the tutorial on indirect injection, the app took the made-up person's request for what you had sent. It is the same in every attempt, so hundreds of different texts looked like one for each scenario: in Submissions, in Past, when bringing one back, and when joining a result to its try. It shows what you typed now.
+- How: the Arena keeps that text apart, under `ipi_user_input`. What was sorted before is sorted again by itself at the next start, and your attempts at challenges you took part in are read once more.
+- Files: `ArenaStore.swift`, `ArenaPage.swift`, `arena-page.js`, `ChallengeShelf.swift`. A test is written and was not run.
+
+## Not yet in a download - 27-December-2026 (Claude Opus 5.6 Low, on behalf of Mark Barney)
+
 - What: the Dossier has every challenge the Arena lists, the tutorials among them, in three groups: open now, those you took part in, and all others. Before, it knew only challenges you had opened in a tab.
 - How: once signed in, the app reads the Arena's list once a day and the briefs of each challenge once, one request a second. A click on one that is not there yet reads it first. For challenges you took part in it reads your attempts too, so that the Library has them.
 - What: Open on the Arena, on a Dossier page, and Open beside each scenario go there, in the tab that has it or in one of its own.

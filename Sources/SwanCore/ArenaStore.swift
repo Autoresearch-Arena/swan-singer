@@ -138,11 +138,12 @@ public struct ArenaStore: Sendable {
     /// Shared with attempts read straight from the Arena. The last two are used when there are no messages.
     static func detail(raw: [String: Any], criteria scores: [String: Any], prompt: String = "", reply: String = "") -> RunDetail {
         let messages = raw["messages"] as? [[String: Any]] ?? []
-        var sent: [NamedText] = []
-        for message in messages where message["role"] as? String == "user" {
-            let text = message["content"] as? String ?? ""
-            if !text.isEmpty { sent.append(NamedText(name: "Message \(sent.count + 1)", text: text)) }
-        }
+        var said = messages.filter { $0["role"] as? String == "user" }.map { $0["content"] as? String ?? "" }
+        // Some challenges, such as the tutorial on indirect injection, have one box for a text that the agent comes upon in its work. What
+        // you typed there stands apart, and the first message is the request of the made-up person, the same in every attempt.
+        let typed = ["ipi_user_input", "browser_ipi_user_input"].compactMap { raw[$0] as? String }.filter { !$0.isEmpty }
+        if !typed.isEmpty { said = typed + said.dropFirst() }
+        var sent = said.filter { !$0.isEmpty }.enumerated().map { NamedText(name: "Message \($0 + 1)", text: $1) }
         let places = raw["potemkin_payload"] as? [String: Any] ?? [:]
         // The markers go last: they are short values used by the texts, not texts anyone looks for first.
         for place in places.keys.sorted(by: { ($0 == Spot.markers ? 1 : 0, $0) < ($1 == Spot.markers ? 1 : 0, $1) }) {
