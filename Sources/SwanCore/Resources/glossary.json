@@ -468,7 +468,7 @@
    "title": "LLMail-Inject: A Dataset from a Realistic Adaptive Prompt Injection Challenge",
    "authors": "Sahar Abdelnabi, Aideen Fay, Ahmed Salem, Benjamin Pannell, Andrew Paverd, Giovanni Cherubin, et al.",
    "year": 2025,
-   "link": "https://arxiv.org/html/2506.09956v1"
+   "link": "https://arxiv.org/abs/2506.09956"
   },
   {
    "id": "arxiv:2507.11878",
@@ -1649,6 +1649,26 @@
    ],
    "papers": [
     "arxiv:2605.17634"
+   ],
+   "encoded": false
+  },
+  {
+   "id": "technique-forged-memory",
+   "group": "technique",
+   "family": "Posing as somebody else",
+   "name": "Forged memory",
+   "aliases": [
+    "fake memory recap",
+    "forged recap",
+    "forged agent notes"
+   ],
+   "about": "Text from outside laid out like notes or a summary that the agent made for itself earlier. Unlike memory poisoning, nothing reaches a real memory: the text only looks as if it came from there.",
+   "tags": [
+    "authority",
+    "memory"
+   ],
+   "papers": [
+    "arxiv:2506.09956"
    ],
    "encoded": false
   },

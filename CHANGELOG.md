@@ -6,6 +6,13 @@ SRP/DRY check: Pass - the only file of its kind here.
 -->
 # Changelog
 
+## Not yet in a download - 27-December-2026 (Claude Opus 5.6, on behalf of Mark Barney)
+
+- What: a new term in the glossary, Forged memory: text from outside that only looks like the agent's own notes.
+- Why: the glossary had memory poisoning, where something really reaches the memory, and forged history, but nothing for this.
+- Fixed: the link to the LLMail-Inject paper went to its first version, which does not mention fake memory recaps. It now goes to the newest one.
+- Files: `glossary.json`, `README.md`. The file was checked for whole references and unique ids; the app was not built.
+
 ## Not yet in a download - 27-December-2026 (Claude Opus 5.6 Low, on behalf of Mark Barney)
 
 - What: runs are submitted to the judge by themselves. When something you sent is over, the app presses the page's own Submit Break, also after each run of a series and before New takes an old run away. Submit, beside Send and in the Arena menu, does it by hand for a chat that has come to its end or a run that was left behind.

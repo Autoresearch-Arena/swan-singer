@@ -100,7 +100,7 @@ The Library has four views: Shelf, Submissions, Research Notes and Map. This is 
 
 1. Five lists: Prompts, Techniques, Sources, Models and Sites. Search looks through all of them.
 2. A prompt can hold text for one box or several, and follow-up messages. Put in the Form fills it in. In a chat the follow-ups are then offered one after another under Write. Save to Library, in the Send To menus, keeps a text or a past attempt as a prompt.
-3. Techniques starts with a glossary of 188 terms: techniques, the surfaces they come in by, the weaknesses behind them, defences, and how all of it is measured. Each has a sentence or two on what it means, its other names, and the papers it comes from, or says that it has none. It explains and gives no recipes; examples are yours to add. Terms can be changed and hidden, not deleted.
+3. Techniques starts with a glossary of 189 terms: techniques, the surfaces they come in by, the weaknesses behind them, defences, and how all of it is measured. Each has a sentence or two on what it means, its other names, and the papers it comes from, or says that it has none. It explains and gives no recipes; examples are yours to add. Terms can be changed and hidden, not deleted.
 4. A technique also says where it comes from: a textbook, something you saw yourself, or a hybrid of others. Below that is where you used it and how that went.
 5. Sources takes links, and PDF or text files, which are copied into the app's own folder. The text of a PDF can be searched; a scan has none.
 6. Models keeps a page for each model and scenario: what it filters, which tools it has, what it called and how it went.
