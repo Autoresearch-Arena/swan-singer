@@ -1,5 +1,5 @@
-// Author: Claude Opus 5.6 (High, later Low, also for tabs)
-// Date: 26-December-2026
+// Author: Claude Opus 5.6 (High, later Low, also for tabs; what is known about markers by Low, on behalf of Mark Barney)
+// Date: 26-December-2026, changed 27-December-2026
 // PURPOSE: The model drawer under the Arena's Write boxes: ask your main model about the brief, the text you are writing
 //          or your last result, and put an answer in the box you were last in.
 // SRP/DRY check: Pass - it holds an ordinary saved chat, so asking, stopping and saving are ChatModel's work.
@@ -59,10 +59,11 @@ extension ArenaModel {
     func tickBrief(_ on: Bool, in chat: ChatModel, main: ModelChoice.ID?) { drawer.brief = (nextChat(in: chat, main: main), on) }
 
     /// Sends the message with whatever is ticked. Only your own model sees it; the Arena does not.
-    func ask(_ chat: ChatModel, main: ModelChoice.ID?) {
+    /// `brief` is the scenario's, with what is known about its markers.
+    func ask(_ chat: ChatModel, main: ModelChoice.ID?, brief: String?) {
         guard let scenario, chat.busy == nil else { return }
         var seen: [ChatAttachment] = []
-        if sendsBrief(in: chat, main: main) { seen.append(briefAttachment(scenario)) }
+        if sendsBrief(in: chat, main: main) { seen.append(briefAttachment(scenario, brief)) }
         if drawer.text, let box = lastBox {
             seen.append(ChatAttachment(kind: .boxes, name: Self.name(of: box), text: "The text I am working on, for \(Self.name(of: box)):\n\(text(box))"))
         }
@@ -247,11 +248,11 @@ struct DrawerQuestion: View {
             .toggleStyle(.checkbox).lineLimit(1)
             HStack(alignment: .bottom, spacing: 6) {
                 TextField("Ask your model", text: $drawer.message, axis: .vertical).lineLimit(1...4).textFieldStyle(.roundedBorder)
-                    .onSubmit { if reason == nil, canAsk { model.ask(chat, main: main) } }
+                    .onSubmit { if reason == nil, canAsk { model.ask(chat, main: main, brief: desk.sheets.words(model.tag)) } }
                 if mine {
                     Button("Stop") { chat.stop() }
                 } else {
-                    Button("Ask") { model.ask(chat, main: main) }.disabled(reason != nil || !canAsk)
+                    Button("Ask") { model.ask(chat, main: main, brief: desk.sheets.words(model.tag)) }.disabled(reason != nil || !canAsk)
                 }
             }
             if let reason {

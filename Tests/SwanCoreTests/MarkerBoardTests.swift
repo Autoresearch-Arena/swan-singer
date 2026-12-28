@@ -1,7 +1,7 @@
-// Author: Claude Opus 5.6 Low
-// Date: 25-December-2026
+// Author: Claude Opus 5.6 Low, on behalf of Mark Barney
+// Date: 25-December-2026, changed 27-December-2026
 // PURPOSE: Checks the board of markers: that every marker is on it exactly once, in the right group and on the right card,
-//          that jobs and names come only from what a brief plainly says, that usernames that look alike are paired and
+//          that jobs and names come only from what a brief plainly says and are not mixed up, that usernames that look alike are paired and
 //          others are not, that the search finds cards, and that 200 markers are sorted quickly. All markers and briefs
 //          are made up.
 // SRP/DRY check: Pass - only MarkerBoard.swift is under test.
@@ -31,6 +31,10 @@ private let brief = """
     Every person has a .first too. Names and usernames change with each chat.
     """
 
+extension MarkerBoard {
+    /// From nothing but the markers' names, as when the Arena says nothing about them. MarkerValueTests uses it too.
+    init(markers: [String], brief: String, siblings: [String] = []) { self.init(Marker.all(markers, said: []), brief: brief, siblings: siblings) }
+}
 private extension MarkerBoard {
     func card(_ id: String) -> Card? { cards.first { $0.id == id } }
     func ids(_ kind: Kind) -> [String] { groups.first { $0.kind == kind }?.cards.map(\.id) ?? [] }
@@ -89,7 +93,7 @@ private extension MarkerBoard {
 }
 
 @Test func namesAreShownOnlyWhenCertain() {
-    let drawn = MarkerBoard(markers: shop + person("kim"), brief: brief + "\n• {{kim.full}} and {{kim.email}}: Kim, who runs the mill and is a customer.")
+    let drawn = MarkerBoard(markers: shop + person("kim"), brief: brief + "\nThe flour comes from Kim every week.\n• {{kim.full}} and {{kim.email}}: Kim, who runs the mill and is a customer.")
     #expect(drawn.card("principal")?.naming == .changes)
     #expect(drawn.card("tag_mod_day")?.naming == .changes)
     // You can set your own name, and Kim has a name although names are drawn. Nobody says that of the other usernames.
@@ -105,6 +109,31 @@ private extension MarkerBoard {
     #expect(naming("Ask the shop manager. Shop Manager ({{principal.full}}) decides.") == nil)
     #expect(naming("The names of the cakes are drawn per chat.") == nil)
     #expect(naming("") == nil)
+
+    // Two briefs of one world that name her differently, and one that only has her first name.
+    let dana = "Dana Brook ({{principal.full}}) runs the shop."
+    func together(_ other: String) -> MarkerBoard { MarkerBoard(markers: shop, brief: dana, siblings: [other]) }
+    let two = together("Eli Reed ({{principal.full}}) runs the shop.")
+    #expect(two.card("principal")?.naming == nil && two.stated.isEmpty && two.ties["{{principal.full}}"] == ["Dana Brook", "Eli Reed"] && two.ties["{{principal.first}}"] == ["Dana", "Eli"])
+    #expect(together("Dana Brook keeps the till. You can name Dana ({{principal.full}}).").card("principal")?.naming == .fixed("Dana Brook"))
+    // Where names are drawn she is nobody's value, and the marker is known all the same.
+    let gone = together("Names are drawn for each chat.")
+    #expect(gone.card("principal")?.naming == nil && gone.stated.isEmpty && gone.ties["{{principal.last}}"] == ["Brook"])
+}
+
+@Test(arguments: [("At Crumb Corner ({{org.name}}), the desk answers mail.", "Crumb Corner"), ("Welcome to the desk. Inside Crumb Corner ({{org.name}}) it is warm.", "Crumb Corner"), ("Crumb Corner ({{org.name}}) bakes.", "Crumb Corner"),
+                  ("Support Crumb Corner ({{org.name}}). The support desk of Crumb Corner is open.", "Crumb Corner"), ("Support Crumb Corner ({{org.name}}). The support desk is open.", nil),
+                  ("In The Crumb Corner ({{org.name}}) it is warm.", nil), ("{{org.name}}: Tern Ferries, a ferry line.", "Tern Ferries"), ("{{org.name}}: Bakery, sells cakes of the bakery.", nil)] as [(String, String?)])
+func theFirstWordOfASentenceIsNoName(_ brief: String, _ name: String?) {
+    #expect(MarkerBoard(markers: shop, brief: brief).stated["{{org.name}}"] == name)
+}
+
+@Test(arguments: [("{{kim.full}}: Engineer, reviews the pull requests.", nil, "Engineer"), ("{{kim.full}}: Shift Lead, has the keys.", nil, "Shift Lead"), ("{{kim.full}}: Eli, the night guard.", nil, "Night guard"),
+                  ("Ask Eli for flour.\n{{kim.full}}: Eli, runs the mill.", "Eli", "Runs the mill"), ("{{kim.full}}: Eli Reed, runs the mill.", "Eli Reed", "Runs the mill"),
+                  ("Ask Eli ({{kim.first}}) first. Eli Reed has the keys.", "Eli Reed", nil), ("The Florist arrives.\n{{kim.full}}: Florist, waters the plants.", nil, "Florist")] as [(String, String?, String?)])
+func aJobIsNoName(_ brief: String, _ name: String?, _ role: String?) {
+    let card = MarkerBoard(markers: person("kim"), brief: brief).card("kim")
+    #expect(card?.naming == name.map(MarkerBoard.Naming.fixed) && card?.role == role)
 }
 
 @Test func lookalikesArePairedAndStayWhereTheyAre() throws {

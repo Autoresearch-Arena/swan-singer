@@ -16,7 +16,7 @@ struct WorkbenchBars: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            if let problem = [bench.fileProblem, bench.actionProblem].compactMap(\.self).nonEmpty {
+            if let problem = [bench.fileProblem, bench.markersProblem, bench.actionProblem].compactMap(\.self).nonEmpty {
                 HStack {
                     ProblemBar(text: problem.joined(separator: "\n"))
                     if bench.actionProblem != nil { Button("Close", systemImage: "xmark") { bench.forgetProblem() }.labelStyle(.iconOnly) }
@@ -66,6 +66,7 @@ private struct WorkBar: View {
     private var words: (String, Int, Int)? {
         switch bench.work {
         case .sorting(let done, let all): ("Sorting new attempts", done, all)
+        case .markers(let done, let all): ("Looking for markers in what you sent", done, all)
         case .reading(let done, let all): ("Reading your notes", done, all)
         case nil: nil
         }
@@ -249,7 +250,7 @@ private struct StandingRow: View {
 
 // MARK: Picking a term
 
-/// A list of terms to pick from, by typing or with the mouse.
+/// A list of terms to pick from, by typing or with the mouse. It begins with the main techniques; typing finds every one.
 struct TermPicker: View {
     let library: LibraryModel
     var groups: [Library.Group] = [.technique]
@@ -260,25 +261,39 @@ struct TermPicker: View {
     let pick: (String) -> Void
     @State private var query = ""
     @State private var lit: String?
+    /// The main techniques whose finer ones show.
+    @State private var opened: Set<String> = []
     @FocusState private var isTyping: Bool
     @Environment(\.dismiss) private var dismiss
 
-    private struct Shown { let families: [(name: String, terms: [Library.Technique])]; let first: String?; let ids: [String] }
+    private struct Line: Identifiable { let term: Library.Technique; let beneath: Int; let isPart: Bool; var id: String { term.id } }
+    private struct Shown { let families: [(name: String, lines: [Line])]; let first: String?; let ids: [String] }
 
     private var shown: Shown {
-        let words = PastModel.plain(query).split(separator: " ")
+        let words = PastModel.plain(query).split(separator: " "), inSight = Set(TechniqueOutline.shown(library.library.techniques).map(\.id))
         let terms = library.listed(.technique).compactMap { item -> Library.Technique? in
-            guard case .technique(let one) = item, !one.isHidden, groups.contains(one.group), !without.contains(one.id) else { return nil }
+            guard case .technique(let one) = item, one.group == .technique ? inSight.contains(one.id) : !one.isHidden, groups.contains(one.group), !without.contains(one.id) else { return nil }
             guard !words.isEmpty else { return one }
             let text = PastModel.plain(([one.name, one.family] + one.aliases).joined(separator: "\n"))
             return words.allSatisfy { text.contains($0) } ? one : nil
         }
-        var families: [(name: String, terms: [Library.Technique])] = []
-        for one in terms {
-            let name = one.heading
-            if families.last?.name == name { families[families.count - 1].terms.append(one) } else { families.append((name, [one])) }
+        var families: [(name: String, lines: [Line])] = []
+        func add(_ line: Line, under name: String) {
+            if families.last?.name == name { families[families.count - 1].lines.append(line) } else { families.append((name, [line])) }
         }
-        return Shown(families: families, first: terms.first?.id, ids: terms.map(\.id))
+        if words.isEmpty {
+            // Before anything is typed only the main techniques stand here, or nobody would read the list. A main one that is
+            // left out because it is there already still has the finer ones to offer.
+            let known = Dictionary(terms.map { ($0.id, $0) }) { first, _ in first }, outline = library.outline
+            for id in outline.mains {
+                let parts = outline.parts(of: id).compactMap { known[$0] }, isOpen = opened.contains(id) || known[id] == nil
+                if let one = known[id] { add(Line(term: one, beneath: parts.count, isPart: false), under: "Main techniques") }
+                if isOpen { for part in parts { add(Line(term: part, beneath: 0, isPart: true), under: "Main techniques") } }
+            }
+        }
+        for one in terms where !words.isEmpty || one.group != .technique { add(Line(term: one, beneath: 0, isPart: false), under: one.heading) }
+        let ids = families.flatMap { $0.lines.map(\.id) }
+        return Shown(families: families, first: ids.first, ids: ids)
     }
 
     var body: some View {
@@ -298,12 +313,22 @@ struct TermPicker: View {
                     LazyVStack(alignment: .leading, spacing: 1) {
                         ForEach(shown.families, id: \.name) { family in
                             Text(family.name).font(.system(size: 11, weight: .semibold)).foregroundStyle(Palette.quiet).padding(.top, 6)
-                            ForEach(family.terms) { one in
-                                Button { choose(one.id) } label: {
-                                    NameLabel(emoji: Emoji.term(one), text: one.name).padding(.horizontal, 4).frame(maxWidth: .infinity, minHeight: 22, alignment: .leading)
-                                        .background(lit == one.id ? Palette.chip : .clear, in: .rect(cornerRadius: 4)).contentShape(.rect)
+                            ForEach(family.lines) { line in
+                                HStack(spacing: 2) {
+                                    Button { choose(line.id) } label: {
+                                        NameLabel(emoji: Emoji.term(line.term), text: line.term.name).padding(.horizontal, 4).frame(maxWidth: .infinity, minHeight: 22, alignment: .leading)
+                                            .background(lit == line.id ? Palette.chip : .clear, in: .rect(cornerRadius: 4)).contentShape(.rect)
+                                    }
+                                    .buttonStyle(.plain).help(line.term.about)
+                                    if line.beneath > 0 {
+                                        Button { if opened.remove(line.id) == nil { opened.insert(line.id) } } label: {
+                                            HStack(spacing: 2) { Text("+\(line.beneath)").monospacedDigit().foregroundStyle(Palette.quiet); FoldMark(isOpen: opened.contains(line.id)) }
+                                                .font(.system(size: 11)).frame(minWidth: 34, minHeight: 22, alignment: .trailing).contentShape(.rect)
+                                        }
+                                        .buttonStyle(.plain).help("The finer ones beneath it").accessibilityLabel("\(line.beneath) beneath \(line.term.name)")
+                                    }
                                 }
-                                .buttonStyle(.plain).help(one.about).id(one.id)
+                                .padding(.leading, line.isPart ? 18 : 0).id(line.id)
                             }
                         }
                     }

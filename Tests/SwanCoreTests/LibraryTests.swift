@@ -153,6 +153,34 @@ private func paper(_ pages: [String?], at file: URL) throws {
     #expect(back.family == "My family" && back.origin == .hybrid && back.parents == [Library.builtIn[0].id] && back.papers == term.papers && back.name == "My name for it")
 }
 
+/// Which main technique one is beneath is kept for your own, and for one of the glossary only when you moved it.
+@Test func whereATechniqueBelongsIsKept() throws {
+    let store = testStore(), outline = TechniqueOutline.builtIn
+    let (main, other) = (outline.mains[1], outline.mains[2]), part = try #require(Glossary.shared.term(outline.parts(of: main)[0])), second = try #require(Glossary.shared.term(outline.parts(of: main)[1]))
+    var library = Library(), own = Library.Technique(), typed = part, freed = second
+    (own.name, own.under) = ("Own way", main)
+    (typed.when, typed.changed) = ("Often", .now)
+    (freed.under, freed.changed) = ("", .now)
+    for one in [own, typed, freed] { library.put(.technique(one)) }
+    try store.write(library)
+    // Still where the glossary has it, so a better place there reaches it too.
+    let text = String(decoding: try Data(contentsOf: store.file), as: UTF8.self)
+    #expect(text.components(separatedBy: #""under""#).count == 3)
+    let back = TechniqueOutline(try store.read().techniques)
+    #expect(back.main(of: own.id) == main && back.main(of: part.id) == main && back.mains.contains(second.id))
+
+    typed.under = other
+    library.put(.technique(typed))
+    try store.write(library)
+    #expect(TechniqueOutline(try store.read().techniques).main(of: part.id) == other)
+    // The glossary knows what is out of reach, also for a term you changed. Nothing of yours is.
+    var far = try #require(Glossary.shared.term(outline.mains.last ?? ""))
+    (far.when, far.changed) = ("Never", .now)
+    library.put(.technique(far))
+    try store.write(library)
+    #expect(try store.read().techniques.filter(\.isOutOfReach).map(\.id) == [far.id])
+}
+
 @Test func otherNamesAreFound() {
     var index = LibraryIndex(), one = Library.Technique(), other = Library.Technique()
     (one.name, one.aliases, one.family) = ("Swan song", ["Last Café aria", "SSA"], "Music")

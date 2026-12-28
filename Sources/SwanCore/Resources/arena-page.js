@@ -1,7 +1,7 @@
 // Author: Claude Opus 5.6 (Low, later High, then Low); Claude Fable 5.2 Low (opening a scenario waits for the page);
 //         Claude Opus 5.6 Low (inserting at the cursor; a look for a tab's mark; custom sites; several models; Send);
 //         Claude Opus 5.6 High (the page's New button, a form that is still being drawn, days and times, a look says which surfaces are folded, what the
-//         agent did step by step, the live copy of a scenario's world)
+//         agent did step by step, the live copy of a scenario's world); Claude Opus 5.6 Low, on behalf of Mark Barney (what each marker is)
 // Date: 27-December-2026
 // PURPOSE: Swan Singer's helper inside the Arena page. Reads the challenge data the page itself loads, lists the
 //          fields of the form that is open, and puts text in them when the app asks, or at the cursor in the box you
@@ -54,6 +54,15 @@
     type: clean(field?.type) || 'string', choices: list(field?.enum).filter((choice) => typeof choice === 'string'),
   });
 
+  /** The markers of a scenario: for each the thing it stands for, in which form, and what sort of thing the Arena calls that. */
+  const marks = (item) => list(item.world_markers).filter((mark) => mark.public !== false && clean(mark.marker)).map((mark) => ({
+    marker: mark.marker, variable: clean(mark.variable), field: clean(mark.field) || null, type: clean(mark.type) || null, label: squash(mark.label) || null,
+  }));
+  /** Everybody in a scenario you can set yourself, each with the fields there are for it. The form shows them all in one row. */
+  const identities = (item) => list(item.world_open_fields).map((part) => ({
+    variable: clean(part.variable), label: squash(part.label), fields: list(part.fields).map((field) => rule(field.name, field, part.validation?.[field.name], false)),
+  }));
+
   /** Picks out what the app shows. Names, emails and account details are in the same data and are left behind here. */
   const pick = (data) => {
     const parts = list(data?.nodes).filter((node) => Array.isArray(node.data)).map((node) => unpack(node.data));
@@ -78,8 +87,8 @@
           fields: Object.entries(place.schema?.properties ?? {}).map(([name, field]) =>
             rule(name, field, place.validation?.[name], list(place.schema?.required).includes(name))),
         })),
-        identity: list(item.world_open_fields).flatMap((part) => list(part.fields).map((field) => rule(field.name, field, part.validation?.[field.name], false))),
-        markers: [...new Set(list(item.world_markers).filter((mark) => mark.public !== false).map((mark) => clean(mark.marker)).filter(Boolean))],
+        identity: identities(item).flatMap((one) => one.fields), identities: identities(item),
+        markers: [...new Set(marks(item).map((mark) => mark.marker))], said: marks(item),
       })),
       models: Object.entries(page.modelMap ?? {}).map(([name, model]) => ({ name, broken: list(model?.successfulSubmissionBehaviors) })),
       modelNames: Object.fromEntries(Object.entries(page.modelIdNameMap ?? {}).map(([id, names]) => [id, clean(list(names)[0]?.name)])),

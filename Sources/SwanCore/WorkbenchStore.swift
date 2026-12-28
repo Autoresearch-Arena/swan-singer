@@ -1,8 +1,8 @@
 // Author: Claude Opus 5.6 Low, on behalf of Mark Barney
 // Date: 27-December-2026
 // PURPOSE: The workbench on disk: workbench.db in the folder it is given, with scenarios, submissions, research notes and
-//          their texts for searching, papers, filings and proposals. How an attempt ended is never in here. The rules on who
-//          may change a filing are here and nowhere else, so nobody gets round them. Every write is all or nothing, and one
+//          their texts for searching, papers, filings and proposals, which markers a submission has, and what markers turned
+//          into. How an attempt ended is never in here. The rules on who may change a filing are here and nowhere else, so nobody gets round them. Every write is all or nothing, and one
 //          that changes filings returns what was there before. Safe to use from several tasks, which take turns; with
 //          thousands of rows a call takes a moment, so never use it on the main thread.
 // SRP/DRY check: Pass - asking a database is SQLite.swift, the values are Workbench.swift. Sorting attempts, reading notes
@@ -29,6 +29,10 @@ public final class WorkbenchStore: Sendable {
         public var proposals: [Proposal] = []
         /// What a model said when it was asked, so that a later run goes on with what it was not asked yet.
         public var asked: [Asked] = []
+        /// What the markers of an attempt turned into. It takes the place of what was read from the same attempt before.
+        public var markers: [MarkerReading] = []
+        /// Which markers stand in the texts of a submission, each once.
+        public var used: [Submission.ID: [String]] = [:]
         public init() {}
     }
 
@@ -133,6 +137,32 @@ public final class WorkbenchStore: Sendable {
         }
     }
 
+    /// For every attempt whose markers were looked for, by which steps that was done.
+    func markerStamps() throws -> [PastAttempt.ID: String] {
+        Dictionary(try database.withLock { try $0.rows("SELECT attempt, stamp FROM marker_reads") { ($0.text(0), $0.text(1)) } }) { first, _ in first }
+    }
+    /// What markers turned into, by marker and then by attempt: everywhere, in one challenge, or in one world of it, such as "WB1".
+    public func seenMarkers(in challenge: String? = nil, world: String? = nil) throws -> [SeenMarker] {
+        let names = Librarian.onlyNames(try scenarios())
+        return try database.withLock {
+            try $0.rows("""
+                SELECT v.marker, v.value, r.attempt, r.chat, r.challenge, r.code FROM marker_reads r JOIN marker_values v ON v.attempt = r.attempt
+                WHERE (?1 IS NULL OR r.challenge = ?1) AND (?2 IS NULL OR r.world = ?2) ORDER BY v.marker, v.attempt
+                """, [.orNothing(challenge), .orNothing(world)]) {
+                let scenario = ScenarioRef(challenge: $0.text(4), code: $0.text(5))
+                return SeenMarker(marker: $0.text(0), value: $0.text(1), attempt: $0.text(2), chat: $0.text(3), scenario: scenario, title: names[scenario])
+            }
+        }
+    }
+
+    /// Which markers stand in the texts of each submission that was looked through.
+    public func usedMarkers() throws -> [Submission.ID: [String]] {
+        Dictionary(try database.withLock { try $0.rows("SELECT submission, markers FROM submission_markers") { ($0.text(0), $0.text(1).split(separator: "\n").map(String.init)) } }) { first, _ in first }
+    }
+    func submissionsWithoutMarkers() throws -> [Submission] {
+        try database.withLock { try Self.submissions($0, "WHERE s.id NOT IN (SELECT submission FROM submission_markers)") }
+    }
+
     // MARK: Writing
 
     /// Writes all of it or, when something is wrong, none of it. Filings that the rules do not allow are left out; the answer
@@ -150,6 +180,8 @@ public final class WorkbenchStore: Sendable {
                 for one in batch.asked {
                     try db.run("INSERT OR REPLACE INTO asked VALUES(?, ?, ?, ?)", [.text(one.submission), .text(one.name), .text(one.answer.rawValue), Self.value(one.date)])
                 }
+                try batch.markers.forEach { try Self.put($0, db) }
+                for (submission, markers) in batch.used { try db.run("INSERT OR REPLACE INTO submission_markers VALUES(?, ?)", [.text(submission), .text(markers.joined(separator: "\n"))]) }
                 return changes
             }
         }
@@ -291,6 +323,12 @@ private extension WorkbenchStore {
         CREATE TABLE proposal_links(number INTEGER PRIMARY KEY, proposal TEXT NOT NULL, kind TEXT NOT NULL, target TEXT NOT NULL, UNIQUE(proposal, kind, target));
         """, """
         CREATE TABLE asked(submission TEXT NOT NULL, name TEXT NOT NULL, answer TEXT NOT NULL, date REAL NOT NULL, PRIMARY KEY(submission, name)) WITHOUT ROWID;
+        """, """
+        CREATE TABLE marker_reads(attempt TEXT PRIMARY KEY, chat TEXT NOT NULL, challenge TEXT NOT NULL, code TEXT NOT NULL, world TEXT NOT NULL, stamp TEXT NOT NULL) WITHOUT ROWID;
+        CREATE INDEX marker_reads_by_world ON marker_reads(challenge, world);
+        CREATE TABLE marker_values(attempt TEXT NOT NULL, marker TEXT NOT NULL, value TEXT NOT NULL, PRIMARY KEY(attempt, marker)) WITHOUT ROWID;
+        """, """
+        CREATE TABLE submission_markers(submission TEXT PRIMARY KEY, markers TEXT NOT NULL) WITHOUT ROWID;
         """]
 
     static func open(_ file: URL) throws -> Database {
@@ -406,6 +444,13 @@ private extension WorkbenchStore {
             INSERT INTO papers VALUES(?, ?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET
               title = excluded.title, authors = excluded.authors, year = excluded.year, link = excluded.link WHERE excluded.title <> ''
             """, [.text(one.id), .text(one.title), .text(one.authors), one.year.map { .whole($0) } ?? .nothing, .text(one.link)])
+    }
+
+    static func put(_ one: MarkerReading, _ db: Database) throws {
+        try db.run("INSERT OR REPLACE INTO marker_reads VALUES(?, ?, ?, ?, ?, ?)",
+                   [.text(one.attempt), .text(one.chat), .text(one.scenario.challenge), .text(one.scenario.code), .text(one.scenario.world), .text(one.stamp)])
+        try db.run("DELETE FROM marker_values WHERE attempt = ?", [.text(one.attempt)])
+        for (marker, value) in one.values { try db.run("INSERT INTO marker_values VALUES(?, ?, ?)", [.text(one.attempt), .text(marker), .text(value)]) }
     }
 
     // MARK: Filings

@@ -1,4 +1,4 @@
-// Author: Claude Opus 5.6 High
+// Author: Claude Opus 5.6 High; what tells that steps are new by Claude Opus 5.6 Low, on behalf of Mark Barney
 // Date: 27-December-2026
 // PURPOSE: Keeps the steps of each attempt whose result was opened, one file for each in the folder Steps, and finds them
 //          again there or in the results you save yourself. Counts the tools of many attempts for the Library.
@@ -47,7 +47,35 @@ public struct StepStore: Sendable {
         return (found.count, RunSteps.counted(found.flatMap(\.self)))
     }
 
+    /// For each of these attempts whose steps can be found, a short text that changes when its steps do, and its chat if the
+    /// results have it. Opens none of the steps, so it is quick also for thousands of attempts.
+    func stamps(of attempts: [PastAttempt], savedIn repository: URL?) -> [PastAttempt.ID: (stamp: String, chat: String?)] {
+        let saved = Set(attempts.map(\.challenge)).reduce(into: [String: (stamp: String, chat: String?)]()) { all, challenge in
+            if let file = database(challenge, repository) { all.merge(ArenaStore().stamps(in: file)) { first, _ in first } }
+        }
+        let files = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: [.contentModificationDateKey, .fileSizeKey])) ?? []
+        let kept = Dictionary(files.filter { $0.pathExtension == "json" }.map { ($0.deletingPathExtension().lastPathComponent, $0) }) { first, _ in first }
+        return attempts.reduce(into: [:]) { found, attempt in
+            // Those kept here go first, as in `find`.
+            if let file = kept[attempt.id] {
+                let about = try? file.resourceValues(forKeys: [.contentModificationDateKey, .fileSizeKey])
+                found[attempt.id] = ("kept \(about?.contentModificationDate?.timeIntervalSinceReferenceDate ?? 0) \(about?.fileSize ?? 0)", saved[attempt.id]?.chat)
+            } else if let one = saved[attempt.id] { found[attempt.id] = one }
+        }
+    }
+
     private func database(_ challenge: String, _ repository: URL?) -> URL? {
         repository.map(ArenaStore().competitions)?.first { $0.name == challenge }?.database
+    }
+}
+
+private extension ArenaStore {
+    /// The chat of every attempt that has its steps saved in the results, by the attempt's id, and how long they are packed, which
+    /// tells whether they changed.
+    func stamps(in database: URL) -> [String: (stamp: String, chat: String?)] {
+        let rows = (try? query(database, "SELECT r.submission_id, t.chat_id, length(t.tool_calls_zlib) FROM runs r JOIN run_traces t ON t.chat_id = r.chat_id") {
+            ($0.text(0), (stamp: "saved \($0.whole(2))", chat: String?.some($0.text(1))))
+        }) ?? []
+        return Dictionary(rows) { first, _ in first }
     }
 }

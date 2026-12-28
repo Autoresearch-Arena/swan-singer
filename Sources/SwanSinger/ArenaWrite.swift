@@ -4,7 +4,7 @@
 // PURPOSE: The Arena's Write tab: the goal, the boxes of the page's form to write in here, and the model drawer. Put in
 //          Page fills the form, and Send presses the page's own Send.
 // SRP/DRY check: Pass - drafts and filling are ArenaModel; the drawer is ArenaDrawer; the strip is PastPicker, the models and Send are
-//          Sending, several times in a row is SeriesView, the site is SiteView.
+//          Sending, several times in a row is SeriesView, the site is SiteView, names that a marker stands for are NameHint.
 import SwanCore
 import SwiftUI
 
@@ -116,10 +116,12 @@ struct FormBoxes: View {
                                 .fontWeight(.semibold).help(field.service.isEmpty ? field.group : "\(field.service): \(field.group)")
                                 .padding(.top, index == 0 ? 0 : 6)
                         }
-                        FieldEditor(field: field, rule: model.rule(field), changed: model.draft(field) != nil, fresh: model.isFresh(field),
-                                    origin: model.origin(of: field), isAllDay: field.kind == "date" && model.isAllDay(field), text: Binding { model.text(field) } set: { model.write($0, in: field) })
-                            .focused($focus, equals: field.id)
-                            .id(field.id)
+                        NameHint(model: model, field: field) {
+                            FieldEditor(field: field, rule: model.rule(field), changed: model.draft(field) != nil, fresh: model.isFresh(field),
+                                        origin: model.origin(of: field), isAllDay: field.kind == "date" && model.isAllDay(field), text: Binding { model.text(field) } set: { model.write($0, in: field) })
+                                .focused($focus, equals: field.id)
+                                .id(field.id)
+                        }
                         if model.clashes(field) { ClashQuestion(model: model, field: field) }
                     }
                     if form.fields.isEmpty {

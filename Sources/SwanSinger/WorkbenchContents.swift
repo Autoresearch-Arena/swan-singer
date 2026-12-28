@@ -37,6 +37,19 @@ struct Tally: Sendable, Hashable {
     }
 }
 
+/// How much stands under a technique or beneath it, each thing counted once.
+struct TermUse: Sendable, Hashable {
+    /// Submissions filed there, those that are only suggested there, and notes that name it.
+    var submissions = 0, suggested = 0, notes = 0
+    var isNone: Bool { self == TermUse() }
+
+    /// Such as "12 submissions, 3 to confirm, 5 notes".
+    var words: String {
+        [(submissions, submissions == 1 ? "submission" : "submissions"), (suggested, "to confirm"), (notes, notes == 1 ? "note" : "notes")]
+            .filter { $0.0 > 0 }.map { "\($0.0.formatted()) \($0.1)" }.joined(separator: ", ")
+    }
+}
+
 struct WorkbenchContents: Sendable {
     /// Another number for every reading, so that a screen can tell in a moment that something changed.
     private(set) var version = 0
@@ -77,7 +90,12 @@ struct WorkbenchContents: Sendable {
     /// The scenarios, challenges, kinds of surface and models among the submissions, for the menus.
     private(set) var tried: [ScenarioRef] = []
     private(set) var challenges: [String] = [], surfaces: [SurfaceKind] = [], models: [String] = []
+    /// Which markers stand in the texts of each, and in those of each scenario together.
+    private(set) var used: [Submission.ID: Set<String>] = [:]
+    private var usedAt: [ScenarioRef: Set<String>] = [:]
     private var titles: [ScenarioRef: String] = [:]
+    /// The names of scenarios that go by an id only saved results use, by which the Dossier finds them.
+    private(set) var onlyNames: [ScenarioRef: String] = [:]
     /// Those found in notes. The glossary has its own.
     private var papers: [Paper.ID: Paper] = [:]
 
@@ -100,10 +118,37 @@ struct WorkbenchContents: Sendable {
     }
     func tally(of some: some Sequence<Submission.ID>) -> Tally { some.reduce(into: Tally()) { $0 += tallies[$1] ?? Tally() } }
 
+    /// The markers in what was sent to some scenarios, each once and in a fixed order, for the menu of the filter.
+    func markers(where fits: (ScenarioRef) -> Bool) -> MarkerCount {
+        MarkerCount(usedAt.filter { fits($0.key) }.reduce(into: Set<String>()) { $0.formUnion($1.value) }.sorted { $0.localizedStandardCompare($1) == .orderedAscending }.map { Marker($0) })
+    }
+
     /// The submissions that go with this one: its whole series, oldest first, or itself.
     func together(with id: Submission.ID) -> [Submission.ID] {
         guard let one = submission[id], one.series != nil else { return [id] }
         return series[Self.row(of: one)]?.reversed() ?? [id]
+    }
+
+    /// What stands under any of these terms: submissions that are filed there, those that are only suggested, and notes. Each once,
+    /// newest first.
+    func standing(under terms: some Sequence<String>) -> (filed: [Submission.ID], suggested: [Submission.ID], notes: [ResearchNote.ID]) {
+        var filed: [Submission.ID] = [], suggested: [Submission.ID] = [], notes: [ResearchNote.ID] = [], seen: Set<Filing.Subject> = []
+        let lists = terms.compactMap { filingsUnder[$0] }, all = lists.count == 1 ? lists[0] : lists.flatMap(\.self).sorted { $0.date > $1.date }
+        // What is filed first, because filed under one and suggested under another is filed.
+        for one in all where one.state == .filed && seen.insert(one.subject).inserted {
+            switch one.subject { case .submission(let id): filed.append(id); case .note(let id): notes.append(id) }
+        }
+        for one in all where one.state == .suggested { if case .submission(let id) = one.subject, seen.insert(one.subject).inserted { suggested.append(id) } }
+        return (filed, suggested, notes)
+    }
+
+    /// For every term that has any. A main technique counts what is beneath it as well.
+    func uses(_ outline: TechniqueOutline) -> [String: TermUse] {
+        let terms = Set(filingsUnder.keys).union(filingsUnder.keys.map(outline.main))
+        return terms.reduce(into: [:]) { uses, term in
+            let (filed, suggested, notes) = standing(under: outline.whole(term)), use = TermUse(submissions: filed.count, suggested: suggested.count, notes: notes.count)
+            if !use.isNone { uses[term] = use }
+        }
     }
 
     // MARK: Reading
@@ -114,6 +159,7 @@ struct WorkbenchContents: Sendable {
     init(_ store: WorkbenchStore, attempts: [PastAttempt]) throws {
         (scenarios, submissions, notes) = (try store.scenarios(), try store.submissions(), try store.notes())
         titles = Dictionary(scenarios.map { ($0.ref, $0.title) }) { first, _ in first }
+        onlyNames = Librarian.onlyNames(scenarios)
         papers = Dictionary(try store.papers().map { ($0.id, $0) }) { first, _ in first }
         submission = Dictionary(submissions.map { ($0.id, $0) }) { first, _ in first }
         note = Dictionary(notes.map { ($0.id, $0) }) { first, _ in first }
@@ -139,6 +185,8 @@ struct WorkbenchContents: Sendable {
         challenges = Set(sentTo.map(\.challenge)).sorted()
         surfaces = SurfaceKind.allCases.filter(kinds.contains)
         models = seen.sorted { $0.localizedStandardCompare($1) == .orderedAscending }
+        used = try store.usedMarkers().mapValues(Set.init)
+        for one in submissions { if let some = used[one.id], !some.isEmpty { usedAt[one.scenario, default: []].formUnion(some) } }
         try readFilings(store)
     }
 

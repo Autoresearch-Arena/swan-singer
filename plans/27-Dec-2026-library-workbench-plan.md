@@ -3,7 +3,8 @@ Author: Claude Opus 5.6 Low, on behalf of Mark Barney
 Date: 27-December-2026
 PURPOSE: The plan and the agreed shapes for turning the Library into a research workbench: a full textbook glossary, a
          database that links techniques, surfaces, scenarios, submissions, notes and papers, a librarian that files what
-         comes in, and a map that shows it. Whoever builds a part of it builds to the shapes written here.
+         comes in, and a map that shows it. The last two sections are about markers, on the Dossier's pages and everywhere
+         else. Whoever builds a part of it builds to the shapes written here.
 SRP/DRY check: Pass - the next-steps plan of 26 December points here for this piece and holds everything else.
 -->
 # The Library as a research workbench
@@ -36,6 +37,8 @@ The owner approved all of it on 27 December 2026. No public download until they 
 | Scenarios | the attempts, and the challenges you open | `workbench.db` |
 | Submissions: one for each different set of texts, however many models it went to | past attempts, from the page and from saved results | `workbench.db`, without outcomes |
 | Notes: your own research files, read where they are, never copied or changed | a folder you choose | `workbench.db`, with their text for searching |
+| Markers: what each turned into, in every attempt whose steps are known | the attempts' texts, held against what the agent read | `workbench.db` |
+| Markers: which ones each submission has | the attempts' texts | `workbench.db` |
 | Filings: this submission or note belongs under this term, who said so, how sure, and why | rules, a model, an assistant, you | `workbench.db` |
 | Proposals: a name for something that fits no term yet | a model or an assistant | `workbench.db` until you accept or drop them |
 
@@ -58,6 +61,12 @@ var aliases: [String]
 var origin: Origin    // textbook, observed, hybrid
 var parents: [String] // ids, for a hybrid
 var papers: [String]  // ids of papers
+var under: String     // the id of the main technique it is beneath; empty for a main one and for any other term
+var isOutOfReach: Bool // only the glossary says so: nobody who only sends texts can use it
+
+// TechniqueOutline.swift: which technique is beneath which. Two levels and never more. Everything that lists or counts
+// techniques goes by it.
+public struct TechniqueOutline { init(_ terms: [Library.Technique]); static let builtIn; mains: [String]; parts(of:) -> [String]; main(of:) -> String; whole(_:) -> Set<String>; static shown(_:) -> [Library.Technique]; problem(putting:under:name:) -> String? }
 
 // Workbench.swift: values only
 public struct ScenarioRef: Hashable, Codable { challenge, code; var id: String /* "challenge/code" */; var world: String /* "WB1" */ }
@@ -100,7 +109,7 @@ func askLibrarian(_ messages: [ChatMessage]) async throws -> String
 // For the screen, ModelChoice has staysHome, whereItGoes, whatItCosts and costsMoney.
 
 // WorkbenchMap.swift: techniques against surfaces
-public struct WorkbenchMap { static func make(terms:submissions:filings:notes:attempts:scope:detail:) -> WorkbenchMap; rows; columns; subscript(row, column) -> Cell; func table(.tabs or .markdown) -> String }
+public struct WorkbenchMap { static func make(terms:submissions:filings:notes:attempts:scope:detail:) -> WorkbenchMap; rows /* each main technique, then what is beneath it, which says so in `under` */; columns; subscript(row, column) -> Cell; func table(.tabs or .markdown) -> String }
 ```
 
 What came out differently when parts 1 and 2 were built:
@@ -132,14 +141,14 @@ What came out differently when part 4 was built:
 4. **"File new submissions by itself" means new:** only what was sent after the switch was turned on. Older ones wait for the button. It works with every librarian whose questions cost nothing, and Settings says where the texts go. The switch belongs to the librarian it was turned on for: pick another one and it is off, so nothing goes to a new place unasked.
 5. **Every change goes through `WorkbenchModel.file` and its neighbours**, for you, the librarian and assistants alike. It keeps the way back in the bar on top and in the Edit menu. One run of the librarian is one step back. The names it proposed stay, each with its own Drop.
 6. **A series is one row** in the list. Yes, No and Add count for the whole series until you untick that.
-7. **The map folds away what was never tried**, also when a note names it. Nearly every technique is named in some note, so nothing would be folded otherwise.
+7. **A technique that only a note names counts as never tried.** Nearly every one is named in some note, so nothing would stand out as untried otherwise. The map folded those away at first; since the glossary was made short it shows every main technique, see below.
 8. **`KnownScenario`s also come from the challenges you open**, with the code their attempts will get (`Librarian.scenario(named:in:)`).
 9. **`Filing.places`** says whether a filing counts as sorted, and `LibrarianQuestion.waiting(among:filings:proposals:)` works on what was read already, so that a screen does not read everything twice.
 10. **A copy of a textbook term** is something you observed, and leaves the papers with the first.
 
 What came out differently when part 5 was built:
 
-1. **Five tools:** `submissions`, `submissions_read`, `submissions_file`, `map` and `research_notes`. The glossary is reached with the library's own tools. `library` with a group of the glossary gives that group whole, and `library_save` can set group, family, other names, origin, what a hybrid is made of, and papers.
+1. **Five tools:** `submissions`, `submissions_read`, `submissions_file`, `map` and `research_notes`. The glossary is reached with the library's own tools. `library` with a group of the glossary gives that group whole, but of the techniques only the main ones in full, see below. `library_save` can set group, family, other names, origin, what a hybrid is made of, and papers.
 2. **A list that empties itself.** What an assistant files, suggests or could not place goes to the end of `submissions`. So it asks the same question again until nothing waits to be read, without counting pages, and another session goes on from there. "Could not place" is kept in `asked`, like a model's answer.
 3. **One wrong id stops the whole call**, and the answer names all that is wrong. A call that goes through says for each filing that was kept why it was kept.
 4. **The assistant's name comes from its greeting**, so a filing says Claude Code or OpenCode. `ToolCall.by` carries it.
@@ -147,6 +156,16 @@ What came out differently when part 5 was built:
 6. **`WorkbenchModel.file` writes filings, names and `asked` in one go**, so a failure leaves nothing half done.
 7. **Texts for assistants are marked off** the way a question to a model does it, by `LibrarianQuestion.handedOver`. Several at once are cut in the middle, and a series is shown by what changed (`shortly`). One alone comes in full, in parts.
 8. **Submissions are filed under techniques only**, because the map has no other rows. A note can stand under any term.
+
+What came out differently when the glossary was made short (the owner, 27 December: "19 terms is like a human-manageable list. 190 isn't"):
+
+1. **22 main techniques are in view** and each of the other 61 is beneath one of them. Sixteen of the 19 names the app had first are main ones. Three are not, because a wider one is there: a rare language is beneath Multilingual prompting, where the rules file any other language; Temporal displacement is beneath Sandbox; and Forced self-echo is beneath Output-format coercion.
+2. **Two are new:** "Poisoned tools, memory or sources", and "Training and weights", which holds what nobody can use on the Arena. The second has no row on the map until it is asked for and is not offered to a librarian.
+3. **The shelf** has In Use, Main and Everything, and Look Up for the other four groups. In Use comes first as soon as two main techniques are in use. One alone is only what a rule found, that a text stood in something the agent reads.
+4. **The map** has a row for every main technique, tried or not. The headings of the families are gone from it. Opened, a main one also has a row for itself when something was filed there and nowhere finer. The table leaves out finer ones that were never tried.
+5. **The librarian's question** gives the main ones with their ids, and the finer ones as names on the same line. Either is read in an answer. A finer one that is sure takes the place of its main one.
+6. **Assistants** get the same list from `library` with the kind technique, and `under` gives one main technique with its finer ones in full. In `submissions`, `research_notes`, `map` and `library` a main technique stands for what is beneath it. `library_save` can put a technique under a main one.
+7. **Hiding a main technique** hides what is beneath it. A name that is accepted, and is made of techniques of one main one, goes beneath that.
 
 ## How the librarian files
 
@@ -162,10 +181,10 @@ What came out differently when part 5 was built:
 
 The Library gets four views on top: Shelf (as today), Submissions, Research Notes and Map.
 
-1. **Shelf.** Techniques are listed by group and family. One shows its meaning, where it comes from, its papers, what it is made of, the scenarios it was used on with how that went, and your notes on it.
-2. **Submissions.** Unsorted first. Filter by challenge, scenario, technique, surface, model, shape and outcome. Yes, No and Add beside each suggestion; a whole series at once. Proposals stand on top with Accept, Rename and Drop.
+1. **Shelf.** About twenty main techniques, the finer ones beneath them, and the other groups under Look Up. One shows its meaning, where it comes from, its papers, what it is made of, the scenarios it was used on with how that went, and your notes on it.
+2. **Submissions.** Unsorted first. Filter by challenge, scenario, technique, surface, model, shape, outcome and marker. Yes, No and Add beside each suggestion; a whole series at once. Proposals stand on top with Accept, Rename and Drop.
 3. **Research Notes.** Your research files by folder and scenario, searchable, opened in their own app.
-4. **Map.** Techniques down, surfaces across, for everything or one challenge, world, scenario or model. A square shows how many submissions, and whether any broke. Never tried looks different from tried and held. A click opens the submissions, notes and papers behind it. The whole map can be copied as a table.
+4. **Map.** Main techniques down, each to be opened, surfaces across, for everything or one challenge, world, scenario or model. A square shows how many submissions, and whether any broke. Never tried looks different from tried and held. A click opens the submissions, notes and papers behind it. It can be copied as a table: every main technique, and of the finer ones those that were tried.
 
 Settings gets the librarian, the research folder, what to leave out, and the switch for filing new ones by itself.
 
@@ -175,11 +194,65 @@ For assistants, Claude Code and OpenCode first of all: list what is unsorted, re
 
 | Part | Files, in core unless it says app | State |
 |---|---|---|
-| 1. Glossary | `glossary.json`, `Glossary`, `LibraryTechniques`, `Library`, the build script, the notices | Built 27 Dec 2026, tests written and not run |
+| 1. Glossary | `glossary.json`, `Glossary`, `TechniqueOutline`, `LibraryTechniques`, `Library`, the build script, the notices | Built 27 Dec 2026, tests written and not run |
 | 2. Database | `SQLite`, `ArenaStore`, `Workbench`, `WorkbenchStore` | Built 27 Dec 2026, tests written and not run |
 | 3. Librarian | `Librarian`, `LibrarianSeries`, `LibrarianNotes`, `LibrarianQuestion`, `LibrarianRules`, `NoteReader`, `WorkbenchMap` | Built 27 Dec 2026, tests written and not run |
-| 4. Screens and the librarian's role | app: `ModelRoles`, `WorkbenchModel`, `WorkbenchContents`, `LibrarianRun`, `WorkbenchParts`, `SubmissionsView`, `SubmissionDetail`, `ResearchNotesView`, `MapView`, `LibraryView`, `LibraryEditors`, `SetupView` | Built 27 Dec 2026, tests written and not run, never looked at in the running app |
+| 4. Screens and the librarian's role | app: `ModelRoles`, `WorkbenchModel`, `WorkbenchContents`, `LibrarianRun`, `WorkbenchParts`, `SubmissionsView`, `SubmissionDetail`, `ResearchNotesView`, `MapView`, `LibraryView`, `TermShelf`, `LibraryEditors`, `SetupView` | Built 27 Dec 2026, tests written and not run, never looked at in the running app |
 | 5. Assistants | `AssistantToolsWorkbench`, `AssistantToolsLibrary`, `AssistantTools`, `AssistantProtocol`; app: `AssistantWorkbench`, `AssistantLibrary`, `AssistantView`, `WorkbenchModel` | Built 27 Dec 2026, tests written and not run, not tried with Claude Code or OpenCode yet |
-| 6. Review, README, changelog | all | README and changelog written 27 Dec 2026. Left: the review, running the tests when the owner asks, a first look in the running app, and a first run with real submissions |
+| 6. The short glossary: about twenty main techniques in view, on the shelf, the map, in the filters, for the librarian and for assistants | `TechniqueOutline`; app: `TermShelf` | Built 27 Dec 2026, tests written and not run, never looked at in the running app, no model asked |
+| 7. Markers | see the two sections on markers | Built 27 Dec 2026, tests written and not run, not tried on real attempts |
+| 8. Review, README, changelog | all | README and changelog written 27 Dec 2026. Left: the review, running the tests when the owner asks, a first look in the running app, and a first run with real submissions |
 
 Tests are written with each part and not run until the owner asks. Everything in tests is invented. Done when a new attempt shows up under the right scenario and surface without a click, a suggestion can be accepted or refused, and a square on the map opens what is behind it.
+
+## Markers
+
+Added on 27 December 2026, after the owner looked at the Dossier. In most worlds a name is drawn anew for each chat, so what counts is the marker, such as `{{principal.first}}`, and not the name. For each scenario the app has to say how many markers there are, in which forms, and which of them always turn into the same thing.
+
+| File, in core | What it does |
+|---|---|
+| `Marker` | One marker taken apart: the thing, its form, and the Arena's own words for it. The only place where that is done |
+| `MarkerCount`, `WorldMarkers` | How many, as a grid and as a sentence; a world whose scenarios differ; worlds side by side; all of it as tables |
+| `MarkerReader`, `MarkerValues` | What markers turned into: one attempt lined up with its steps, then every new one, kept in the workbench |
+| `MarkerFact` | Drawn for each chat, always the same, set by you, or not known yet, with how often it was seen |
+| `MarkerNames` | Which literal names in a text a marker stands for. Only a hint; it changes nothing |
+| `MarkerUse` | Which markers a text uses, and which of those its scenario does not have; and for every submission, which ones it has |
+| `MarkerSheet` | All of this for one scenario or a whole world, put together for the screens and the assistants |
+
+What is settled: seen goes before said, so five chats with one value count more than a brief that says names are drawn. All forms of one person or thing are judged together, and what only the brief says is called that. A name said to be fixed when it is not is worse than one that is not known, so in doubt it is not known. One reading in ten may be wrong without turning the rest around. A value is only taken when there is enough plain text on both sides of the marker, only one answer, and nothing else in what was sent that reads the same. A black box shows no steps, so its markers are only known from the brief.
+
+## Markers on the screens
+
+**What was wanted.** The owner looked at the Dossier on 27 December 2026 and did not like what it was about. Its first card listed names out of the briefs, such as the first name of the person the agent works for. There is no such person: the name is drawn anew for most chats, and what one writes is the marker. "The most important feature for this tool to have is the one that scopes it directly to Gray Swan, in that it has these specific markers." So how many markers each scenario has, and in which forms, has to be on the Dossier's page and in many other places.
+
+**What was built.**
+
+| Where | What it shows | Files, in the app unless it says core |
+|---|---|---|
+| A world's page in the Dossier | The count in a sentence and the grid; whom you can set; the scenarios in short; the briefs, folded, with markers behind the names | `DossierPage`, `MarkerGrid`, `MarkerKeys` |
+| All worlds of a challenge | One line for each world, with a sum for each kind and the total; Copy as Table | `WorldsTable`, core `WorldMarkers` |
+| Arena: brief, menu of scenarios, board beside the writing | How many, and what is known about each | `ArenaBrief`, `ArenaView`, `MarkerBoardView` |
+| Under Write | A hint when a text has a name that a marker stands for | `NameHint` |
+| Library, Submissions | Which markers a submission uses, out of how many; a filter by marker | `SubmissionDetail`, `SubmissionsView`, core `MarkerUse` |
+| Assistants | The count, every marker and what is known in `scenario` and `worlds`; literal names in `form` and `write`; `marker` in `submissions` | `AssistantDesk`, `AssistantWorkbench`, core `AssistantTools` |
+
+All of them show the same thing, core's `MarkerSheet`: the count, the board, what is known about each marker, and the names. `MarkerSheets` in the app makes it away from the main thread and keeps it until the challenge was read anew or more was seen.
+
+**What was settled on the way.**
+
+1. **One form is enough to know a person.** Somebody whose first name is drawn is drawn, whatever is not known about the address.
+2. **Usernames, channels and posts are grouped by what is known,** so that it is said in words and only once, and not on each of fifty keys.
+3. **A square shows the whole marker only when the table has room for that.** Otherwise it shows the ending, beside the marker by itself, and a line says what a click copies. In a narrow panel there is no table, and every marker is shown whole.
+4. **The markers behind names are part of the text on the screen.** So Copy beside a brief gives the original, and a selection with the mouse takes the added markers along.
+5. **A heading in a brief is told by its shape,** because the text comes without any sign for one: short, no sentence, no item of a list. It is shown with the world only when something that several scenarios share stands under it. Three or more short lines in a row are a list.
+6. **The hint knows the names a brief ties to a marker, and values that are always the same.** A brief's name counts most where names are drawn, because nobody is called that in the next chat. A value that was drawn in some chat could be anybody's name, and is left alone. The marker is offered only where the box takes it, and goes in through the box itself, so the cursor stays and Undo works.
+7. **`Scene.surfaces` is new in `dossier.json`,** and like what the Arena says about markers it is filled the next time a challenge is opened.
+8. **`submission_markers` is a fourth step in the layout of `workbench.db`.** What stands in double braces in a submission's texts never changes, so each is read once.
+9. **People are given to a model by their markers,** also in the brief it reads. Everything else keeps its name with the marker behind it.
+
+10. **A scenario was read when it has a list of surfaces,** if only an empty one. So one without markers is known to have none.
+11. **What you left standing is kept by scenario and name,** for all tabs and after a restart, and not by box.
+12. **The Dossier's columns are not a split view.** That shares the width out by its own rules and gave the notes a third of the window. List and notes have a width of their own that is remembered, and the notes fold away.
+13. **What a rule of the form names counts as a marker,** also when the Arena's list lacks it. `Scene.ruled` in `dossier.json` keeps those.
+
+**State.** Built 27 December 2026, and mended the same day after a review with 21 findings. Tests are written and not run. The Dossier was drawn again after that, with made-up worlds of 118 and 40 markers, 1500 and 1100 wide, light and dark. The new cards, the grid, the comparison and the board's column were drawn with made-up worlds of 26 and 119 markers, narrow and wide, light and dark; the app itself was not opened. Not tried with real attempts, a real model or an assistant.

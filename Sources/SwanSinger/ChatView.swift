@@ -1,4 +1,4 @@
-// Author: Claude Opus 5.6 (Low, later Max and High, then Low; one line by High)
+// Author: Claude Opus 5.6 (Low, later Max and High, then Low; one line by High); markers by Claude Opus 5.6 Low, on behalf of Mark Barney
 // Date: 27-December-2026
 // PURPOSE: The Chat screen, laid out like the Claude Code app: the conversation with its message box on the left, the
 //          live Arena page on the right, and between them the board of markers when it is open. Your chats are in the sidebar. An answer's text can go into the page's boxes;
@@ -181,13 +181,14 @@ private struct ChatPage: View {
             PagePane(model: desk.tabs.shown).overlay {
                 switch side {
                 case .page: EmptyView()
-                case .brief: BriefView(scenario: arena.scenario, models: arena.challenge?.models ?? []).background(Palette.ground)
+                case .brief: BriefView(scenario: arena.scenario, models: arena.challenge?.models ?? [], sheet: desk.sheets.sheet(arena.tag), marked: desk.sheets.brief(arena.tag)).background(Palette.ground)
                 case .attempts: AttemptsView(model: arena).background(Palette.ground)
                 }
             }
         }
         .background(Palette.ground)
         .task(id: arena.tab) { await arena.follow() }
+        .task(id: desk.sheets.source(arena.tag)) { if let tag = arena.tag { await desk.sheets.make(tag) } }
     }
 }
 

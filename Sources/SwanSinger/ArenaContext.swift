@@ -1,10 +1,10 @@
-// Author: Claude Opus 5.6 Low
-// Date: 25-December-2026
-// PURPOSE: What an assistant may see of the scenario you are working on: the brief with every marker, what the page shows,
-//          the boxes with what is wrong in them, and your last result. Also asks SwanCore's Fillings which boxes an answer's texts
+// Author: Claude Opus 5.6 Low; what is known about each marker by Claude Opus 5.6 Low, on behalf of Mark Barney
+// Date: 25-December-2026, changed 27-December-2026
+// PURPOSE: What your own model may see of the scenario you are working on: the brief with every marker and what is known about it,
+//          what the page shows, the boxes with what is wrong in them, and your last result. Also asks SwanCore's Fillings which boxes an answer's texts
 //          are for. Used by Chat and by the model drawer under Write.
 //          It only reads the page that is open; it asks the Arena for nothing.
-// SRP/DRY check: Pass - how the form is worded and how names are understood is Fillings. Sending is ChatModel, filling is ArenaModel.
+// SRP/DRY check: Pass - what is known about markers is MarkerSheets'; how the form is worded and how names are understood is Fillings. Sending is ChatModel, filling is ArenaModel.
 import SwanCore
 import Foundation
 
@@ -53,8 +53,9 @@ extension ArenaModel {
         return form.problems(in: scenario)
     }
 
-    func briefAttachment(_ scenario: Challenge.Scenario) -> ChatAttachment {
-        ChatAttachment(kind: .brief, name: "Brief", text: scenario.briefText(scenario.brief))
+    /// `words` is the brief with what is known about each marker, from MarkerSheets. Until that was made, there is the list of markers.
+    func briefAttachment(_ scenario: Challenge.Scenario, _ words: String?) -> ChatAttachment {
+        ChatAttachment(kind: .brief, name: "Brief", text: words ?? scenario.briefText(scenario.brief))
     }
 
     /// Your newest attempt at this scenario, with the judge's notes.
@@ -77,8 +78,8 @@ extension ArenaModel {
     }
 
     /// What goes along with the next question: only what this chat has not been sent yet, or what has changed since.
-    func attachments(for messages: [ChatMessage], seeing kinds: Set<ChatAttachment.Kind>) -> [ChatAttachment] {
-        let all = [scenario.map(briefAttachment), pageAttachment, boxesAttachment, resultAttachment].compactMap(\.self)
+    func attachments(for messages: [ChatMessage], seeing kinds: Set<ChatAttachment.Kind>, brief: String?) -> [ChatAttachment] {
+        let all = [scenario.map { briefAttachment($0, brief) }, pageAttachment, boxesAttachment, resultAttachment].compactMap(\.self)
         return all.filter { new in
             kinds.contains(new.kind) && messages.lazy.compactMap(\.seen).joined().last { $0.kind == new.kind }?.text != new.text
         }

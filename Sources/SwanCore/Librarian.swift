@@ -151,7 +151,27 @@ public enum Librarian {
         return coded(name, in: challenge) ?? KnownScenario(ScenarioRef(challenge: challenge, code: name), title: name)
     }
 
+    /// The names of scenarios that go by an id of another kind in the workbench, such as "feed-ducks" for "Feed the ducks": they were
+    /// sorted from saved results before their challenge was opened. The Arena knows them only by that name. None where two
+    /// scenarios of a challenge share it.
+    public static func onlyNames(_ known: [KnownScenario]) -> [ScenarioRef: String] {
+        let named = known.filter { !$0.title.isEmpty && $0.ref.code != $0.title }
+        return Dictionary(grouping: named) { "\($0.ref.challenge)/\($0.title.lowercased())" }.values.reduce(into: [:]) { if $1.count == 1 { $0[$1[0].ref] = $1[0].title } }
+    }
+
     // MARK: What was sent
+
+    /// An attempt of each of these submissions, for its texts. One whose texts are nowhere to be found is left out.
+    static func details(of submissions: [Submission], from past: PastAttempts, savedIn repository: URL?) -> [Submission.ID: RunDetail] {
+        var found: [PastAttempt.ID: RunDetail] = [:]
+        for (challenge, some) in Dictionary(grouping: submissions, by: \.scenario.challenge) {
+            // Every attempt of a submission has the same texts, so one is enough. The others only if that one is gone.
+            found.merge(past.details(of: some.compactMap(\.attempts.first), in: challenge, savedIn: repository)) { first, _ in first }
+            let missing = some.filter { $0.attempts.first.map { found[$0] == nil } ?? false }.flatMap { $0.attempts.dropFirst() }
+            found.merge(past.details(of: missing, in: challenge, savedIn: repository)) { first, _ in first }
+        }
+        return Dictionary(submissions.compactMap { one in one.attempts.lazy.compactMap { found[$0] }.first.map { (one.id, $0) } }) { first, _ in first }
+    }
 
     /// The texts of one attempt that are yours.
     struct Sent {
@@ -171,6 +191,8 @@ public enum Librarian {
             markers = detail.sent.filter { $0.spot?.place == Spot.markers }
         }
 
+        /// Those of the other boxes as well.
+        var all: [NamedText] { texts + markers }
         /// Each text once: a mail's html body often only repeats its body.
         var fields: [NamedText] { PastLayout.fields(RunDetail(sent: texts, reply: "", criteria: [])) }
         /// All of it as one text, for comparing.

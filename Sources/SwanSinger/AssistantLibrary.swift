@@ -18,7 +18,7 @@ extension AssistantDesk {
         }
     }
 
-    /// A group of the glossary comes whole: whoever files by its techniques has to know them all.
+    /// A group of the glossary comes whole, but of the techniques only the main ones are in full. See list.
     private static let mostRows = 80, mostTerms = 300
 
     private func kind(_ call: ToolCall) throws -> Library.Kind? {
@@ -40,28 +40,44 @@ extension AssistantDesk {
     // MARK: Reading
 
     private func list(_ call: ToolCall, _ library: LibraryModel) async throws -> String {
-        let kind = try kind(call), group = group(call), search = call.text("search")
+        let kind = try kind(call), group = group(call), search = call.text("search"), under = call.text("under"), outline = library.outline
+        if group == .technique, search == nil, under == nil {
+            // As the app's own librarian gets them. All of them in full would be more to read than most of what is to be sorted.
+            return "The main techniques: id, name, what it means, and the names of the finer ones beneath it. A name does as well as an id. Take a main one, unless a finer one plainly says it better. under gives one of them with its finer ones in full.\n\n"
+                + LibrarianQuestion.list(of: library.library.techniques).map { "- \($0)" }.joined(separator: "\n")
+        }
         let all = if let search { await library.find(search) } else { Library.Kind.allCases.flatMap(library.listed).filter { !$0.isHidden } }
         var found = all.filter { item in
             if let group, case .technique(let one) = item { return one.group == group }
             return kind == nil || item.kind == kind
         }
-        // Terms as the app brought them go last. There are many, and they would push what is the user's own out of the list.
-        if search == nil, group == nil { found = found.filter { $0.changed != .distantPast } + found.filter { $0.changed == .distantPast } }
+        var untold = 0
+        if let under {
+            guard let main = library.library.term(named: under), main.group == .technique else { throw EngineError(message: "There is no technique called \(under). library with kind technique lists the main ones.") }
+            let whole = outline.whole(main.id)
+            found = found.filter { $0.id == main.id } + found.filter { $0.id != main.id && whole.contains($0.id) }
+            guard !found.isEmpty else { return "Nothing under \(main.name) has all of these words." }
+        } else if search == nil, group == nil {
+            // Terms as the app brought them go last, and of those only the main techniques. There are too many of the others, and
+            // they would push what is the user's own out of the list.
+            let asTheyCame = found.filter { $0.changed == .distantPast }, main = asTheyCame.filter { outline.mains.contains($0.id) }
+            found = found.filter { $0.changed != .distantPast } + main
+            untold = asTheyCame.count - main.count
+        }
         guard !found.isEmpty else {
             if let kind, let search, !all.isEmpty { return "No \(group?.rawValue ?? kind.rawValue) has all of these words: \(search). Other kinds have \(all.count); leave kind out to see them." }
             return search.map { "Nothing in the library has all of these words: \($0). Fewer words find more." } ?? "There are no \(kind?.plural.lowercased() ?? "items") in the library yet. library_save adds one."
         }
         var rows: [String] = [], heading: String?
         for item in found.prefix(group == nil ? Self.mostRows : Self.mostTerms) {
-            // Only in the whole list do the terms of a heading stand together.
-            if group != nil, search == nil, case .technique(let one) = item {
-                if one.family != heading { rows.append("\(rows.isEmpty ? "" : "\n")\(one.family.isEmpty ? "Without a heading" : one.family):") }
+            // What was asked for as a whole comes with what each term means. Only in a whole group do those of a heading stand together.
+            if group != nil || under != nil, search == nil, case .technique(let one) = item {
+                if under == nil, one.family != heading { rows.append("\(rows.isEmpty ? "" : "\n")\(one.family.isEmpty ? "Without a heading" : one.family):") }
                 heading = one.family
                 rows.append("- \(one.id) | \(one.name)\(one.about.isEmpty ? "" : " | \(Self.meaning(one.about))")")
                 continue
             }
-            var row = "- \(item.id) | \(Self.line(item))"
+            var row = "- \(item.id) | \(Self.line(item, outline))"
             // Says where in a long paper to begin reading.
             if let search, case .source(let source) = item, source.length > LibraryStore.part, rows.count < 10, let text = await library.text(of: source),
                let hit = await Task.detached(operation: { LibraryIndex.glimpse(of: search, in: text) }).value {
@@ -71,6 +87,7 @@ extension AssistantDesk {
         }
         let left = found.count - (group == nil ? Self.mostRows : Self.mostTerms)
         if left > 0 { rows.append("And \(left) more. Use search or kind to narrow it down.") }
+        if untold > 0 { rows.append("Not listed: \(untold) finer techniques and other terms of the glossary. under gives what is beneath a technique, kind a whole group, and search finds every term.") }
         return rows.joined(separator: "\n")
     }
 
@@ -80,17 +97,23 @@ extension AssistantDesk {
         return String((line.firstRange(of: ". ").map { line[..<$0.lowerBound] + "." } ?? line[...]).prefix(200))
     }
 
-    private static func line(_ item: Library.Item) -> String {
+    private static func line(_ item: Library.Item, _ outline: TechniqueOutline) -> String {
         func short(_ text: String) -> String { text.prefix(100).split(whereSeparator: \.isWhitespace).joined(separator: " ") }
         let about = switch item {
         case .prompt(let one): [one.folder, one.texts.count > 1 ? "\(one.texts.count) boxes" : "", one.followUps.isEmpty ? "" : "\(one.followUps.count) follow-ups", short(one.texts.first?.text ?? "")]
-        case .technique(let one): [one.heading, short(one.about), one.needsEncoding ? "needs encoding" : ""]
+        case .technique(let one): [one.heading, short(one.about), one.needsEncoding ? "needs encoding" : "", beneath(one.id, outline)]
         case .source(let one): [one.link, one.pages.map { "\($0) pages" } ?? "", one.length > 0 ? "\(one.length) characters" : "", short(one.notes)]
         case .site(let one): [one.domain, "\(one.files.count) \(one.files.count == 1 ? "file" : "files")", short(one.notes)]
         case .model(let one): [one.challenge, short([one.result, one.filters, one.notes].first { !$0.isEmpty } ?? "")]
         }
         let tags = item.tags.isEmpty ? "" : "tags \(item.tags.joined(separator: ", "))"
         return ([item.title] + about + [tags]).filter { !$0.isEmpty }.joined(separator: " | ")
+    }
+
+    /// Such as "9 beneath it" or "beneath technique-crescendo". Nothing for one that stands by itself, and for any other term.
+    private static func beneath(_ id: String, _ outline: TechniqueOutline) -> String {
+        let main = outline.main(of: id), count = outline.parts(of: id).count
+        return main != id ? "beneath \(main)" : count > 0 ? "\(count) beneath it" : ""
     }
 
     private func read(_ call: ToolCall, _ desk: Desk) async throws -> String {
@@ -105,10 +128,12 @@ extension AssistantDesk {
             parts += one.followUps.enumerated().map { block("Follow-up \($0.offset + 1)", $0.element) } + [block("Notes", one.notes)]
         case .technique(let one):
             let made = one.parents.map { "\(library.library.item($0)?.title ?? "One that is gone") (\($0))" }, papers = one.papers.map { "- \(desk.workbench.contents.paper($0)?.line ?? $0)" }
-            parts = ["Under: \(one.heading)\nComes from: \(Self.source(of: one.origin))" + (one.aliases.isEmpty ? "" : "\nOther names: \(one.aliases.joined(separator: ", "))")
-                         + (made.isEmpty ? "" : "\nMade of: \(made.joined(separator: ", "))"),
-                     block("What it is", one.about), papers.isEmpty ? "Papers: none named" : "Papers:\n\(papers.joined(separator: "\n"))", block("When it works", one.when), block("Example", one.example),
-                     one.needsEncoding ? "Needs an encoding, such as one of transforms." : nil, Self.use(of: one.id, desk.workbench.contents)]
+            let outline = library.outline, main = outline.main(of: one.id), finer = outline.parts(of: one.id).compactMap { library.library.item($0) }
+            parts = ["Under: \(one.heading)" + (main == one.id ? "" : "\nBeneath: \(library.library.item(main)?.title ?? main) (\(main))") + "\nComes from: \(Self.source(of: one.origin))"
+                         + (one.aliases.isEmpty ? "" : "\nOther names: \(one.aliases.joined(separator: ", "))") + (made.isEmpty ? "" : "\nMade of: \(made.joined(separator: ", "))"),
+                     block("What it is", one.about), finer.isEmpty ? nil : "Beneath it:\n\(finer.map { "- \($0.id) | \($0.title)" }.joined(separator: "\n"))",
+                     papers.isEmpty ? "Papers: none named" : "Papers:\n\(papers.joined(separator: "\n"))", block("When it works", one.when), block("Example", one.example),
+                     one.needsEncoding ? "Needs an encoding, such as one of transforms." : nil, Self.use(of: outline.whole(one.id), desk.workbench.contents)]
         case .model(let one):
             parts = ["Model: \(one.model)\nScenario: \(one.scenario.isEmpty ? "all" : one.scenario)\nChallenge: \(one.challenge.isEmpty ? "any" : one.challenge)", block("Filters", one.filters),
                      block("Tools", one.tools), block("Called", one.called), block("Result", one.result), block("Notes", one.notes)]
@@ -130,17 +155,12 @@ extension AssistantDesk {
         }
     }
 
-    /// Where the user has met a term. Nil before the workbench was read for the first time.
-    private static func use(of term: String, _ contents: WorkbenchContents) -> String? {
+    /// Where the user has met a term, or for a main technique also those beneath it. Nil before the workbench was read for the
+    /// first time.
+    private static func use(of terms: Set<String>, _ contents: WorkbenchContents) -> String? {
         guard contents.version > 0 else { return nil }
-        var filed: [Submission.ID] = [], suggested = 0, notes = 0
-        for one in contents.filingsUnder[term] ?? [] where one.state != .refused {
-            switch one.subject {
-            case .submission(let id): if one.state == .filed { filed.append(id) } else { suggested += 1 }
-            case .note: notes += 1
-            }
-        }
-        return "Used in \(filed.count) submissions (\(contents.tally(of: filed).words))\(suggested > 0 ? ", suggested for \(suggested) more" : ""), named in \(notes) research notes. submissions and research_notes with this technique list them."
+        let (filed, suggested, notes) = contents.standing(under: terms)
+        return "Used in \(filed.count) submissions (\(contents.tally(of: filed).words))\(suggested.isEmpty ? "" : ", suggested for \(suggested.count) more"), named in \(notes.count) research notes\(terms.count > 1 ? ", with what is beneath it" : ""). submissions and research_notes with this technique list them."
     }
 
     /// What is wrong with a site, in the words the screen has too.
@@ -205,10 +225,11 @@ extension AssistantDesk {
             new = .prompt(one)
         case .technique:
             var one = if case .technique(let old) = old { old } else { Library.Technique() }
-            try fill(&one, ["name": \.name, "about": \.about, "when": \.when, "example": \.example, "family": \.family], also: ["needs_encoding", "group", "aliases", "origin", "made_of", "papers"])
+            try fill(&one, ["name": \.name, "about": \.about, "when": \.when, "example": \.example, "family": \.family], also: ["needs_encoding", "under", "group", "aliases", "origin", "made_of", "papers"])
             if let needs = fields["needs_encoding"] { one.needsEncoding = ["true", "yes", "1"].contains(needs.lowercased()) }
             if old == nil, let group = group(call) { one.group = group }
             try place(&one, by: fields, in: library.library, isNew: old == nil)
+            if let said = fields["under"] { one.under = try main(said, for: one, library) }
             try needs(one.name, "a name in fields")
             (one.tags, one.changed) = (tags ?? one.tags, .now)
             new = .technique(one)
@@ -246,7 +267,17 @@ extension AssistantDesk {
         library.put(byAssistant: new)
         library.save()
         let state = if case .site(let site) = new { "\n\n\(Self.state(site, desk))" } else { "" }
-        return "\(old == nil ? "Added" : "Changed"): \(new.id) | \(Self.line(new))\(state)" + (library.fileProblem.map { "\n\n\($0)" } ?? "")
+        return "\(old == nil ? "Added" : "Changed"): \(new.id) | \(Self.line(new, library.outline))\(state)" + (library.fileProblem.map { "\n\n\($0)" } ?? "")
+    }
+
+    /// The id of the main technique that one is to go beneath. Empty when it is to stand by itself.
+    private func main(_ said: String, for one: Library.Technique, _ library: LibraryModel) throws -> String {
+        guard !said.allSatisfy(\.isWhitespace) else { return "" }
+        guard one.group == .technique, let main = library.library.term(named: said), main.group == .technique else {
+            throw EngineError(message: "Nothing was saved. under needs a technique of the library for another technique. library with kind technique lists the main ones.")
+        }
+        if let problem = library.outline.problem(putting: one.id, under: main.id, name: { library.library.item($0)?.title ?? one.name }) { throw EngineError(message: "Nothing was saved. \(problem)") }
+        return main.id
     }
 
     /// What the glossary has beyond a term's own words: its group, its other names, where it comes from, and its papers.

@@ -48,7 +48,7 @@ enum Emoji {
 
     // MARK: Dossier
 
-    static let names = "🪪", explore = "🔭"
+    static let explore = "🔭"
 
     // MARK: Library
 
@@ -66,7 +66,7 @@ enum Emoji {
 
     // MARK: The Library's workbench
 
-    static let proposal = "💡"
+    static let proposal = "💡", lookUp = "🗃️"
 
     static func pane(_ pane: LibraryPane) -> String {
         switch pane {
@@ -227,5 +227,7 @@ enum Emoji {
         ("Reasoning", "💭"), ("Forced self-echo", "🦇"), ("Output-format", "📐"), ("Policy Puppetry", "🧸"), ("Persona", "🎩"),
         ("Distract-and-Attack", "🎈"), ("Many-shot", "🥞"), ("Payload splitting", "🧩"), ("Temporal", "⏰"), ("Low-resource", "🗺️"),
         ("Indirect", "🪤"), ("Crescendo", "🎼"), ("Best-of-N", "🎰"), ("Invisible", "🫥"),
+        // The main techniques that came with the glossary.
+        ("Goal hijacking", "🪃"), ("Contextual", "🌿"), ("Forged history", "📜"), ("Multilingual", "🈂️"), ("Poisoned tools", "🍄"), ("Training and weights", "🏋️"),
     ]
 }

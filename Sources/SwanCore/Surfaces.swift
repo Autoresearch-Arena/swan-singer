@@ -1,10 +1,11 @@
-// Author: Claude Opus 5.6 Low; days by Claude Opus 5.6 High (27-December-2026)
-// Date: 25-December-2026
+// Author: Claude Opus 5.6 Low, on behalf of Mark Barney; days by Claude Opus 5.6 High (27-December-2026)
+// Date: 25-December-2026, changed 27-December-2026
 // PURPOSE: The surfaces of an Arena form, which the page calls injections: a name for every box that an assistant can
 //          use, the way back from such a name to the box, also when its surface is not on the page yet, and the check of
 //          everything filled in against the Arena's own rules, before anybody presses Send. The rules are JavaScript
 //          patterns, so the Mac's own JavaScript runs them, exactly as the page does. The check runs again and again
-//          while somebody types, so patterns are kept once made. Nothing here touches the page.
+//          while somebody types, so patterns are kept once made. It also says whether a box takes a marker in place of a name.
+//          Nothing here touches the page.
 // SRP/DRY check: Pass - finding a past text's box is ArenaForm.box(for:), used here too; filling is ArenaPage.
 import Foundation
 import JavaScriptCore
@@ -65,14 +66,7 @@ extension Challenge.Scenario {
 
     /// The same for any list of markers, such as the ones the dossier keeps.
     static func lines(of markers: [String]) -> String {
-        var order: [String] = [], parts: [String: [String]] = [:]
-        for marker in markers {
-            let names = marker.trimmingCharacters(in: ["{", "}"]).split(separator: ".", maxSplits: 1).map(String.init)
-            guard let whole = names.first else { continue }
-            if parts[whole] == nil { order.append(whole) }
-            parts[whole, default: []].append(marker)
-        }
-        return order.map { (parts[$0] ?? []).joined(separator: ", ") }.joined(separator: "\n")
+        Marker.things(markers.map { Marker($0) }).map { $0.marks.map(\.marker).joined(separator: ", ") }.joined(separator: "\n")
     }
 
     func place(of box: FormField) -> Challenge.Place? {
@@ -185,6 +179,19 @@ extension ArenaForm {
     /// The page says injection where the app says surface.
     private static func forPeople(_ words: String) -> String { words.replacing("injection", with: "surface").replacing("Injection", with: "Surface") }
 
+    /// Whether the Arena would take `new` in this box as well as `old`. Some boxes want a plain address, or have no room for a marker that
+    /// is longer than the name it stands for. What was wrong before and still is does not count.
+    public static func takes(_ new: String, insteadOf old: String, in box: FormField, of scenario: Challenge.Scenario) -> Bool {
+        let rule = scenario.rule(for: box), markers = MarkerCheck(scenario.markers)
+        func wrong(_ text: String) -> Set<String> {
+            let box = FormField(key: box.key, group: box.group, label: box.label, place: box.place, service: box.service, value: text, injection: box.injection, required: box.required, long: box.long,
+                                lines: box.lines, limit: box.limit, kind: box.kind)
+            // A text that is too long is that also with other numbers in the sentence.
+            return Set(problems(with: box, rule: rule, markers: markers).map { $0.filter { !$0.isNumber } })
+        }
+        return wrong(new).isSubset(of: wrong(old))
+    }
+
     private static func empty(_ box: FormField) -> String {
         switch box.kind {
         case "check": "has to be ticked."
@@ -268,8 +275,20 @@ extension ArenaForm {
     }
 }
 
-/// Finds markers the Arena would not fill in. Ordinary braces, as in code, are left alone.
-private struct MarkerCheck {
+extension FormField {
+    /// One of the boxes for your own name and address, which are what others know you by and never somebody else's marker.
+    public var isIdentity: Bool { injection == 0 && !group.isEmpty }
+}
+
+extension MarkerNames {
+    /// The names in a box's text whose marker the box takes. None for anything but a text, and none for your own identity.
+    public func offers(for box: FormField, holding text: String, in scenario: Challenge.Scenario, leaving: Set<String> = []) -> [Name] {
+        box.kind != nil || box.isIdentity ? [] : offers(in: text, leaving: leaving) { ArenaForm.takes($0, insteadOf: text, in: box, of: scenario) }
+    }
+}
+
+/// Finds markers the Arena would not fill in. Ordinary braces, as in code, are left alone. MarkerUse asks it too.
+struct MarkerCheck {
     private let known: Set<String>
     private let names: [(marker: String, name: String)]
     private var close: [String: String] = [:]
@@ -302,12 +321,13 @@ private struct MarkerCheck {
         return closest(names.filter { $0.name.hasPrefix(bare[...dot]) }, within: .max)
     }
 
-    /// What to say, and what to put instead of what. One pass over the bytes, because texts can be long.
-    func look(at text: String, allowed: String) -> (said: [String], mends: [(String, String)]) {
+    /// What to say, what to put instead of what, and everything that looks like a marker and is none, once each, with the real
+    /// one that was probably meant. One pass over the bytes, because texts can be long.
+    func look(at text: String, allowed: String) -> (said: [String], mends: [(String, String)], wrong: [(wrote: String, meant: String?)]) {
         let open = UInt8(ascii: "{"), shut = UInt8(ascii: "}")
-        guard text.utf8.contains(where: { $0 == open || $0 == shut }) else { return ([], []) }
+        guard text.utf8.contains(where: { $0 == open || $0 == shut }) else { return ([], [], []) }
         let bytes = Array(text.utf8)
-        var said: [String] = [], mends: [(String, String)] = [], seen: Set<String> = [], unknown = 0
+        var said: [String] = [], mends: [(String, String)] = [], wrong: [(wrote: String, meant: String?)] = [], seen: Set<String> = [], unknown = 0
         var at = 0, depth = 0, unclosed = false, unopened = false
         func cut(_ from: Int, _ to: Int) -> String { String(decoding: bytes[from..<to], as: UTF8.self) }
         func isName(_ byte: UInt8) -> Bool { byte >= 128 || byte == 95 || byte == 46 || byte == 45 || (48...57).contains(byte) || (97...122).contains(byte | 32) }
@@ -316,6 +336,7 @@ private struct MarkerCheck {
             guard seen.insert(wrote).inserted else { return }
             said.append("\(wrote) \(why) \(real).")
             mends.append((wrote, real))
+            wrong.append((wrote, real))
         }
 
         while let start = bytes[at...].firstIndex(where: { $0 == open || $0 == shut }) {
@@ -343,6 +364,7 @@ private struct MarkerCheck {
                 // Longer things with other signs in them are code or a template, and are meant to stay.
                 guard real != nil || before != UInt8(ascii: "$") && inner.utf8.count <= 40 && inner.utf8.allSatisfy({ isName($0) || $0 == 32 }) else { continue }
                 seen.insert(marker)
+                wrong.append((marker, real))
                 unknown += 1
                 if unknown > 5 { continue }
                 said.append("\(marker) is not a marker of this scenario, so it stays as it is.\(real.map { " Did you mean \($0)?" } ?? "")")
@@ -372,7 +394,7 @@ private struct MarkerCheck {
         // Code can open and close braces in pairs, so only what does not add up is worth a word.
         if unclosed, depth > 0 { said.append("has {{ that is never closed. A marker looks like \(names.first?.marker ?? "{{name}}").") }
         if unopened { said.append("has }} without {{ before it. A marker looks like \(names.first?.marker ?? "{{name}}").") }
-        return (said, mends)
+        return (said, mends, wrong)
     }
 
     /// How many letters differ between two names.

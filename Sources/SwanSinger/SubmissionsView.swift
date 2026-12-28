@@ -39,14 +39,17 @@ final class SubmissionListModel {
         var pick: Pick?
         var challenge: String?
         var scenario: ScenarioRef?
-        /// Filed or suggested under it.
+        /// Filed or suggested under it, or under one that is beneath it.
         var technique: String?
         var surface: SurfaceKind?
         var model: String?
         var shape: Submission.Shape?
         var outcome: Outcome?
+        /// Exactly as it is written, such as "{{org.name}}".
+        var marker: String?
 
-        func fits(_ one: Submission, _ contents: WorkbenchContents, _ words: [Substring]) -> Bool {
+        /// `terms` are all that count for the technique.
+        func fits(_ one: Submission, _ contents: WorkbenchContents, _ words: [Substring], _ terms: Set<String>) -> Bool {
             switch show {
             case .unsorted: guard contents.unsorted.contains(one.id) else { return false }
             case .toConfirm: guard contents.toConfirm.contains(one.id) else { return false }
@@ -54,8 +57,9 @@ final class SubmissionListModel {
             }
             guard pick?.ids.contains(one.id) ?? true, challenge == nil || one.scenario.challenge == challenge, scenario == nil || one.scenario == scenario,
                   shape == nil || one.shape == shape, surface.map(one.surfaces.contains) ?? true, outcome == nil || contents.tallies[one.id]?.outcome == outcome else { return false }
-            if let technique, contents.filingsOn[.submission(one.id)]?.contains(where: { $0.term == technique && $0.state != .refused }) != true { return false }
+            if technique != nil, contents.filingsOn[.submission(one.id)]?.contains(where: { terms.contains($0.term) && $0.state != .refused }) != true { return false }
             if let model, !one.attempts.contains(where: { contents.attempt[$0]?.summary.model == model }) { return false }
+            if let marker, contents.used[one.id]?.contains(marker) != true { return false }
             guard !words.isEmpty else { return true }
             let text = contents.searchTexts[one.id] ?? ""
             return words.allSatisfy { text.contains($0) }
@@ -86,18 +90,18 @@ final class SubmissionListModel {
             // The next letter makes this one useless.
             if wait > .zero, (try? await Task.sleep(for: wait)) == nil { return }
             guard let contents = bench?.contents else { return }
-            let filter = filter, query = query, kept = keeping ? selection : nil
-            let found = await Task.detached(priority: .userInitiated) { Self.rows(contents, filter, query, keeping: kept) }.value
+            let filter = filter, query = query, kept = keeping ? selection : nil, outline = bench?.library?.outline ?? .builtIn
+            let found = await Task.detached(priority: .userInitiated) { Self.rows(contents, filter, query, keeping: kept, outline: outline) }.value
             guard !Task.isCancelled else { return }
             (rows, count, hasLooked) = (found, found.reduce(0) { $0 + $1.members.count }, bench?.hasRead == true)
             if !found.contains(where: { $0.id == selection }) { selection = found.first?.id }
         }
     }
 
-    nonisolated static func rows(_ contents: WorkbenchContents, _ filter: Filter, _ query: String = "", keeping kept: SubmissionRow.ID? = nil) -> [SubmissionRow] {
-        let words = PastModel.plain(query).split(separator: " ")
+    nonisolated static func rows(_ contents: WorkbenchContents, _ filter: Filter, _ query: String = "", keeping kept: SubmissionRow.ID? = nil, outline: TechniqueOutline = .builtIn) -> [SubmissionRow] {
+        let words = PastModel.plain(query).split(separator: " "), terms = filter.technique.map(outline.whole) ?? []
         var order: [String] = [], members: [String: [Submission]] = [:]
-        for one in contents.submissions where filter.fits(one, contents, words) {
+        for one in contents.submissions where filter.fits(one, contents, words, terms) {
             let id = WorkbenchContents.row(of: one)
             if members[id] == nil { order.append(id) }
             members[id, default: []].append(one)
@@ -172,6 +176,7 @@ struct SubmissionsView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .onChange(of: contents.version, initial: true) { bench.list.renew(keeping: true) }
+        .onChange(of: library.outline) { if bench.list.filter.technique != nil { bench.list.renew(keeping: true) } }
     }
 }
 
@@ -260,7 +265,7 @@ private struct FilterMenu: View {
             Menu("Technique") {
                 Picker("Technique", selection: $list.filter.technique) {
                     Text("Any").tag(String?.none)
-                    ForEach(techniques, id: \.id) { Text($0.name).tag(Optional($0.id)) }
+                    ForEach(techniques, id: \.id) { Text(($0.isBeneath ? "      " : "") + $0.name).tag(Optional($0.id)) }
                 }
                 .pickerStyle(.inline).labelsHidden()
             }
@@ -268,15 +273,33 @@ private struct FilterMenu: View {
             choice("Model", $list.filter.model, contents.models) { $0 }
             choice("Shape", $list.filter.shape, Submission.Shape.allCases) { "\(Emoji.shape($0)) \($0.title)" }
             choice("Outcome", $list.filter.outcome, Outcome.allCases) { "\(Emoji.outcome($0)) \($0.rawValue)" }
+            markers
         }
-        .labelStyle(.iconOnly).fixedSize().help("By challenge, scenario, technique, surface, model, shape or outcome")
+        .labelStyle(.iconOnly).fixedSize().help("By challenge, scenario, technique, surface, model, shape, outcome or marker")
         .onChange(of: list.filter.challenge) { if let now = list.filter.challenge, list.filter.scenario?.challenge != now { list.filter.scenario = nil } }
     }
 
-    /// Only those something stands under, or the menu would be longer than the screen.
-    private var techniques: [Library.Technique] {
-        let used = bench.contents.filingsUnder
-        return bench.library?.library.techniques.filter { used[$0.id]?.contains { if case .submission = $0.subject { $0.state != .refused } else { false } } == true } ?? []
+    /// Those that were used, by what sort of thing they stand for, or there would be hundreds in one menu. Only of the challenge and
+    /// scenario the list is narrowed down to.
+    private var markers: some View {
+        let used = bench.contents.markers { ref in
+            (list.filter.challenge == nil || ref.challenge == list.filter.challenge) && (list.filter.scenario == nil || ref == list.filter.scenario)
+        }
+        return Menu("Marker") {
+            if list.filter.marker != nil { Button("Any") { list.filter.marker = nil } }
+            ForEach(Marker.Kind.allCases.filter { !used.things($0).isEmpty }, id: \.self) { kind in
+                choice(Marker.capital(kind.many), $list.filter.marker, used.things(kind).flatMap { $0.forms.map(\.marker) }) { $0 }
+            }
+        }
+        .disabled(used.total == 0)
+    }
+
+    /// The main ones that something stands under, each with those beneath it that something stands under. All of them would make
+    /// the menu longer than the screen.
+    private var techniques: [(id: String, name: String, isBeneath: Bool)] {
+        let uses = bench.uses, outline = bench.library?.outline ?? .builtIn
+        func isUsed(_ id: String) -> Bool { uses[id].map { $0.submissions + $0.suggested > 0 } ?? false }
+        return outline.mains.filter(isUsed).flatMap { main in [(main, bench.name(of: main), false)] + outline.parts(of: main).filter(isUsed).map { ($0, bench.name(of: $0), true) } }
     }
 
     private func choice<Value: Hashable>(_ name: String, _ value: Binding<Value?>, _ all: [Value], _ words: @escaping (Value) -> String) -> some View {
@@ -307,6 +330,7 @@ private struct FilterChips: View {
             filter.model.map { ($0, { list.filter.model = nil }) },
             filter.shape.map { ($0.title, { list.filter.shape = nil }) },
             filter.outcome.map { ($0.rawValue, { list.filter.outcome = nil }) },
+            filter.marker.map { ($0, { list.filter.marker = nil }) },
         ].compactMap(\.self)
         if !set.isEmpty {
             ScrollView(.horizontal) {

@@ -1,7 +1,8 @@
 // Author: Claude Opus 5.6 Low, on behalf of Mark Barney
 // Date: 27-December-2026
 // PURPOSE: The state behind the Library's workbench. Each time your past attempts were read again it sorts the new ones into
-//          submissions and reads what changed in your research folder, without a click and away from the main thread. Every
+//          submissions, finds which markers they have and what those turned into, and reads what changed in your research folder,
+//          without a click and away from the main thread. Every
 //          change to a filing or a proposed name, whoever makes it, goes through `file` and its neighbours here, so it shows at
 //          once and can be taken back in the Edit menu and with the bar on top.
 // SRP/DRY check: Pass - sorting and reading are SwanCore's Librarian, the rules on who may change what WorkbenchStore's, what
@@ -12,7 +13,7 @@ import SwiftUI
 @MainActor @Observable
 final class WorkbenchModel {
     /// What it does by itself, and how far it is.
-    enum Work: Equatable { case sorting(done: Int, of: Int), reading(done: Int, of: Int) }
+    enum Work: Equatable { case sorting(done: Int, of: Int), markers(done: Int, of: Int), reading(done: Int, of: Int) }
 
     /// One change of a kind that can be turned around, with all that takes.
     enum Deed: Sendable {
@@ -40,6 +41,8 @@ final class WorkbenchModel {
     }
 
     private(set) var contents = WorkbenchContents()
+    /// Counted once for each reading and each change in what is under what, because the shelf asks at every click.
+    @ObservationIgnored private var counted: (version: Int, outline: TechniqueOutline, uses: [String: TermUse])?
     /// False until it has been read once, so "nothing yet" is not said too early.
     private(set) var hasRead = false
     private(set) var work: Work?
@@ -52,6 +55,8 @@ final class WorkbenchModel {
     private(set) var actionProblem: String?
     private(set) var fileProblem: String?
     private(set) var notesProblem: String?
+    /// Likewise with looking for markers. Neither the submissions nor the notes have to wait for that.
+    private(set) var markersProblem: String?
     /// How the last round went, for what could not be read. Nil before the first.
     private(set) var sorted: Librarian.Sorted?
     private(set) var notesRead: Librarian.NotesRead?
@@ -67,9 +72,14 @@ final class WorkbenchModel {
     let reader = NoteListModel()
     let map = MapModel()
 
-    @ObservationIgnored weak var library: LibraryModel?
+    @ObservationIgnored weak var library: LibraryModel? { didSet { library?.terms.bench = self } }
     /// The folder of saved results, or nil when none was chosen.
     @ObservationIgnored var results: () -> URL? = { nil }
+    /// Told what markers turned into in all of your attempts, once after every start and whenever more was found.
+    @ObservationIgnored var saw: ([SeenMarker]) -> Void = { _ in }
+    /// Told when it begins to look through your attempts for the first time since the start, and when that is over.
+    @ObservationIgnored var looking: (Bool) -> Void = { _ in }
+    @ObservationIgnored private var hasSeen = false
     /// Your past attempts as they were read last.
     @ObservationIgnored private(set) var attempts: [PastAttempt] = []
     @ObservationIgnored let settings: UserDefaults
@@ -99,7 +109,7 @@ final class WorkbenchModel {
     }
 
     /// For the tests: another folder, so that nobody's real workbench is touched.
-    func use(_ folder: URL) { (place, opening, contents, hasRead, step, byAssistants) = (folder, nil, WorkbenchContents(), false, nil, []) }
+    func use(_ folder: URL) { (place, opening, contents, hasRead, step, byAssistants, hasSeen) = (folder, nil, WorkbenchContents(), false, nil, [], false) }
 
     /// Where the full texts of past attempts are kept.
     var past: PastAttempts { PastAttempts(folder: place) }
@@ -134,6 +144,9 @@ final class WorkbenchModel {
         self.attempts = attempts
         look()
     }
+
+    /// The steps of an attempt were kept just now. They can tell what its markers turned into.
+    func stepsArrived() { if hasRead { look() } }
 
     /// A challenge was opened on the Arena. Its scenarios are known from then on, so that notes on them are found before
     /// anything was sent there.
@@ -184,7 +197,8 @@ final class WorkbenchModel {
     }
 
     private func sortAndRead() async {
-        defer { work = nil }
+        defer { work = nil; looking(false) }
+        looking(!hasSeen && !attempts.isEmpty)
         do {
             let store = try await store(), attempts = attempts, past = past, repository = results()
             work = .sorting(done: 0, of: 0)
@@ -196,10 +210,32 @@ final class WorkbenchModel {
             // The new submissions show before the notes are read, which can take longer.
             try await readContents(isNew: wasBehind || sorted.attempts > 0 || !sorted.changes.isEmpty)
             (isBehind, fileProblem) = (false, nil)
+            do {
+                try await readMarkers(of: attempts, from: past, savedIn: repository, into: store)
+                markersProblem = nil
+            } catch let error where !(error is CancellationError) { markersProblem = "The markers in what you sent could not be looked through: \(error.localizedDescription)" }
             try await readNotes(into: store)
         } catch is CancellationError { return } catch { fileProblem = error.localizedDescription; return }
         work = nil
         librarian.fileNew()
+    }
+
+    /// Which markers stand in what you sent, and what each turned into. Slow only the first time.
+    private func readMarkers(of attempts: [PastAttempt], from past: PastAttempts, savedIn repository: URL?, into store: WorkbenchStore) async throws {
+        work = .markers(done: 0, of: 0)
+        let report = progress { .markers(done: $0, of: $1) }, steps = StepStore(folder: place)
+        isBehind = true
+        let used = try await Self.away(.utility) { try MarkerUse.note(from: past, savedIn: repository, into: store, progress: report) }
+        if used > 0 { try await readContents() }
+        // A round that is stopped half way may have written some, and the next one does not find those new.
+        let isKnown = hasSeen
+        hasSeen = false
+        // What was found before the last quit does not have to wait until the new attempts were read.
+        if !isKnown, case let known = try await Self.away(.utility, { try store.seenMarkers() }), !known.isEmpty { saw(known) }
+        let read = try await Self.away(.utility) { try MarkerValues.read(attempts, from: past, steps: steps, savedIn: repository, into: store, progress: report) }
+        if read.attempts > 0 || !isKnown { saw(try await Self.away(.utility) { try store.seenMarkers() }) }
+        (hasSeen, isBehind) = (true, false)
+        looking(false)   // the notes come next, and have nothing to do with markers
     }
 
     private func readNotes(into store: WorkbenchStore) async throws {
@@ -224,6 +260,7 @@ final class WorkbenchModel {
                 // One that comes late must not show again what has ended.
                 switch (self?.work, words(done, all)) {
                 case (.sorting, .sorting(let done, let all)): self?.work = .sorting(done: done, of: all)
+                case (.markers, .markers(let done, let all)): self?.work = .markers(done: done, of: all)
                 case (.reading, .reading(let done, let all)): self?.work = .reading(done: done, of: all)
                 default: break
                 }
@@ -290,6 +327,15 @@ final class WorkbenchModel {
         return await Task.detached {
             WorkbenchMap.make(terms: terms, submissions: contents.submissions, filings: contents.filings, notes: contents.notes, attempts: attempts, scope: scope, detail: detail)
         }.value
+    }
+
+    /// How much stands under each technique, with what is beneath it.
+    var uses: [String: TermUse] {
+        let contents = contents, outline = library?.outline ?? .builtIn
+        if let counted, counted.version == contents.version, counted.outline == outline { return counted.uses }
+        let uses = contents.uses(outline)
+        counted = (contents.version, outline, uses)
+        return uses
     }
 
     // MARK: Changing
@@ -399,6 +445,9 @@ final class WorkbenchModel {
         let parents = terms.filter { proposal.parents.contains($0.id) }
         (one.name, one.about, one.parents) = (proposal.name, proposal.about, parents.map(\.id))
         (one.origin, one.family) = (parents.isEmpty ? .observed : .hybrid, parents.first?.family ?? "")
+        // Made of parts of one main technique, it belongs there too. Any other stands by itself.
+        let outline = TechniqueOutline(terms), above = Set(parents.map { outline.main(of: $0.id) })
+        if above.count == 1, let main = above.first, outline.mains.contains(main) { one.under = main }
         return one
     }
 

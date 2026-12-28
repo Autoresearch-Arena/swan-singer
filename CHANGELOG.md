@@ -29,6 +29,44 @@ SRP/DRY check: Pass - the only file of its kind here.
 - What: the same tools from a shell, `SwanSinger --tool send '{"tab":"2"}'`, for an assistant that has no connection. `--tool` alone lists them.
 - What: an assistant that is running gets new tools after an update, without being started again. Its helper starts itself anew on the same line and says that the list changed. Why: sessions opened before an update went on without the tools for sending, and clicked around in the app instead. A session that was open before this update still has to be started again once.
 
+## Not yet in a download - 27-December-2026 (Claude Opus 5.6 Low, on behalf of Mark Barney)
+
+- **What:** what a review of the Dossier's markers found is mended. **Why:** the page could still call a name fixed that nobody has in the next chat, which is worse than saying that it is not known.
+- **What is said about a name:** all forms of one person or organisation are judged together. If the agent read another first name than the brief's, the whole name is no longer called known. What only the brief says is called that: "Always the same, as the brief says: Crumb Corner". Two briefs that name one person differently give no name. Five chats with one name count more than a brief that says names are drawn, for the whole person. An address that never changes does not make the name fixed.
+- **What is read:** the stars and other signs a tool puts around a value are not part of it, and one wrong reading among many no longer turns "always the same" around. "Anna van Dyke" is Anna and van Dyke. A job, or the first word of a sentence, is not taken for a name. Your attempts are looked through once more because of this.
+- **Names in briefs:** they keep their marker behind them when names are drawn too, and Ask My Model never gets them as they stand. A scenario without markers says so, and is not called "not known yet" for ever.
+- **The hint under Write:** the marker goes in where the name stood. The cursor stays, Undo takes it back, and nothing is counted as a text that was replaced. It is offered only where the box takes it, for assistants too. Leave It counts for that name in that scenario, in every tab and after a restart, and never for a name the line did not show.
+- **For your own model in Chat:** with the brief it now gets how many markers there are, who each is and what is known about it, the same as assistants get.
+- **On the Dossier:** your notes are narrow and can be folded away with My Notes in the toolbar, which says whether there are any. The list of worlds is narrower too, so the markers get the room. Both widths are remembered. A line says what coloured usernames mean.
+- **Also:** while your attempts are being looked through, and in a black box, the page says why there is no value. A marker that the Arena's own rules name is not called wrong. The Brief tab says that the small coloured markers were added. What was seen in saved results of a scenario without a code reaches its world. The Library's list of techniques no longer changes while you read it.
+
+## Not yet in a download - 27-December-2026 (Claude Opus 5.6 Low, on behalf of Mark Barney)
+
+- **What:** the Dossier is about markers now. A world's page begins with one sentence, such as "32 markers: 3 people in 7 forms, 2 organisations in 4, 2 usernames, 1 channel", and shows every one of them as a grid to click. Beside each it says whether the value is drawn for each chat, always the same, set by you, or not known yet, with the values that were seen. **Why:** its first card used to list names out of the briefs, and in most worlds nobody of that name is there in the next chat. What you write is the marker.
+- **What:** below that come whom you can set yourself with the Arena's limits, each scenario in short with how its markers differ from the others, and the briefs, folded. A name in a brief that a marker stands for has the marker right behind it. Headings with nothing under them are left out.
+- **What:** All Worlds, above the worlds of a challenge, puts them side by side with a total each, and copies as a table. **How it helps:** you see at once how much bigger one world is than another, and where you can set most yourself.
+- **What:** the same everywhere else. The number of markers stands in the scenario menu and in the brief, and the board beside your writing says what is known about each. Under Write a hint says when a text has a name that a marker stands for, with a button that puts the marker in; it never holds Send up. A submission in the Library says how many of its scenario's markers it uses, and the list can be narrowed down to one marker. A prompt that goes to a scenario without some of its markers says which.
+- **For assistants:** scenario and worlds give the count, every marker and what is known about it, and with values also what was seen. form and write name literal names that should be markers. submissions takes a marker. They are told to write markers and never the names.
+- **How:** what markers turned into is found by itself after your attempts were read, and after you open an attempt's steps. The first time takes a while with many attempts, and the Library says how far it is. `workbench.db` gets one more table, for the markers of each submission.
+- **Gone:** Names That Come Back.
+
+## Not yet in a download - 27-December-2026 (Claude Opus 5.6 Low, on behalf of Mark Barney)
+
+- What: the ground for showing markers the way the Arena has them. The app now keeps, for every scenario, what each marker stands for, in which form, and which identities you can set yourself, with the Arena's limits. It can count them, "32 markers: 3 people in 7 forms, 2 organisations in 4", say whether all scenarios of a world have the same ones, and put worlds side by side.
+- What: it can find out what markers turned into, by holding what you sent against what the agent read. So it can say which names are drawn for each chat, which are always the same, and which name in a brief stands for which marker. When there is any doubt, it takes nothing.
+- Why: most names in a world change with every chat. What you write is the marker, so the Dossier has to be about markers and not about names.
+- How: what the Arena says is in `dossier.json` from the next time you open a challenge; an older file still opens. What markers turned into is kept in `workbench.db`, which gets two new tables by itself. An older version of the app cannot open that file any more and says so.
+
+## Not yet in a download - 27-December-2026 (Claude Opus 5.6 Low, on behalf of Mark Barney)
+
+- What: the glossary is short to look at. Of its 83 techniques, 22 are main ones, and each of the others is folded beneath one of them. Surfaces, weaknesses, defences and measures are together under Look Up.
+- Why: 190 terms in one list is more than anybody can take in. About twenty is not.
+- How it helps: the Library's shelf opens with what your own submissions and notes come under, or with the main techniques while there is nothing yet. Each says how many finer ones are beneath it and how many of your submissions stand there. Search still finds every term.
+- Changed: the Map has a row for each main technique, tried or not, and a click opens it to the finer ones. A submission under two of those counts once. What nobody can use on the Arena, such as training a model, shows only when you ask for it.
+- Changed: the librarian chooses among the main techniques first and names a finer one only when that is plain. Its list is a third as long as it was, which helps a small model on your own machine.
+- Changed: a filter, a search or an assistant that asks for a main technique also gets what is beneath it. A technique of your own can be put beneath a main one.
+- Two main techniques are new, because nothing in the glossary was wide enough: poisoned tools, memory or sources, and training and weights.
+
 ## Not yet in a download - 27-December-2026 (Claude Opus 5.6 High, on behalf of Mark Barney)
 
 - What: about fifty faults found in review were mended before any of this went out, each with a test where one was possible.

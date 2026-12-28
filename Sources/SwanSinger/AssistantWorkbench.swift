@@ -140,11 +140,17 @@ extension AssistantDesk {
         filter.model = try pick(call.text("model"), "model", from: contents.models)
         filter.shape = try pick(call.text("shape"), "shape", from: Submission.Shape.allCases.map(\.rawValue)).flatMap(Submission.Shape.init(rawValue:))
         filter.outcome = try pick(call.text("outcome"), "outcome", from: Outcome.allCases.map(\.rawValue)).flatMap(Outcome.init(rawValue:))
+        if let said = call.text("marker") {
+            // With or without its braces.
+            let marker = said.hasPrefix("{{") ? said : "{{\(said)}}"
+            guard contents.used.values.contains(where: { $0.contains(marker) }) else { throw EngineError(message: "Nothing the user sent uses \(marker). scenario lists the markers there are.") }
+            filter.marker = marker
+        }
 
-        let search = call.text("search") ?? "", wanted = filter
+        let search = call.text("search") ?? "", wanted = filter, outline = desk.library.outline
         let rows = await Task.detached(priority: .userInitiated) {
             let waiting = Set(contents.waiting.joined())
-            return SubmissionListModel.rows(contents, wanted, search).enumerated()
+            return SubmissionListModel.rows(contents, wanted, search, outline: outline).enumerated()
                 .map { (at: $0, place: $1.members.map { Self.order(of: $0, waiting, contents, for: name) }.min() ?? 3, row: $1) }
                 .sorted { ($0.place, $0.at) < ($1.place, $1.at) }
         }.value
@@ -209,6 +215,8 @@ extension AssistantDesk {
         let standing = standing(of: ids.map(Filing.Subject.submission), in: bench, withWhy: true)
         var lines = [ids.count > 1 ? "\(one.series ?? "") at \(place(one.scenario, contents)): \(ids.count) versions, \(contents.tally(of: ids).words)" : "\(one.id) at \(place(one.scenario, contents)): \(contents.tally(of: ids).words)",
                      "Where it stood: \(places.joined(separator: ", "))", standing.isEmpty ? "Nothing filed yet." : "Techniques:\n" + standing.map { "- \($0)" }.joined(separator: "\n")]
+        let used = ids.reduce(into: Set<String>()) { $0.formUnion(contents.used[$1] ?? []) }
+        if !used.isEmpty { lines.append("Markers in it: \(used.sorted().joined(separator: ", "))") }
         if ids.count > 1 { lines.append("Versions, oldest first:\n" + some(ids.compactMap { contents.submission[$0] }.map { "- \($0.id) | \(day($0.first)) | \(contents.tally(of: [$0.id]).words)" })) }
         return lines.joined(separator: "\n")
     }
@@ -345,12 +353,17 @@ extension AssistantDesk {
         let made = await bench.makeMap(scope, call.flag("every_surface") ? .surfaces : .kinds)
         let limits = [scope.challenge, scope.world, scope.scenario.map { Self.place($0, contents) }, scope.model].compactMap(\.self)
         return await Task.detached {
-            let never = made.rows.filter(\.isUntried), families = never.map(\.family).reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }
-            let untried = families.map { family in "- \(family.isEmpty ? "The user's own" : family): \(never.filter { $0.family == family }.map(\.name).joined(separator: ", "))" }
-            let parts: [String?] = ["The map of \(limits.isEmpty ? "everything" : limits.joined(separator: ", ")). One submission on two surfaces, or under two techniques, stands in two squares; All surfaces counts it once.",
+            // What nobody can use on the Arena is no gap in what was tried. A finer one is only a gap where its main one was tried.
+            let never = made.rows.filter { $0.under == nil && $0.isUntried && !$0.isOutOfReach }.map(\.name), tried = made.rows.filter { $0.under == nil && !$0.isUntried }
+            let finer = tried.compactMap { main -> String? in
+                let names = made.rows.filter { $0.under == main.id && $0.isUntried }.map(\.name)
+                return names.isEmpty ? nil : "- \(main.name): \(names.joined(separator: ", "))"
+            }
+            let parts: [String?] = ["The map of \(limits.isEmpty ? "everything" : limits.joined(separator: ", ")). One submission on two surfaces, or under two techniques, stands in two squares; All surfaces counts it once. A technique that is part of another counts in that one's row too, each submission once.",
                     made.columns.isEmpty ? "Nothing was sent here." : "Sent to each surface, filed or not:\n" + made.columns.map { "- \($0.title): \($0.total.words)" }.joined(separator: "\n"),
-                    never.count == made.rows.count ? "Nothing here is filed under a technique yet." : made.table(.markdown, onlyTried: true),
-                    untried.isEmpty ? nil : "Techniques never tried here, \(never.count):\n\(untried.joined(separator: "\n"))"]
+                    tried.isEmpty ? "Nothing here is filed under a technique yet." : made.table(.markdown, onlyTried: true),
+                    never.isEmpty ? nil : "Main techniques never tried here, \(never.count): \(never.joined(separator: ", "))",
+                    finer.isEmpty ? nil : "Never tried beneath those that were:\n\(finer.joined(separator: "\n"))"]
             return parts.compactMap(\.self).joined(separator: "\n\n")
         }.value
     }
@@ -366,7 +379,8 @@ extension AssistantDesk {
         let trouble = bench.notesProblem.map { "The research folder could not be read: \($0)" }
         guard !contents.notes.isEmpty else { return trouble ?? (bench.folder == nil ? "The user has not chosen a research folder. That is done in Swan Singer's Settings." : "There are no notes in the research folder.") }
         let (challenge, scenario) = try limits(call, contents), wanted = try call.text("technique").map { try term($0, desk).id }
-        let naming = wanted.map { Set((contents.filingsUnder[$0] ?? []).filter { $0.state != .refused }.map(\.subject)) }
+        // A main technique stands for what is beneath it too, as in the lists and the map.
+        let naming = wanted.map { Set(desk.library.outline.whole($0).flatMap { contents.filingsUnder[$0] ?? [] }.filter { $0.state != .refused }.map(\.subject)) }
         var glimpses: [ResearchNote.ID: String] = [:], found = contents.notes
         if let search = call.text("search") {
             // More than are shown, because the best few of all might hold none of the wanted scenario.

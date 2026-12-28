@@ -1,4 +1,4 @@
-// Author: Claude Opus 5.6 High
+// Author: Claude Opus 5.6 High; markers by Claude Opus 5.6 Low, on behalf of Mark Barney
 // Date: 27-December-2026
 // PURPOSE: What the agent did in the attempts that were opened. Each is looked up once: among those kept, then in the results
 //          you save yourself, then on the Arena, with one request that only reads. What the Arena gave is kept, unless the run
@@ -70,7 +70,10 @@ final class StepsModel {
         if attempt.summary.outcome != .pending { steps.isGoing = false }
         if !steps.isGoing {
             let done = steps
-            do { try await Task.detached { try store.keep(done, of: attempt.id) }.value } catch { problem = (attempt.id, "The steps could not be kept: \(error.localizedDescription)") }
+            do {
+                try await Task.detached { try store.keep(done, of: attempt.id) }.value
+                desk?.workbench.stepsArrived()
+            } catch { problem = (attempt.id, "The steps could not be kept: \(error.localizedDescription)") }
         }
         return steps
     }

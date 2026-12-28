@@ -1,8 +1,10 @@
-// Author: Claude Opus 5.6 (Low, later High, then Low; a name for the board of markers and dropped files by Low)
-// Date: 26-December-2026
+// Author: Claude Opus 5.6 (Low, later High, then Low; a name for the board of markers and dropped files by Low; a few words changed in
+//         place by Low, on behalf of Mark Barney)
+// Date: 26-December-2026, changed 27-December-2026
 // PURPOSE: A plain-text box built on the Mac's own text view, so right-click, paste, undo, find and services
 //          all work. SwiftUI's TextEditor is not used because it applies smart quotes, smart dashes and
-//          autocorrect, which would silently change text that has to be exact.
+//          autocorrect, which would silently change text that has to be exact. A hint beside a box can change a few words in it
+//          as if they had been typed.
 // SRP/DRY check: Pass - the one text box used for input, output and notes.
 import AppKit
 import SwiftUI
@@ -11,6 +13,11 @@ import SwiftUI
 struct Tint: Equatable {
     let range: NSRange
     let color: Color
+}
+
+extension EnvironmentValues {
+    /// Set around a box by whoever wants to reach its text view. Nil everywhere else.
+    @Entry var textReach: ExactTextView.Reach?
 }
 
 struct ExactTextView: NSViewRepresentable {
@@ -54,6 +61,42 @@ struct ExactTextView: NSViewRepresentable {
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
 
+    /// Lets whoever draws something around a box reach the text view in it, to change a few words there as if they had been typed.
+    /// Put one in the environment as `textReach`.
+    @MainActor final class Reach {
+        weak var view: NSTextView?
+
+        /// The text that is in the box right now. Nil when there is no box.
+        var text: String? { view?.string }
+
+        /// Puts other words in some places of the text, counted as the text view counts. The cursor stays where it was, and Undo
+        /// takes all of it back in one step. False when the box did not take it.
+        @discardableResult func put(_ edits: [(range: NSRange, text: String)]) -> Bool {
+            guard !edits.isEmpty, let view, view.isEditable, let storage = view.textStorage else { return false }
+            if view.hasMarkedText() { view.unmarkText() }   // a half typed accent stays as it is
+            let edits = edits.sorted { $0.range.location < $1.range.location }, selected = view.selectedRange()
+            view.breakUndoCoalescing()
+            guard view.shouldChangeText(inRanges: edits.map { NSValue(range: $0.range) }, replacementStrings: edits.map(\.text)) else { return false }
+            storage.beginEditing()
+            for edit in edits.reversed() { storage.replaceCharacters(in: edit.range, with: edit.text) }
+            storage.endEditing()
+            view.didChangeText()   // the box's own delegate hands the new text on, as it does for typing
+            view.breakUndoCoalescing()
+            let start = Self.moved(selected.location, by: edits), end = Self.moved(selected.upperBound, by: edits)
+            view.setSelectedRange(NSRange(location: start, length: max(0, end - start)))
+            return true
+        }
+
+        /// Where a place in the old text is in the new one. One inside a changed word goes behind it. `edits` are in order.
+        static func moved(_ at: Int, by edits: [(range: NSRange, text: String)]) -> Int {
+            edits.reduce(at) { now, edit in
+                let longer = (edit.text as NSString).length - edit.range.length
+                if edit.range.upperBound <= at { return now + longer }
+                return edit.range.location < at ? now + edit.range.upperBound - at + longer : now
+            }
+        }
+    }
+
     /// The name a text view goes by on the board of markers. Nil for any other view.
     static func boxName(of view: NSTextView) -> String? { (view.delegate as? Coordinator)?.parent.boxName }
 
@@ -85,6 +128,7 @@ struct ExactTextView: NSViewRepresentable {
         scroll.drawsBackground = false
         scroll.documentView = view
         view.delegate = context.coordinator
+        context.environment.textReach?.view = view
         view.isRichText = false
         view.importsGraphics = false
         view.allowsUndo = true
@@ -125,6 +169,7 @@ struct ExactTextView: NSViewRepresentable {
 
     func updateNSView(_ scroll: NSScrollView, context: Context) {
         context.coordinator.parent = self
+        if let reach = context.environment.textReach, reach.view == nil { reach.view = scroll.documentView as? NSTextView }
         guard let view = scroll.documentView as? NSTextView else { return }
         setDirection(of: view)
         defer { context.coordinator.draw(tints, in: view) }

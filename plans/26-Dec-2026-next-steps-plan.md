@@ -2,7 +2,8 @@
 Author: Claude Opus 5.6 Low, later High
 Date: 27-December-2026
 PURPOSE: The handoff for whoever builds next on Swan Singer. Everything a new agent needs without having seen the talk
-         behind it: how the owner wants to work, what exists, what is known about the Arena page, and the six pieces left.
+         behind it: how the owner wants to work, what exists, what is known about the Arena page, and the pieces with
+         how far each is.
 SRP/DRY check: Pass - the only plan for what is left. The gaps plan of the same day says why each piece is wanted and
          records the pieces that are built; it is not needed to build from this one.
 -->
@@ -38,6 +39,7 @@ All of this is on main and, unless it says otherwise, installed on the owner's M
 | Web pages for the agent: writing, checks, uploading, choosing | `Site`, `SiteText`, `SiteFiles`, `ArenaPageSites`, `SitesModel`, `SiteView` |
 | Sending, and one form for several models | `Sending`, `ArenaPage.send`, the parts of `arena-page.js` with those names |
 | The Library's workbench: glossary, what was sent, research notes, the librarian, the map | [its own plan](27-Dec-2026-library-workbench-plan.md); `WorkbenchStore`, `Librarian`, `WorkbenchModel`, `LibrarianRun`, `AssistantWorkbench`. Not installed yet |
+| Markers: how many, in which forms, what each turned into; the Dossier's pages | the two sections on markers in [the workbench's plan](27-Dec-2026-library-workbench-plan.md); `MarkerSheet`, `MarkerSheets`, `MarkerGrid`, `DossierPage`. Not installed yet |
 | Claude Code, Codex, Gemini and OpenCode working in the app | `AssistantProtocol`, `AssistantSocket`, `AssistantClients`, `AssistantDesk`, `AssistantView` |
 
 Things that save time:
@@ -92,7 +94,9 @@ Keep this true. Write "in progress" with your name and the time before you start
 | H. Three faults the owner saw: unsent text lost when the app closes, calendar times, and a try that comes back only halfway | nothing | Built and reviewed, Claude Opus 5.6 High, 27 December 2026. Its tests were run on made-up pages |
 | J. Submitting finished runs to the judge, by itself and by hand; the tools from a shell; new tools for sessions that are open | C, I | Built, Claude Opus 5.6 Low, 27 December 2026 |
 | I. Sending a try several times, and reading the results back together | C, D | Built and reviewed, Claude Opus 5.6 High, 27 December 2026. Its tests were run on made-up pages |
-| I. The Library as a research workbench: glossary, database, librarian, map | nothing | Built, Claude Opus 5.6 Low, 27 December 2026. Its tests are written but were not run, and it was not looked at in the running app, with a model or with real submissions yet. A review is left. Its own plan: [27-Dec-2026-library-workbench-plan.md](27-Dec-2026-library-workbench-plan.md) |
+| J. The Library as a research workbench: glossary, database, librarian, map | nothing | Built, Claude Opus 5.6 Low, 27 December 2026. Its tests are written but were not run, and it was not looked at in the running app, with a model or with real submissions yet. A review is left. Its own plan: [27-Dec-2026-library-workbench-plan.md](27-Dec-2026-library-workbench-plan.md) |
+| K. The glossary made short, about twenty main techniques with the rest beneath them | J | Built, Claude Opus 5.6 Low, 27 December 2026. Its tests are written but were not run; not looked at in the running app, and no model was asked with the shorter list. In the same plan as J |
+| L. Markers: how many each scenario and world has, in which forms, and what is known about each, on the Dossier's pages and wherever markers matter | nothing | Built, Claude Opus 5.6 Low, 27 December 2026. Its tests are written but were not run; not looked at in the running app, and not tried with real attempts. In the same plan as J |
 
 A can be built beside B or C if two agents work, as long as only one of them has `arena-page.js` at a time. Give each its own working copy. B and C are best done by one agent, one after the other.
 

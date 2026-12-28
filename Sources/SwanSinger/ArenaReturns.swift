@@ -1,5 +1,5 @@
-// Author: Claude Opus 5.6 High, also for a form that comes by itself (27-December-2026)
-// Date: 23-December-2026
+// Author: Claude Opus 5.6 High, also for a form that comes by itself; markers a scenario lacks by Claude Opus 5.6 Low, on behalf of Mark Barney
+// Date: 23-December-2026, changed 27-December-2026
 // PURPOSE: Text that comes back to the Arena's Write tab: a whole past attempt with Use Again, or single texts with Put
 //          Back. Both only write drafts. Nothing goes into the page's boxes until you press Put in Page.
 // SRP/DRY check: Pass - which box a text belongs in, and which injections are missing, is SwanCore's ArenaForm.
@@ -101,17 +101,21 @@ extension ArenaModel {
             if let nothing = box.nothing { replace(nothing, in: box) }   // a menu or a day cannot be emptied, and is named below
         }
         jump = past.field.flatMap { form.box(for: $0, of: sent, in: scenario)?.id }
+        // A prompt can be from anywhere, and the Arena leaves a marker it does not know as it stands.
+        let marks = scenario.marks, ruled = scenario.ruledMarkers, lacking = await Task.detached { MarkerUse(of: texts, marks: marks, ruled: ruled) }.value.missing(at: scenario.code)
+        try stillOn()
         if !homeless.isEmpty {
             let list = homeless.map(\.name).formatted(.list(type: .and))
             trouble = trouble.map { "\($0) Then press Use Again to fill in \(list)." } ?? "There is no box for \(list)."
         }
         if let trouble {
-            unfinished = Unfinished(past: past, reason: trouble, texts: homeless)
+            unfinished = Unfinished(past: past, reason: [trouble, lacking].compactMap(\.self).joined(separator: " "), texts: homeless)
         } else {
             note = "The attempt is back under Write. Change what you like, then press Put in Page."
             if !others.isEmpty { note? += " It had nothing in \(others.count == 1 ? "surface" : "surfaces") \(others.map(String.init).formatted(.list(type: .and))), so nothing changed there." }
             let days = whole ? form.daysMissing(in: sent, for: scenario) : []
             if !days.isEmpty { note? += " It has nothing for \(days.formatted(.list(type: .and))), so set \(days.count == 1 ? "that" : "those") yourself." }
+            if let lacking { note? += " \(lacking)" }
         }
     }
 

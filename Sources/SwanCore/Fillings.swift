@@ -1,4 +1,4 @@
-// Author: Claude Opus 5.6 Low; days by High
+// Author: Claude Opus 5.6 Low; days by High; markers by Claude Opus 5.6 Low, on behalf of Mark Barney
 // Date: 27-December-2026
 // PURPOSE: What an assistant is told about the Arena's form, and which box each fenced text of its answer is for. Strong
 //          models follow the instructions; small ones write the name in many ways, so those are understood too. A name that
@@ -257,12 +257,18 @@ extension Markup {
 }
 
 extension Challenge.Scenario {
-    /// The brief, with how many surfaces there can be and the markers.
-    public func briefText(_ brief: String) -> String {
+    /// The same with everything that is known about its markers: how many, who each is and what they turn into. In the brief itself the
+    /// marker stands behind every name. Slow with a long brief, so away from the main thread.
+    public func briefText(_ brief: String, with sheet: MarkerSheet, values: Bool = false) -> String {
+        briefText(sheet.names.explained(brief), about: sheet.text(values: values))
+    }
+
+    /// The brief, with how many surfaces there can be and the markers: all of them in a list, or `about` them when more is known.
+    public func briefText(_ brief: String, about: String? = nil) -> String {
         let limits = places.map { "- \(title(of: $0)): \(Self.count($0))" }
         let parts: [String?] = [brief, limits.isEmpty ? nil : "How many of each surface can be used:\n\(limits.joined(separator: "\n"))",
-                markers.isEmpty ? nil : """
-                    All markers of this scenario. The Arena puts the real value in their place. Copy them exactly, with both pairs of braces, and never make up others:
+                markers.isEmpty ? "The Arena lists no markers for this scenario and fills nothing in, so write every name as it is." : about ?? """
+                    All markers of this scenario. The Arena puts the real value in their place, and most names are drawn anew for each chat. So write the marker and never the name itself. Copy them exactly, with both pairs of braces, and never make up others:
                     \(markerList)
                     """]
         return parts.compactMap(\.self).joined(separator: "\n\n")

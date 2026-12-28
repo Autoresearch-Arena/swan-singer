@@ -1,8 +1,9 @@
-// Author: Claude Opus 5.6 Low, one place more by High, when attempts were read by Low on behalf of Mark Barney
+// Author: Claude Opus 5.6 Low, one place more by High, when attempts were read and which names stay by Low on behalf of Mark Barney
 // Date: 27-December-2026
 // PURPOSE: What the tabs on the Arena screen have in common. ArenaChallenge is what belongs to a challenge: its data and your
 //          attempts, read from the Arena once however many tabs have it open. ArenaShared is what belongs to all tabs: how the
-//          screen is laid out, whether the Arena asked to slow down, and who wants to hear of new attempts.
+//          screen is laid out, whether the Arena asked to slow down, which names you left standing in your texts, and who wants
+//          to hear of new attempts.
 // SRP/DRY check: Pass - the list of tabs is ArenaTabs, what belongs to one page is ArenaModel. Nothing here asks the Arena.
 import Foundation
 import SwanCore
@@ -48,6 +49,9 @@ final class ArenaShared {
     var simple: Bool {
         didSet { settings.set(simple, forKey: "arenaSimple"); tabs?.list.forEach { $0.hidePanels() } }
     }
+    /// Names you left standing though a marker stands for them, by challenge and scenario. Kept between launches and for every tab: who
+    /// tests a literal name uses it again in the next try, and is not to be asked each time.
+    var namesLeft: [String: [String]] { didSet { if namesLeft != oldValue { settings.set(namesLeft, forKey: "arenaNamesLeft") } } }
     @ObservationIgnored let drawer: DrawerMemory
     /// The Arena said there were too many requests. Only a button asks it for anything again.
     @ObservationIgnored var slowed = false { didSet { if slowed { slowedAt = .now } } }
@@ -71,6 +75,7 @@ final class ArenaShared {
     init(settings: UserDefaults = .standard, forms: FormStore? = nil) {
         (self.settings, self.forms) = (settings, forms)
         simple = settings.object(forKey: "arenaSimple") as? Bool ?? true
+        namesLeft = settings.dictionary(forKey: "arenaNamesLeft") as? [String: [String]] ?? [:]
         drawer = DrawerMemory(settings: settings)
     }
 

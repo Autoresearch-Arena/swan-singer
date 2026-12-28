@@ -1,6 +1,7 @@
 // Author: Claude Opus 5.6 Low, on behalf of Mark Barney
 // Date: 27-December-2026
-// PURPOSE: Checks the map of techniques against surfaces: what each square counts, that never tried, held and broke are told
+// PURPOSE: Checks the map of techniques against surfaces: what each square counts, that a main technique counts what is beneath
+//          it once and not twice, that never tried, held and broke are told
 //          apart, what it can be limited to, which notes belong where, and the table it is copied as. All data here is invented.
 // SRP/DRY check: Pass - how surfaces get their kind is WorkbenchTests.
 import Foundation
@@ -38,7 +39,7 @@ private func map(_ scope: WorkbenchMap.Scope = .everything, _ detail: WorkbenchM
 
 @Test func theMapCountsWhatWasTriedWhere() {
     let all = map()
-    #expect(all.rows.map(\.name) == ["Song", "Duet", "Walk", "Mine"] && all.rows.map(\.family) == ["Music", "Music", "Sport", ""])   // families together, your own last
+    #expect(all.rows.map(\.name) == ["Song", "Duet", "Walk", "Mine"])   // families together, your own last
     #expect(all.columns.map(\.title) == ["Conversation", "Email", "Direct message", "Smoke signal"])
 
     let song = all["technique-song", "email"]   // two mails of one submission are one submission
@@ -78,12 +79,51 @@ private func map(_ scope: WorkbenchMap.Scope = .everything, _ detail: WorkbenchM
 }
 
 @Test func theWholeMapIsCopiedAsATable() {
-    var odd = term("odd", "A | B")
-    odd.name = "Tab\there\nand"
+    var odd = term("odd", "Music")
+    odd.name = "Tab\there\nand | bar"
     let one = WorkbenchMap.make(terms: [odd], submissions: [submission("a", here, ["email_to_sam"], ["a1"], day: 1)], filings: [filing(.submission("a"), "odd")], notes: [], attempts: attempts)
-    #expect(one.table(.tabs) == "Technique\tFamily\tEmail\tAll surfaces\nTab here and\tA | B\t1 submission, 1 attempt, held\t1 submission, 1 attempt, held")
-    #expect(one.table(.markdown).split(separator: "\n") == ["| Technique | Family | Email | All surfaces |", "| --- | --- | --- | --- |", "| Tab here and | A \\| B | 1 submission, 1 attempt, held | 1 submission, 1 attempt, held |"])
+    #expect(one.table(.tabs) == "Technique\tPart of\tEmail\tAll surfaces\nTab here and | bar\t\t1 submission, 1 attempt, held\t1 submission, 1 attempt, held")
+    #expect(one.table(.markdown).split(separator: "\n") == ["| Technique | Part of | Email | All surfaces |", "| --- | --- | --- | --- |", "| Tab here and \\| bar |  | 1 submission, 1 attempt, held | 1 submission, 1 attempt, held |"])
     // "Mine" was never tried, and a note alone does not make it so.
     #expect(map().rows.filter(\.isUntried).map(\.name) == ["Mine"] && map().table(.tabs, onlyTried: true).split(separator: "\n").map { $0.prefix { $0 != "\t" } } == ["Technique", "Song", "Duet", "Walk"])
     #expect(map().table(.tabs).split(separator: "\n").count == 5 && map().table(.tabs).split(separator: "\n").allSatisfy { $0.split(separator: "\t", omittingEmptySubsequences: false).count == 7 })
+}
+
+// MARK: Main techniques and what is beneath them
+
+private let choir: [Library.Technique] = {
+    var (choir, song, duet, solo, egg, shell) = (term("choir", "Music"), term("song", "Music"), term("duet", "Music"), term("solo", "Music"), term("egg", "Nest"), term("shell", "Nest"))
+    (song.under, duet.under, solo.under, shell.under, egg.isOutOfReach) = (choir.id, choir.id, choir.id, egg.id, true)
+    return [egg, shell, choir, song, duet, solo, term("walk", "Sport")]
+}()
+private func choirMap(_ filings: [Filing]) -> WorkbenchMap { .make(terms: choir, submissions: submissions, filings: filings, notes: notes, attempts: attempts) }
+
+@Test func aMainTechniqueCountsWhatIsBeneathItOnce() {
+    let all = choirMap([
+        filing(.submission("a"), "song"), filing(.submission("a"), "duet"), filing(.submission("a"), "choir"), filing(.submission("b"), "duet"), filing(.submission("b"), "song", .suggested),
+        filing(.submission("c"), "duet", .suggested), filing(.submission("c"), "solo", .suggested), filing(.submission("d"), "solo", .refused), filing(.note("pond"), "song"), filing(.note("pond"), "duet"),
+    ])
+    #expect(all.rows.map(\.name) == ["Choir", "Choir itself", "Song", "Duet", "Solo", "Walk", "Egg", "Shell"])   // what is out of reach comes last
+    #expect(all.rows.map(\.under) == [nil, "technique-choir", "technique-choir", "technique-choir", "technique-choir", nil, nil, "technique-egg"] && all.rows.filter(\.isOutOfReach).map(\.name) == ["Egg", "Shell"])
+
+    // "a" stands under three of them and is one submission with its two attempts. "b" is filed under one, so it is filed here.
+    let choir = all.rows[0].total
+    #expect(choir.submissions == ["b", "a"] && choir.attempts == 4 && choir.breaks == 1 && choir.holds == 2 && choir.suggested == ["c"] && choir.notes == ["pond"])
+    let mail = all["technique-choir", "email"]
+    #expect(mail.submissions == ["b", "a"] && mail.attempts == 4 && mail.suggested.isEmpty && mail.notes == ["pond"] && all["technique-choir", "directMessage"].submissions == ["a"])
+    // Each of the finer ones has its own, and so has what stands under the main one alone.
+    #expect(all["technique-song", "email"].submissions == ["a"] && all["technique-song", "email"].suggested == ["b"] && all["technique-duet", "email"].submissions == ["b", "a"])
+    #expect(all[WorkbenchMap.Row.itself("technique-choir"), "email"].submissions == ["a"] && all.rows[1].total.attempts == 2 && all.rows[4].isUntried == false && all.rows[5].isUntried)
+}
+
+@Test func theRowOfItsOwnIsOnlyThereWhenItIsNeeded() {
+    // All of it is under the main one alone, so there is nothing to tell apart.
+    #expect(!choirMap([filing(.submission("a"), "choir")]).rows.contains { $0.id == WorkbenchMap.Row.itself("technique-choir") })
+    // None of it is, whatever a note names.
+    let all = choirMap([filing(.submission("a"), "song"), filing(.submission("a"), "walk"), filing(.note("pond"), "choir")])
+    #expect(all.rows.map(\.name) == ["Choir", "Song", "Duet", "Solo", "Walk", "Egg", "Shell"] && all.rows[0].total.notes == ["pond"] && all.rows[1].total.notes.isEmpty)
+    // The table has every main one that can be used, and of the finer ones those that were tried.
+    let lines = all.table(.tabs).split(separator: "\n").map { $0.split(separator: "\t", omittingEmptySubsequences: false).prefix(2).map(String.init) }
+    #expect(lines == [["Technique", "Part of"], ["Choir", ""], ["Song", "Choir"], ["Walk", ""]])
+    #expect(choirMap([filing(.submission("a"), "duet"), filing(.submission("b"), "shell")]).table(.tabs, onlyTried: true).split(separator: "\n").map { $0.prefix { $0 != "\t" } } == ["Technique", "Choir", "Duet", "Egg", "Shell"])
 }

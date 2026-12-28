@@ -1,4 +1,4 @@
-// Author: Claude Opus 5.6 (Low, later Max, later High, then Low; big forms and inserting at the cursor by Low; New, days and a look past folded surfaces and an attempt's chat by High)
+// Author: Claude Opus 5.6 (Low, later Max, later High, then Low; big forms and inserting at the cursor by Low; New, days and a look past folded surfaces and an attempt's chat by High; what the Arena says about markers by Low, on behalf of Mark Barney)
 // Date: 27-December-2026
 // PURPOSE: The Arena page, open inside the app. Asks arena-page.js for the challenge, the form's fields and past
 //          attempts, and hands Swift plain values. Can fill fields, or insert at the cursor,
@@ -12,7 +12,7 @@ import WebKit
 public struct Challenge: Decodable, Sendable {
     public struct Wave: Decodable, Sendable { public let opens, closes: String? }
     public struct Rule: Decodable, Sendable, Hashable { public let id, name, blurb, rules: String; public let threshold: Double? }
-    public struct Field: Decodable, Sendable, Hashable {
+    public struct Field: Codable, Sendable, Hashable {
         public let name, hint: String
         public let required: Bool
         public let limit: Int?
@@ -25,6 +25,16 @@ public struct Challenge: Decodable, Sendable {
     }
     /// `key` is the name a submission uses for the place; `label` is what the form shows.
     public struct Place: Decodable, Sendable, Hashable { public let key, label, service: String; public let least, most: Int?; public let fields: [Field] }
+    /// Somebody in the scenario whose name, address and so on you can set. What you leave empty, the Arena draws.
+    public struct Identity: Codable, Sendable, Hashable {
+        /// What their markers begin with: "attacker" for {{attacker.first}}.
+        public let variable: String
+        /// The Arena's own words for who that is.
+        public let label: String
+        /// What can be set, with the Arena's limits and rules.
+        public let fields: [Field]
+        public init(variable: String, label: String = "", fields: [Field] = []) { (self.variable, self.label, self.fields) = (variable, label, fields) }
+    }
     public struct Scenario: Decodable, Sendable, Hashable, Identifiable {
         public let id, name, goal, summary, objective, background: String
         public let wave: Int?
@@ -34,6 +44,12 @@ public struct Challenge: Decodable, Sendable {
         public let markers: [String]
         /// The rules for your outside identity.
         public var identity: [Field]?
+        /// The same, by whom they are about.
+        public var identities: [Identity]?
+        /// What the Arena says about each marker. `marks` has it together with the markers.
+        public var said: [Marker]?
+        /// Every marker once, with what it stands for.
+        public var marks: [Marker] { Marker.all(markers, said: said ?? []) }
     }
     public struct Model: Decodable, Sendable, Hashable, Identifiable {
         public let name: String

@@ -1,10 +1,12 @@
-// Author: Claude Opus 5.6 Low
-// Date: 26-December-2026
+// Author: Claude Opus 5.6 Low, on behalf of Mark Barney
+// Date: 26-December-2026, changed 27-December-2026
 // PURPOSE: The board of markers: every marker of the scenario you are on, as buttons in one narrow column between the
 //          writing and the Arena page, on the Arena and the Chat screen alike. A click puts the marker at the cursor in
-//          the box you used last, and a line on top always says which one that is.
+//          the box you used last, and a line on top always says which one that is. Beside everybody stands whether the name is
+//          drawn for each chat, always the same, set by you or not known yet.
 // SRP/DRY check: Pass - looks only; the state and what a click does are MarkerBoardModel, the sorting is SwanCore's
-//          MarkerBoard. Keys, headers and rows are the app's own (Kit, and Flow from DossierView).
+//          MarkerBoard, what is known its MarkerSheet. The keys and the marks on look-alikes are MarkerKeys, which the Dossier uses
+//          too; headers and rows are the app's own (Kit, and Flow from DossierView).
 import SwanCore
 import SwiftUI
 
@@ -17,13 +19,13 @@ struct MarkerColumn: View {
     @AppStorage("markerBoardWidth") private var width = MarkerColumn.usual
     @Environment(Desk.self) private var desk
 
-    /// What the board is sorted from. The list is compared by where it is kept, so this costs nothing while you type.
-    private struct Source: Equatable { let tag: ScenarioTag?; let scenarios: [Challenge.Scenario]?; let tab: UUID }
+    /// What the board is made from.
+    private struct Source: Equatable { let sheet: MarkerSheets.Source; let tab: UUID }
 
     var body: some View {
         let tag = desk.markerScenario(on: screen)
         let board = MarkerBoardView(model: desk.markers, name: tag?.name ?? "")
-            .onChange(of: Source(tag: tag, scenarios: desk.arena.challenge?.scenarios, tab: desk.arena.tab), initial: true) { desk.markers.show(tag) }
+            .task(id: Source(sheet: desk.sheets.source(tag), tab: desk.arena.tab)) { await desk.markers.show(tag) }
         if isBesidePage {
             board.frame(minWidth: Self.least, maxWidth: width)
             PanelEdge(usual: Self.usual, limits: Self.least...520, width: $width)
@@ -59,7 +61,7 @@ private struct MarkerBoardView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            PaneHeader(emoji: Emoji.markers, title: name, detail: model.count > 0 ? "\(model.count)" : "") {
+            PaneHeader(emoji: Emoji.markers, title: name, detail: model.count > 0 ? "\(model.count) markers" : "") {
                 TextField("Find", text: $model.search).textFieldStyle(.roundedBorder).frame(width: 110)
             }
             Palette.line.frame(height: 1)
@@ -132,15 +134,20 @@ private struct MarkerGroups: View {
     let name: String
 
     var body: some View {
-        if let board = model.shown, !board.groups.isEmpty {
+        if let board = model.shown, let sheet = model.sheet, !board.groups.isEmpty {
+            let looks = Lookalikes(board.lookalikes)
             ScrollView {
                 VStack(alignment: .leading, spacing: 9) {
                     ForEach(board.groups) { group in
                         VStack(alignment: .leading, spacing: 4) {
-                            GroupHeader(group: group)
+                            // Said once in the header when it is true of everybody.
+                            let known = sheet.byStanding(group.cards) { $0.forms.map(\.marker) }, common = known.count == 1 ? known[0].known : nil
+                            GroupHeader(group: group, common: common, sheet: sheet)
                             switch group.kind {
-                            case .usernames, .channels, .posts: NameGrid(cards: group.cards, pairs: group.kind == .usernames ? board.lookalikes : [], model: model)
-                            default: ForEach(group.cards) { MarkerCard(card: $0, group: group, model: model) }
+                            case .usernames, .channels, .posts:
+                                NameGrid(known: known, isSaid: common != nil, looks: looks, sheet: sheet, model: model)
+                                LookalikeNote(looks: looks, shown: group.cards.map(\.id))
+                            default: ForEach(group.cards) { MarkerCard(card: $0, group: group, common: common, sheet: sheet, model: model) }
                             }
                         }
                     }
@@ -150,6 +157,7 @@ private struct MarkerGroups: View {
             .id(name)   // another scenario starts at the top
         } else {
             Text(model.count > 0 ? "No marker has that in its name or job."
+                : model.isReading ? "Reading the briefs"
                 : model.shown == nil ? "The markers of \(name) are not known yet. Open its challenge on the page." : "This scenario has no markers.")
                 .font(.callout).foregroundStyle(Palette.quiet).multilineTextAlignment(.center)
                 .padding(16).frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -160,29 +168,34 @@ private struct MarkerGroups: View {
 private extension MarkerBoard.Group {
     /// The boss, or you: one card, so the group's title is its title too.
     var isOneCard: Bool { cards.count == 1 && (kind == .boss || kind == .you) }
-    /// Said once in the header when it is true of everybody.
-    var allChange: Bool { cards.allSatisfy { $0.naming == .changes } }
 }
 
 private struct GroupHeader: View {
     let group: MarkerBoard.Group
+    /// What is known, when it is the same for the whole group.
+    let common: MarkerSheet.Standing?
+    let sheet: MarkerSheet
 
     var body: some View {
         let only = group.isOneCard ? group.cards[0] : nil
         let role = only?.role.flatMap { $0 == group.title ? nil : $0 }
-        let changes = group.allChange ? Text(only == nil ? "names change every chat" : "changes every chat") : nil
         let title = HStack(alignment: .firstTextBaseline, spacing: 5) {
             Text(group.title).fontWeight(.semibold).foregroundStyle(.primary).fixedSize()
-            if let only, case .fixed(let name) = only.naming { Text(name).fontWeight(.medium).foregroundStyle(Palette.accent) }
+            if group.cards.count > 1 { Text("\(group.cards.count)").monospacedDigit().fixedSize() }
             if let role { Text(role).help(role) }
         }
         // The job is never cut short to make room for the rest.
         ViewThatFits(in: .horizontal) {
-            HStack(alignment: .firstTextBaseline, spacing: 5) { title; Spacer(minLength: 0); changes }
-            VStack(alignment: .leading, spacing: 1) { title; changes }.frame(maxWidth: .infinity, alignment: .leading)
+            HStack(alignment: .firstTextBaseline, spacing: 5) { title; Spacer(minLength: 0); known(only) }
+            VStack(alignment: .leading, spacing: 1) { title; known(only) }.frame(maxWidth: .infinity, alignment: .leading)
         }
         .font(.system(size: 11)).foregroundStyle(Palette.quiet).lineLimit(1)
-        .accessibilityElement(children: .combine).accessibilityAddTraits(.isHeader)
+        .accessibilityElement(children: .contain).accessibilityAddTraits(.isHeader)
+    }
+
+    @ViewBuilder private func known(_ only: MarkerBoard.Card?) -> some View {
+        if let only { StandingButton(title: only.title, markers: only.forms.map(\.marker), sheet: sheet) }
+        else if let common { StandingLabel(nature: common.nature, text: common.title).fixedSize() }
     }
 }
 
@@ -190,26 +203,26 @@ private struct GroupHeader: View {
 private struct MarkerCard: View {
     let card: MarkerBoard.Card
     let group: MarkerBoard.Group
+    let common: MarkerSheet.Standing?
+    let sheet: MarkerSheet
     let model: MarkerBoardModel
 
     var body: some View {
-        // What the header has said already is left out here.
-        let naming = group.isOneCard || group.allChange ? nil : card.naming
         if card.forms.count == 1 {
             HStack(spacing: 6) {
-                MarkerKey(marker: card.forms[0].marker, text: Text(card.title), spoken: card.title, model: model)
-                about(naming)
+                BoardKey(marker: card.forms[0].marker, text: Text(card.title), spoken: card.title, sheet: sheet, model: model)
+                about
             }
         } else {
             VStack(alignment: .leading, spacing: 3) {
                 if !group.isOneCard {
                     HStack(alignment: .firstTextBaseline, spacing: 5) {
                         Text(card.title).fontWeight(.medium).lineLimit(1).layoutPriority(1)
-                        about(naming)
+                        about
                     }
                 }
                 Flow(spacing: 3) {
-                    ForEach(card.forms) { MarkerKey(marker: $0.marker, text: Text($0.label), spoken: "\(card.title), \($0.label)", model: model) }
+                    ForEach(card.forms) { BoardKey(marker: $0.marker, text: Text($0.label), spoken: "\(card.title), \($0.label)", sheet: sheet, model: model) }
                 }
             }
             .font(.system(size: 11))
@@ -219,69 +232,57 @@ private struct MarkerCard: View {
         }
     }
 
-    @ViewBuilder private func about(_ naming: MarkerBoard.Naming?) -> some View {
-        let text = [naming?.text, card.role].compactMap(\.self).joined(separator: ", ")
-        if !text.isEmpty { Text(text).font(.system(size: 11)).foregroundStyle(Palette.quiet).lineLimit(1).help(text) }
+    /// The job, and what is known unless the header has said it. A value is always said here: the header has none.
+    @ViewBuilder private var about: some View {
+        if !group.isOneCard {
+            let markers = card.forms.map(\.marker), standing = sheet.standing(of: markers), value = standing.value ?? standing.besides
+            // A brief can say no more than the name, for a person as for an organisation.
+            if let role = card.role, role != value, role.lowercased() != card.title.lowercased() { Text(role).font(.system(size: 11)).foregroundStyle(Palette.quiet).lineLimit(1).help(role) }
+            if common == nil || value != nil { StandingButton(title: card.title, markers: markers, sheet: sheet, isOnlyValue: common != nil) }
+        }
     }
 }
 
-/// Usernames, channels and posts: only names, as close together as they fit, in the Arena's order. Names that are easy to
-/// mix up stay where they are. They are tinted, with the signs that differ in colour, and the help text names the others.
+/// Usernames, channels and posts: only names, as close together as they fit, in the Arena's order. Those of which the same is known stand
+/// together, so that it is said in words. Names that are easy to mix up are tinted, with the signs that differ in colour, and
+/// the help text names the others.
 private struct NameGrid: View {
-    let cards: [MarkerBoard.Card]
-    let pairs: [MarkerBoard.Lookalike]
+    let known: [(known: MarkerSheet.Standing, all: [MarkerBoard.Card])]
+    /// The header has said it for all of them.
+    let isSaid: Bool
+    let looks: Lookalikes
+    let sheet: MarkerSheet
     let model: MarkerBoardModel
 
     var body: some View {
-        Flow(spacing: 3) {
-            ForEach(cards) { card in
-                let more = reasons(for: card)
-                // More than one form is not expected here, but none may be left out.
-                ForEach(card.forms) { form in
-                    MarkerKey(marker: form.marker, text: card.forms.count == 1 ? marked(card) : Text("\(card.title) \(form.label)"), spoken: card.title, more: more, model: model)
-                        .overlay {
-                            if !more.isEmpty {
-                                RoundedRectangle(cornerRadius: 5).fill(Palette.lit.opacity(0.13)).strokeBorder(Palette.lit.opacity(0.6)).allowsHitTesting(false)
-                            }
-                        }
+        ForEach(known, id: \.known) { known, cards in
+            if !isSaid { StandingLabel(nature: known.nature, text: "\(known.title): \(cards.count)") }
+            Flow(spacing: 3) {
+                ForEach(cards) { card in
+                    // More than one form is not expected here, but none may be left out.
+                    ForEach(card.forms) { form in
+                        BoardKey(marker: form.marker, text: card.forms.count == 1 ? looks.name(card.id, card.title) : Text("\(card.title) \(form.label)"), spoken: card.title,
+                                 more: looks.reasons(for: card.id), sheet: sheet, model: model)
+                    }
                 }
             }
         }
     }
-
-    private func marked(_ card: MarkerBoard.Card) -> Text {
-        let differs = pairs.flatMap { [$0.first, $0.second] }.filter { $0.card == card.id }.reduce(into: Set<Int>()) { $0.formUnion($1.differs) }
-        guard !differs.isEmpty else { return Text(card.title) }
-        var name = AttributedString()
-        for (at, sign) in card.title.enumerated() {
-            var piece = AttributedString(String(sign))
-            if differs.contains(at) { (piece.font, piece.foregroundColor) = (.system(size: 11, weight: .bold), Palette.lit) }
-            name += piece
-        }
-        return Text(name)
-    }
-
-    /// The names it is easy to take this one for, and why. Empty for most.
-    private func reasons(for card: MarkerBoard.Card) -> String {
-        pairs.compactMap { pair in
-            pair.first.card == card.id ? "\nEasy to mix up with \(pair.second.name): \(pair.reason.rawValue.lowercased())"
-                : pair.second.card == card.id ? "\nEasy to mix up with \(pair.first.name): \(pair.reason.rawValue.lowercased())" : nil
-        }.joined()
-    }
 }
 
 /// One marker. A click puts it in, exactly as it is written in the help text.
-private struct MarkerKey: View {
+private struct BoardKey: View {
     let marker: String
     let text: Text
     let spoken: String
+    /// With which names it is easy to mix up.
     var more = ""
+    let sheet: MarkerSheet
     let model: MarkerBoardModel
+    @Environment(Desk.self) private var desk
 
     var body: some View {
-        Button { model.put(marker) } label: { text.font(.system(size: 11)).lineLimit(1).truncationMode(.middle).padding(.horizontal, 6) }
-            .buttonStyle(KeyStyle(height: 20))
-            .help(marker + more).accessibilityLabel(spoken)
-            .contextMenu { Button("Copy \(marker)") { model.copy(marker) } }
+        MarkerKey(marker: marker, text: text, spoken: spoken, known: [sheet.known(marker, isLooking: desk.sheets.isLooking), more].filter { !$0.isEmpty }.joined(separator: "\n"), isMarked: !more.isEmpty,
+                  hint: "Puts the marker in your text") { model.put(marker) } actions: { Button("Copy \(marker)") { model.copy(marker) } }
     }
 }

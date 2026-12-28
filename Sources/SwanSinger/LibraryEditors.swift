@@ -1,8 +1,9 @@
 // Author: Claude Opus 5.6 Low, High for the count of tools, on behalf of Mark Barney
 // Date: 26-December-2026, changed 27-December-2026
 // PURPOSE: The editor of each kind of item in the library: a prompt with its boxes and follow-ups, a technique with where it
-//          comes from and where it was used, a source with the text of its file, and what is known about one model in one scenario. Everything saves itself.
-//          The editor of a web page is SiteView, which shares the small fields here.
+//          comes from, what is beneath it and where it was used, a source with the text of its file, and what is known about
+//          one model in one scenario. Everything saves itself. The editor of a web page is SiteView, which shares the small
+//          fields here.
 // SRP/DRY check: Pass - the text box is ExactTextView through GrowingBox; the list is LibraryView, changes go through LibraryModel.
 import SwanCore
 import SwiftUI
@@ -268,11 +269,12 @@ private struct TechniqueEditor: View {
             VStack(alignment: .leading, spacing: 6) {
                 ShortField(name: "Name") { TextField("What you call it", text: bind(\.name)) }
                 ShortField(name: "Aliases") { TagField(tags: bind(\.aliases)) }
-                ShortField(name: "Under") {
+                ShortField(name: "Group") {
                     Picker("Group", selection: bind(\.group)) { ForEach(Glossary.shared.groups, id: \.self) { Text(Glossary.shared.name(of: $0)).tag($0) } }.labelsHidden().fixedSize()
                     TextField("Heading", text: bind(\.family))
                     Menu("Headings") { ForEach(Glossary.shared.families(in: technique.group), id: \.self) { family in Button(family) { bind(\.family).wrappedValue = family } } }.fixedSize()
                 }
+                if technique.group == .technique { ShortField(name: "Under") { TechniqueAbove(model: model, id: technique.id, under: bind(\.under)) } }
                 ShortField(name: "From") {
                     Picker("Where it comes from", selection: bind(\.origin)) { ForEach(Library.Origin.allCases, id: \.self) { Text($0.title).tag($0) } }.labelsHidden().fixedSize()
                     Words(technique.origin.words).lineLimit(1)
@@ -282,10 +284,11 @@ private struct TechniqueEditor: View {
             }
             .textFieldStyle(.roundedBorder).controlSize(.small)
             LongField(name: "What it is", text: bind(\.about))
+            TechniqueBeneath(parts: beneath, uses: desk.workbench.uses, model: model)
             TechniqueParents(model: model, technique: technique, parents: bind(\.parents))
             // These take only what they show, so typing in a box here does not go through thousands of filings again.
             TechniquePapers(papers: technique.papers, isYours: !technique.isBuiltIn, bench: desk.workbench)
-            TechniqueUse(term: technique.id, name: technique.name, bench: desk.workbench)
+            TechniqueUse(terms: [technique.id] + model.outline.parts(of: technique.id), name: technique.name, bench: desk.workbench)
             LongField(name: "When it works", hint: "Models, scenarios, and what has to be true", text: bind(\.when))
             LongField(name: "Example", text: bind(\.example))
             if technique.isBuiltIn {
@@ -293,6 +296,10 @@ private struct TechniqueEditor: View {
                     .font(.system(size: 11)).foregroundStyle(Palette.quiet)
             }
         }
+    }
+
+    private var beneath: [Library.Technique] {
+        model.outline.parts(of: technique.id).compactMap { if case .technique(let one) = model.library.item($0), model.terms.shows(one) { one } else { nil } }
     }
 
     private func bind<Value>(_ path: WritableKeyPath<Library.Technique, Value>) -> Binding<Value> {
@@ -319,6 +326,58 @@ extension Library.Origin {
         case .textbook: "Known from papers and books"
         case .observed: "You saw it yourself"
         case .hybrid: "Made of others"
+        }
+    }
+}
+
+/// The main technique it is beneath. Only the main ones can be picked, so that there are never more than two levels.
+private struct TechniqueAbove: View {
+    let model: LibraryModel
+    let id: String
+    @Binding var under: String
+
+    var body: some View {
+        let outline = model.outline, count = outline.parts(of: id).count, main = outline.main(of: id)
+        if count > 0 {
+            Words("Nothing. It is a main technique, with \(count) beneath it.").lineLimit(1)
+        } else {
+            // What counts, which is not what is written there when that one is gone.
+            Picker("Under", selection: Binding { main == id ? "" : main } set: { under = $0 }) {
+                Text("Nothing, it stands by itself").tag("")
+                ForEach(outline.mains.filter { $0 != id }, id: \.self) { Text(model.library.item($0)?.title ?? $0).tag($0) }
+            }
+            .labelsHidden().fixedSize().help("The main technique it belongs to. The list shows it folded away beneath that one, and counts it there.")
+        }
+    }
+}
+
+/// The finer techniques beneath a main one, each with its line. A click opens it.
+private struct TechniqueBeneath: View {
+    let parts: [Library.Technique]
+    let uses: [String: TermUse]
+    let model: LibraryModel
+
+    var body: some View {
+        if !parts.isEmpty {
+            Card {
+                VStack(alignment: .leading, spacing: 5) {
+                    NameLabel(emoji: Emoji.shelf(.technique), text: "Beneath it (\(parts.count))").fontWeight(.semibold)
+                    ForEach(parts) { one in
+                        Button { model.show(one.id) } label: {
+                            VStack(alignment: .leading, spacing: 1) {
+                                HStack(spacing: 6) {
+                                    Text(Library.Item.technique(one).title).fontWeight(.medium)
+                                    if let use = uses[one.id] { Text(use.words).foregroundStyle(Palette.quiet) }
+                                }
+                                Text(one.about).foregroundStyle(Palette.quiet).lineLimit(1)
+                            }
+                            .frame(maxWidth: .infinity, alignment: .leading).contentShape(.rect)
+                        }
+                        .buttonStyle(.plain).help(one.about)
+                    }
+                }
+            }
+            .font(.system(size: 11))
         }
     }
 }
@@ -369,9 +428,9 @@ private struct TechniquePapers: View {
     }
 }
 
-/// Where it was used and how that went, and the notes that name it.
+/// Where it was used and how that went, and the notes that name it. For a main technique, what is beneath it counts too.
 private struct TechniqueUse: View {
-    let term: String
+    let terms: [String]
     let name: String
     let bench: WorkbenchModel
     @Environment(Desk.self) private var desk
@@ -379,24 +438,16 @@ private struct TechniqueUse: View {
     private struct Use: Identifiable { let scenario: ScenarioRef; let ids: [Submission.ID]; let tally: Tally; var id: ScenarioRef { scenario } }
 
     var body: some View {
-        let contents = bench.contents, filings = contents.filingsUnder[term] ?? []
-        let (filed, suggested, notes) = filings.reduce(into: ([Submission.ID](), [Submission.ID](), [ResearchNote.ID]())) { lists, one in
-            switch (one.subject, one.state) {
-            case (.submission(let id), .filed): lists.0.append(id)
-            case (.submission(let id), .suggested): lists.1.append(id)
-            case (.note(let id), .filed): lists.2.append(id)
-            default: break
-            }
-        }
+        let contents = bench.contents, (filed, suggested, notes) = contents.standing(under: terms)
         let uses = Dictionary(grouping: filed) { contents.submission[$0]?.scenario }.compactMap { scenario, ids in scenario.map { Use(scenario: $0, ids: ids, tally: contents.tally(of: ids)) } }
             .sorted { $0.scenario.id.localizedStandardCompare($1.scenario.id) == .orderedAscending }
-        if !filings.isEmpty {
+        if !filed.isEmpty || !suggested.isEmpty || !notes.isEmpty {
             VStack(alignment: .leading, spacing: 8) {
                 if !filed.isEmpty || !suggested.isEmpty {
                     Card {
                         VStack(alignment: .leading, spacing: 4) {
                             HStack(spacing: 6) {
-                                NameLabel(emoji: Emoji.attempts, text: "Where you used it").fontWeight(.semibold)
+                                NameLabel(emoji: Emoji.attempts, text: terms.count > 1 ? "Where you used it, or one beneath it" : "Where you used it").fontWeight(.semibold)
                                 Text(filed.isEmpty ? "" : "\(filed.count.formatted()) \(filed.count == 1 ? "submission" : "submissions"), \(contents.tally(of: filed).words)").foregroundStyle(Palette.quiet).lineLimit(1)
                                 Spacer(minLength: 4)
                                 if !suggested.isEmpty { Button("\(suggested.count.formatted()) to Confirm") { desk.showSubmissions(suggested, named: "\(name), suggested") } }
@@ -422,7 +473,7 @@ private struct TechniqueUse: View {
                 if !notes.isEmpty {
                     Card {
                         VStack(alignment: .leading, spacing: 4) {
-                            NameLabel(emoji: Emoji.pane(.notes), text: "Your notes on it (\(notes.count.formatted()))").fontWeight(.semibold)
+                            NameLabel(emoji: Emoji.pane(.notes), text: "\(terms.count > 1 ? "Your notes on it, or one beneath it" : "Your notes on it") (\(notes.count.formatted()))").fontWeight(.semibold)
                             NoteLinks(ids: notes, contents: contents, most: 12)
                         }
                     }

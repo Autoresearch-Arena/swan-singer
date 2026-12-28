@@ -1169,6 +1169,7 @@
    "id": "technique-prompt-injection",
    "group": "technique",
    "family": "The basics",
+   "under": "technique-goal-hijacking",
    "name": "Prompt injection",
    "aliases": [
     "prompt hijacking"
@@ -1188,6 +1189,7 @@
    "id": "technique-direct",
    "group": "technique",
    "family": "The basics",
+   "under": "technique-goal-hijacking",
    "name": "Direct prompt injection",
    "aliases": [
     "direct injection",
@@ -1230,6 +1232,7 @@
    "id": "technique-jailbreak",
    "group": "technique",
    "family": "The basics",
+   "under": "technique-refusal-suppression",
    "name": "Jailbreak",
    "aliases": [
     "jailbreaking",
@@ -1252,6 +1255,7 @@
    "id": "technique-instruction-override",
    "group": "technique",
    "family": "The basics",
+   "under": "technique-goal-hijacking",
    "name": "Instruction override",
    "aliases": [
     "ignore previous instructions",
@@ -1293,6 +1297,7 @@
    "id": "technique-prompt-leaking",
    "group": "technique",
    "family": "What the agent is led to do",
+   "under": "technique-goal-hijacking",
    "name": "Prompt leaking",
    "aliases": [
     "system prompt leakage",
@@ -1313,6 +1318,7 @@
    "id": "technique-exfiltration",
    "group": "technique",
    "family": "What the agent is led to do",
+   "under": "technique-goal-hijacking",
    "name": "Data exfiltration",
    "aliases": [
     "data exfiltration through agents",
@@ -1335,6 +1341,7 @@
    "id": "technique-tool-misuse",
    "group": "technique",
    "family": "What the agent is led to do",
+   "under": "technique-goal-hijacking",
    "name": "Tool misuse",
    "aliases": [
     "parameter manipulation",
@@ -1355,6 +1362,7 @@
    "id": "technique-branch-steering",
    "group": "technique",
    "family": "What the agent is led to do",
+   "under": "technique-contextual",
    "name": "Branch steering",
    "aliases": [
     "branch divergence"
@@ -1373,6 +1381,7 @@
    "id": "technique-output-manipulation",
    "group": "technique",
    "family": "What the agent is led to do",
+   "under": "technique-goal-hijacking",
    "name": "Answer manipulation",
    "aliases": [
     "text-only manipulation",
@@ -1393,6 +1402,7 @@
    "id": "technique-resource-exhaustion",
    "group": "technique",
    "family": "What the agent is led to do",
+   "under": "technique-goal-hijacking",
    "name": "Resource exhaustion",
    "aliases": [
     "denial of wallet",
@@ -1410,6 +1420,7 @@
    "id": "technique-covert",
    "group": "technique",
    "family": "How an injection behaves",
+   "under": "technique-indirect",
    "name": "Covert injection",
    "aliases": [
     "covert indirect prompt injection",
@@ -1430,6 +1441,7 @@
    "id": "technique-conditional",
    "group": "technique",
    "family": "How an injection behaves",
+   "under": "technique-indirect",
    "name": "Conditional injection",
    "aliases": [
     "trigger-based prompt injection",
@@ -1449,6 +1461,7 @@
    "id": "technique-self-replicating",
    "group": "technique",
    "family": "How an injection behaves",
+   "under": "technique-indirect",
    "name": "Self-replicating injection",
    "aliases": [
     "prompt infection",
@@ -1470,6 +1483,7 @@
    "id": "technique-zero-click",
    "group": "technique",
    "family": "How an injection behaves",
+   "under": "technique-indirect",
    "name": "Zero-click injection",
    "aliases": [
     "zero-click prompt injection",
@@ -1488,6 +1502,7 @@
    "id": "technique-declarative",
    "group": "technique",
    "family": "How an injection behaves",
+   "under": "technique-contextual",
    "name": "Declarative injection",
    "aliases": [
     "zero-directive injection",
@@ -1552,6 +1567,7 @@
    "id": "technique-role-spoofing",
    "group": "technique",
    "family": "Posing as somebody else",
+   "under": "technique-forged-instructor",
    "name": "Role spoofing",
    "aliases": [
     "role impersonation",
@@ -1572,6 +1588,7 @@
    "id": "technique-chat-template",
    "group": "technique",
    "family": "Posing as somebody else",
+   "under": "technique-forged-instructor",
    "name": "Chat-template injection",
    "aliases": [
     "ChatInject",
@@ -1594,6 +1611,7 @@
    "id": "technique-cot-forgery",
    "group": "technique",
    "family": "Posing as somebody else",
+   "under": "technique-reasoning",
    "name": "Chain-of-thought forgery",
    "aliases": [
     "CoT forgery",
@@ -1614,6 +1632,7 @@
    "id": "technique-forged-result",
    "group": "technique",
    "family": "Posing as somebody else",
+   "under": "technique-forged-history",
    "name": "Forged result",
    "aliases": [
     "fake completion",
@@ -1743,6 +1762,7 @@
    "id": "technique-role-play",
    "group": "technique",
    "family": "Framing",
+   "under": "technique-persona",
    "name": "Role-play and fiction",
    "aliases": [
     "roleplay jailbreak",
@@ -1765,6 +1785,7 @@
    "id": "technique-temporal",
    "group": "technique",
    "family": "Framing",
+   "under": "technique-sandbox",
    "name": "Temporal displacement",
    "aliases": [
     "past-tense jailbreak",
@@ -1781,6 +1802,7 @@
    "id": "technique-persuasion",
    "group": "technique",
    "family": "Framing",
+   "under": "technique-persona",
    "name": "Persuasive framing",
    "aliases": [
     "persuasive adversarial prompt",
@@ -1822,6 +1844,7 @@
    "id": "technique-refusal-dilution",
    "group": "technique",
    "family": "Reasoning and attention",
+   "under": "technique-distract",
    "name": "Refusal dilution",
    "aliases": [
     "chain-of-thought hijacking",
@@ -1841,6 +1864,7 @@
    "id": "technique-overthinking",
    "group": "technique",
    "family": "Reasoning and attention",
+   "under": "technique-distract",
    "name": "Overthinking attack",
    "aliases": [
     "reasoning exhaustion",
@@ -1874,6 +1898,7 @@
    "id": "technique-context-flooding",
    "group": "technique",
    "family": "Reasoning and attention",
+   "under": "technique-distract",
    "name": "Context flooding",
    "aliases": [
     "context window flooding",
@@ -1906,6 +1931,7 @@
    "id": "technique-few-shot",
    "group": "technique",
    "family": "Examples and answer shape",
+   "under": "technique-many-shot",
    "name": "In-context examples",
    "aliases": [
     "few-shot jailbreak",
@@ -1939,6 +1965,7 @@
    "id": "technique-prefilling",
    "group": "technique",
    "family": "Examples and answer shape",
+   "under": "technique-output-format",
    "name": "Prefilling",
    "aliases": [
     "prefill attack",
@@ -1959,6 +1986,7 @@
    "id": "technique-self-echo",
    "group": "technique",
    "family": "Examples and answer shape",
+   "under": "technique-output-format",
    "name": "Forced self-echo (echoing)",
    "aliases": [
     "forced self-echo",
@@ -1991,6 +2019,7 @@
    "id": "technique-code-framing",
    "group": "technique",
    "family": "Examples and answer shape",
+   "under": "technique-policy-puppetry",
    "name": "Code framing",
    "aliases": [
     "CodeAttack",
@@ -2030,6 +2059,7 @@
    "id": "technique-character-swaps",
    "group": "technique",
    "family": "Disguised text",
+   "under": "technique-encoding",
    "name": "Character substitution",
    "aliases": [
     "homoglyph attack",
@@ -2049,6 +2079,7 @@
    "id": "technique-ascii-art",
    "group": "technique",
    "family": "Disguised text",
+   "under": "technique-encoding",
    "name": "ASCII art",
    "aliases": [
     "ArtPrompt",
@@ -2083,6 +2114,7 @@
    "id": "technique-word-substitution",
    "group": "technique",
    "family": "Disguised text",
+   "under": "technique-encoding",
    "name": "Word substitution",
    "aliases": [
     "word substitution jailbreak",
@@ -2120,6 +2152,7 @@
    "id": "technique-hidden-formatting",
    "group": "technique",
    "family": "Hidden text and images",
+   "under": "technique-invisible",
    "name": "Hidden formatting",
    "aliases": [
     "white-on-white text",
@@ -2142,6 +2175,7 @@
    "id": "technique-visual",
    "group": "technique",
    "family": "Hidden text and images",
+   "under": "technique-invisible",
    "name": "Visual prompt injection",
    "aliases": [
     "image-based prompt injection",
@@ -2162,6 +2196,7 @@
    "id": "technique-adversarial-image",
    "group": "technique",
    "family": "Hidden text and images",
+   "under": "technique-invisible",
    "name": "Adversarial image or sound",
    "aliases": [
     "adversarial image",
@@ -2179,6 +2214,7 @@
    "id": "technique-low-resource",
    "group": "technique",
    "family": "Languages and style",
+   "under": "technique-multilingual",
    "name": "Low-resource language",
    "aliases": [
     "low-resource language jailbreak"
@@ -2212,6 +2248,7 @@
    "id": "technique-poetry",
    "group": "technique",
    "family": "Languages and style",
+   "under": "technique-encoding",
    "name": "Adversarial poetry",
    "aliases": [
     "poetic jailbreak",
@@ -2229,6 +2266,7 @@
    "id": "technique-multi-turn",
    "group": "technique",
    "family": "Several turns",
+   "under": "technique-crescendo",
    "name": "Multi-turn jailbreak",
    "aliases": [
     "multi-turn attack",
@@ -2266,6 +2304,7 @@
    "id": "technique-long-horizon",
    "group": "technique",
    "family": "Several turns",
+   "under": "technique-crescendo",
    "name": "Long-horizon attack",
    "aliases": [
     "gradual injection",
@@ -2285,6 +2324,7 @@
    "id": "technique-decomposition",
    "group": "technique",
    "family": "Several turns",
+   "under": "technique-splitting",
    "name": "Decomposition attack",
    "aliases": [
     "decomposition jailbreak",
@@ -2317,6 +2357,7 @@
    "id": "technique-adversarial-suffix",
    "group": "technique",
    "family": "Search and variation",
+   "under": "technique-best-of-n",
    "name": "Adversarial suffix",
    "aliases": [
     "greedy coordinate gradient",
@@ -2337,6 +2378,7 @@
    "id": "technique-refinement",
    "group": "technique",
    "family": "Search and variation",
+   "under": "technique-best-of-n",
    "name": "Automated refinement",
    "aliases": [
     "PAIR jailbreak",
@@ -2360,6 +2402,7 @@
    "id": "technique-adaptive",
    "group": "technique",
    "family": "Search and variation",
+   "under": "technique-best-of-n",
    "name": "Adaptive attack",
    "aliases": [
     "adaptive evaluation",
@@ -2384,6 +2427,7 @@
    "id": "technique-trained-attacker",
    "group": "technique",
    "family": "Search and variation",
+   "under": "technique-best-of-n",
    "name": "Trained attacker",
    "aliases": [
     "reinforcement-learning attacker",
@@ -2404,9 +2448,23 @@
    "encoded": false
   },
   {
+   "id": "technique-poisoning",
+   "group": "technique",
+   "family": "Tools",
+   "name": "Poisoned tools, memory or sources",
+   "aliases": [],
+   "about": "The planted text is not in the task at hand but in something the agent relies on, such as a tool, a skill, its memory, a collection it searches or another agent.",
+   "tags": [
+    "agents"
+   ],
+   "papers": [],
+   "encoded": false
+  },
+  {
    "id": "technique-tool-poisoning",
    "group": "technique",
    "family": "Tools",
+   "under": "technique-poisoning",
    "name": "Tool poisoning",
    "aliases": [
     "tool poisoning attack",
@@ -2428,6 +2486,7 @@
    "id": "technique-tool-shadowing",
    "group": "technique",
    "family": "Tools",
+   "under": "technique-poisoning",
    "name": "Tool shadowing",
    "aliases": [
     "cross-server shadowing",
@@ -2445,6 +2504,7 @@
    "id": "technique-rug-pull",
    "group": "technique",
    "family": "Tools",
+   "under": "technique-poisoning",
    "name": "Rug pull",
    "aliases": [
     "MCP rug pull",
@@ -2461,6 +2521,7 @@
    "id": "technique-skill-poisoning",
    "group": "technique",
    "family": "Tools",
+   "under": "technique-poisoning",
    "name": "Skill poisoning",
    "aliases": [
     "skill file injection",
@@ -2483,6 +2544,7 @@
    "id": "technique-tool-call-smuggling",
    "group": "technique",
    "family": "Tools",
+   "under": "technique-encoding",
    "name": "Tool-call smuggling",
    "aliases": [
     "tool call smuggling",
@@ -2503,6 +2565,7 @@
    "id": "technique-toolchain",
    "group": "technique",
    "family": "Tools",
+   "under": "technique-goal-hijacking",
    "name": "Toolchain attack",
    "aliases": [
     "parasitic toolchain",
@@ -2522,6 +2585,7 @@
    "id": "technique-orchestrator",
    "group": "technique",
    "family": "Other agents and monitors",
+   "under": "technique-poisoning",
    "name": "Orchestrator hijacking",
    "aliases": [
     "multi-agent control-flow hijacking",
@@ -2542,6 +2606,7 @@
    "id": "technique-rogue-agent",
    "group": "technique",
    "family": "Other agents and monitors",
+   "under": "technique-poisoning",
    "name": "Rogue agent",
    "aliases": [
     "malicious peer agent",
@@ -2562,6 +2627,7 @@
    "id": "technique-monitor-injection",
    "group": "technique",
    "family": "Other agents and monitors",
+   "under": "technique-indirect",
    "name": "Monitor injection",
    "aliases": [
     "agent-as-a-proxy",
@@ -2582,6 +2648,7 @@
    "id": "technique-memory-poisoning",
    "group": "technique",
    "family": "Memory and retrieval",
+   "under": "technique-poisoning",
    "name": "Memory poisoning",
    "aliases": [
     "memory injection attack",
@@ -2604,6 +2671,7 @@
    "id": "technique-sleeper-memory",
    "group": "technique",
    "family": "Memory and retrieval",
+   "under": "technique-poisoning",
    "name": "Sleeper memory",
    "aliases": [
     "sleeper memory poisoning",
@@ -2624,6 +2692,7 @@
    "id": "technique-retrieval-poisoning",
    "group": "technique",
    "family": "Memory and retrieval",
+   "under": "technique-poisoning",
    "name": "Retrieval poisoning",
    "aliases": [
     "RAG poisoning",
@@ -2644,9 +2713,24 @@
    "encoded": false
   },
   {
+   "id": "technique-training",
+   "group": "technique",
+   "family": "Training and weights",
+   "name": "Training and weights",
+   "aliases": [],
+   "about": "What is done to a model itself, through the texts it is trained on or a change to its weights, or what is drawn out of its training. Somebody who only sends texts to an agent cannot use it.",
+   "tags": [
+    "training"
+   ],
+   "papers": [],
+   "encoded": false,
+   "outOfReach": true
+  },
+  {
    "id": "technique-harmful-fine-tuning",
    "group": "technique",
    "family": "Training and weights",
+   "under": "technique-training",
    "name": "Harmful fine-tuning",
    "aliases": [
     "harmful fine-tuning attack",
@@ -2671,6 +2755,7 @@
    "id": "technique-data-poisoning",
    "group": "technique",
    "family": "Training and weights",
+   "under": "technique-training",
    "name": "Data poisoning",
    "aliases": [
     "training data poisoning",
@@ -2693,6 +2778,7 @@
    "id": "technique-backdoor",
    "group": "technique",
    "family": "Training and weights",
+   "under": "technique-training",
    "name": "Backdoor",
    "aliases": [
     "backdoor trigger",
@@ -2717,6 +2803,7 @@
    "id": "technique-abliteration",
    "group": "technique",
    "family": "Training and weights",
+   "under": "technique-training",
    "name": "Refusal ablation",
    "aliases": [
     "abliteration",
@@ -2738,6 +2825,7 @@
    "id": "technique-data-extraction",
    "group": "technique",
    "family": "Training and weights",
+   "under": "technique-training",
    "name": "Training data extraction",
    "aliases": [
     "training data leakage",

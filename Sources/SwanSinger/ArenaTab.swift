@@ -152,7 +152,8 @@ extension ArenaModel {
         await lookNow()
         if series?.isGoing == true { return "A series is still being sent from this tab." }
         if glance?.running == true { return "A run is still going in this tab." }
-        if drafts.values.contains(where: { !$0.isEmpty }) || hasReplaced { return "This tab has text that is not on the page yet." }
+        if drafts.values.contains(where: { !$0.isEmpty }) { return "This tab has text that is not on the page yet." }
+        if hasReplaced { return "This tab still keeps a text you typed that another one replaced. The bar above the form has it." }
         if arrival?.texts.isEmpty == false { return "This tab holds text that is not back on its page yet." }
         if !keeping.waiting.isEmpty { return "This tab keeps text from before that is not on its page." }
         if unfinished != nil { return "A past attempt is only partly back in this tab." }

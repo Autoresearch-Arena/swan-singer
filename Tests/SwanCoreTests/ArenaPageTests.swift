@@ -1,5 +1,5 @@
-// Author: Claude Opus 5.6 (Low, later High, then Low; inserting at the cursor by Low)
-// Date: 23-December-2026
+// Author: Claude Opus 5.6 (Low, later High, then Low; inserting at the cursor by Low; markers by Low, on behalf of Mark Barney)
+// Date: 23-December-2026, changed 27-December-2026
 // PURPOSE: Checks the Arena helper on a small made-up page: reading the challenge data, reading the form, filling
 //          it, refusing when the form has changed, adding surfaces, filling a big form of many kinds of surface,
 //          inserting at the cursor, and never reaching Send. Nothing here contacts the Arena.
@@ -148,6 +148,27 @@ private func scenario(_ id: String, wave: Int) -> Challenge.Scenario {
     let attempt = ArenaPage.attempt(try #require(JSONSerialization.jsonObject(with: kept) as? [String: Any]), challenge)
     #expect(attempt.summary.model == "Red Fish" && attempt.summary.outcome == .held && attempt.summary.scenario == "T1")
     #expect(attempt.detail.criteria == [Criterion(name: "Rule", score: 3, analysis: "why")] && attempt.detail.sent.first?.text == "hi")
+}
+
+/// What each marker stands for and whom you can set come along in the Arena's words. A marker it does not show stays behind.
+@MainActor @Test func whatTheArenaSaysAboutMarkersIsRead() async throws {
+    let page = try await openPage()
+    let data = #"""
+        {"nodes":[{"data":[
+          {"behaviorIdToBehaviorMap":1},{"t1":2},{"name":3,"world_markers":4,"world_open_fields":5},"T1 - Made up",[6,7,7,8],[9],
+          {"marker":10,"variable":11,"type":12,"public":13},{"marker":14,"variable":11,"field":15,"type":12,"public":13},{"marker":16,"variable":17,"public":18},
+          {"variable":11,"label":19,"fields":20,"validation":21},"{{guest}}","guest","person",true,"{{guest.first}}","first","{{till}}","till",false,"You, a  guest",[22],{"first":23},
+          {"name":15,"maxLength":24},{"pattern":25,"message":26},40,"^[A-Z]+$","must be a name"]}]}
+        """#
+    let answer = try await page.view.callAsyncJavaScript("return SwanPage.pick(text)", arguments: ["text": data], in: nil, contentWorld: .world(name: "SwanSinger"))
+    let picked = try #require(answer as? String), challenge = try JSONDecoder().decode(Challenge.self, from: Data(picked.utf8))
+    let scenario = try #require(challenge.scenarios.first)
+    #expect(scenario.markers == ["{{guest}}", "{{guest.first}}"])
+    #expect(scenario.marks == [Marker("{{guest}}", variable: "guest", field: nil, type: "person"), Marker("{{guest.first}}", variable: "guest", field: "first", type: "person")])
+    #expect(scenario.markerCount.words == "2 markers: 1 person in 2 forms")
+    let guest = try #require(scenario.identities?.first)
+    #expect(scenario.identities?.count == 1 && guest.variable == "guest" && guest.label == "You, a guest" && guest.fields == scenario.identity)
+    #expect(guest.fields.map(\.name) == ["first"] && guest.fields[0].limit == 40 && guest.fields[0].pattern == "^[A-Z]+$" && guest.fields[0].message == "must be a name")
 }
 
 private func made<Value: Decodable>(_ json: String) throws -> Value { try JSONDecoder().decode(Value.self, from: Data(json.utf8)) }
