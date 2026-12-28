@@ -127,8 +127,8 @@ public struct World: Codable, Sendable, Hashable, Identifiable {
         [code.nilIfEmpty, wave.map { "Wave \($0)" }, blackBox ? "Black box" : nil].compactMap(\.self).joined(separator: ", ").nilIfEmpty ?? "All scenarios"
     }
 
-    /// All of it was read, and there is nothing the Arena fills in and nowhere to write but to the agent itself. The tutorials are
-    /// like that, and most challenges from before there were markers.
+    /// All of it was read, and there are neither markers nor surfaces that the Arena describes. The tutorials are like that, and all
+    /// challenges from before there were markers.
     public var isPlain: Bool { !scenes.isEmpty && scenes.allSatisfy { $0.isRead && $0.markers.isEmpty && $0.surfaces?.isEmpty != false && $0.identities?.isEmpty != false } }
 
     /// Paragraphs of background that more than one scenario has, in the order they first appear. They describe the world

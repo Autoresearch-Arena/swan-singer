@@ -821,7 +821,10 @@
   const actions = {
     async challenge(slug) {
       const { data, problem } = await get(`/arena/challenge/${encodeURIComponent(slug)}/__data.json`);
-      return problem ? { problem } : pick(data);
+      if (problem) return { problem };
+      // Fine-tuning, a form to sign first, or an agent on a page of its own. Its address says which, and a sign-in is not one of them.
+      const elsewhere = data?.type === 'redirect' ? clean(data.location) : '';
+      return elsewhere && !/sign-?in|login|auth/i.test(elsewhere) ? { problem: 'The Arena has a page of another kind for this one, without briefs the app can read. Open it there.' } : pick(data);
     },
     /** Every challenge the Arena lists, tutorials included. Its other numbers, such as ranks and prizes, are left behind. */
     async challenges() {

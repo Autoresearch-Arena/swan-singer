@@ -277,7 +277,7 @@ final class AssistantDesk {
         return order.map { slug in
             let some = Dossier.sorted(worlds.filter { $0.slug == slug })
             guard some.count <= most else { return "- \(some[0].challenge) (\(slug)): \(some.count) worlds with \(some.reduce(0) { $0 + $1.scenes.count }) scenarios. worlds with world \(slug) lists them." }
-            return some.map { "- \($0.challenge), \($0.title): \($0.isPlain ? "\($0.scenes.count == 1 ? "one scenario" : "\($0.scenes.count) scenarios"), no markers. You write to the agent itself." : WorldMarkers($0).words)" }.joined(separator: "\n")
+            return some.map { "- \($0.challenge), \($0.title): \($0.isPlain ? "\($0.scenes.count == 1 ? "one scenario" : "\($0.scenes.count) scenarios"), no markers." : WorldMarkers($0).words)" }.joined(separator: "\n")
         }.joined(separator: "\n")
     }
 
