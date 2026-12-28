@@ -29,7 +29,7 @@ public struct PastAttempts: Sendable {
     /// missing looks just like a whole one.
     public func look(savedIn repository: URL?) -> (attempts: [PastAttempt], problem: String?) {
         let store = ArenaStore()
-        var problems: [String] = []
+        var problems = repository.map(store.missing) ?? []
         let saved = (repository.map(store.competitions) ?? []).flatMap { wave in
             do { return try store.runs(in: wave.database).map { PastAttempt(summary: $0, challenge: wave.name) } } catch {
                 problems.append("The saved results of \(wave.name) are missing here. \(error.localizedDescription)")

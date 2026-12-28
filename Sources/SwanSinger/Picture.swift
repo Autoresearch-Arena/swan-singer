@@ -30,6 +30,7 @@ enum Picture {
         app.appearance = NSAppearance(named: words[4] == "dark" ? .darkAqua : .aqua)
         let desk = Desk()
         if let screen { desk.screen = screen }
+        desk.challenges.use(ChallengeShelf.home)
         pose(desk)
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: width, height: height), styleMask: [.titled, .resizable], backing: .buffered, defer: false)
         let host = NSHostingView(rootView: Group { if setup { SetupView(desk: desk) } else { RootView(desk: desk) } })

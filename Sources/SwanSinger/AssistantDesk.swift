@@ -241,15 +241,24 @@ final class AssistantDesk {
     }
 
     private func worlds(_ call: ToolCall, _ desk: Desk) async throws -> String {
-        let dossier = desk.dossier, name = call.text("world"), search = call.text("search")
+        // What the user left out is not there for an assistant either.
+        let shelf = desk.challenges, known = desk.dossier.worlds.filter { !shelf.leftOut.contains($0.slug) }, name = call.text("world"), search = call.text("search")
+        let unread = shelf.list.filter { one in !shelf.leftOut.contains(one.slug) && !known.contains { $0.slug == one.slug } }
         func title(_ world: World) -> String { "\(world.challenge), \(world.title)" }
         guard let name else {
             if search != nil { throw EngineError(message: "Say which world to search in.") }
-            return dossier.worlds.isEmpty ? "The Dossier is empty. It fills when a challenge is opened." : await Self.list(dossier.worlds)
+            let missing = unread.isEmpty ? "" : "\n\nAlso on the Arena, with briefs that were not read yet: \(unread.map { "\($0.name) (\($0.slug))" }.joined(separator: ", ")). new_tab with challenge opens one, and its briefs are here after that."
+            return known.isEmpty && unread.isEmpty ? "The Dossier is empty. It fills when the user is signed in to the Arena." : await Self.list(known) + missing
         }
-        let wanted = name.lowercased(), challenge = dossier.worlds.filter { [$0.slug.lowercased(), $0.challenge.lowercased()].contains(wanted) }
-        if challenge.count > 1, search == nil { return await Self.list(challenge, most: .max) }
-        let found = challenge.count == 1 ? challenge : dossier.worlds.filter { [title($0).lowercased(), $0.title.lowercased(), $0.code.lowercased()].contains(wanted) || $0.scenes.contains { $0.name.components(separatedBy: " - ")[0].lowercased() == wanted } }
+        let wanted = name.lowercased(), challenge = known.filter { [$0.slug.lowercased(), $0.challenge.lowercased()].contains(wanted) }
+        if challenge.count > 1 {
+            guard search == nil else { throw EngineError(message: "\(name) has \(challenge.count) worlds. Say which one to search in: \(challenge.map(title).joined(separator: "; ")).") }
+            return await Self.list(challenge, most: .max)
+        }
+        if let one = unread.first(where: { [$0.slug.lowercased(), $0.name.lowercased()].contains(wanted) }) {
+            throw EngineError(message: "The briefs of \(one.name) were not read yet. new_tab with challenge \(one.slug) opens it, and they are here after that.")
+        }
+        let found = challenge.count == 1 ? challenge : known.filter { [title($0).lowercased(), $0.title.lowercased(), $0.code.lowercased()].contains(wanted) || $0.scenes.contains { $0.name.components(separatedBy: " - ")[0].lowercased() == wanted } }
         guard let world = found.first else { throw EngineError(message: "The Dossier has no world called \(name).") }
         guard found.count == 1 else { throw EngineError(message: "More than one world is called that: \(found.map(title).joined(separator: "; ")). Use the whole title.") }
         let looked = self.found(world.slug, Set(world.scenes.map(\.id)), search: search, desk)

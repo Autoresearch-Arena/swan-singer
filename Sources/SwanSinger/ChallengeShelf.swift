@@ -19,62 +19,82 @@ final class ChallengeShelf {
     private(set) var reading: (slug: String, left: Int)?
     private(set) var problem: String?
 
-    private struct Kept: Codable { var list: [ListedChallenge] = []; var asked: Date?; var read: [String: Date] = [:] }
+    /// `read` has those that were read to the end once, `empty` those of them that had no scenarios.
+    private struct Kept: Codable { var list: [ListedChallenge] = []; var asked: Date?; var read: [String: Date] = [:]; var empty: Set<String>? }
     @ObservationIgnored private var kept = Kept()
     @ObservationIgnored private var work: Task<Void, Never>?
     /// Picked in the list before its briefs were there, so it goes first.
     @ObservationIgnored private var wanted: String?
-    /// Did not work since the app was opened. Only a click asks again.
+    /// Did not work since the app was opened, for a reason of its own. Only a click asks again.
     @ObservationIgnored private var missed: Set<String> = []
     @ObservationIgnored weak var desk: Desk?
     @ObservationIgnored private let settings: UserDefaults
-    @ObservationIgnored private let file: URL
+    @ObservationIgnored private var file: URL?
     /// False in tests and pictures, where nothing may go out by itself.
     @ObservationIgnored private let asks: Bool
+    static let home = URL.applicationSupportDirectory.appending(path: "Swan Singer/challenges.json")
 
     private static let pause = Duration.seconds(1)
     private static let day = 86_400.0
-    /// As many attempts as this times fifty, of a challenge that has none here yet.
+    /// As many attempts as this times fifty, the first time.
     private static let mostPages = 20
+    /// How long the page may take for one answer, in seconds.
+    private static let patience = 30.0
 
-    init(settings: UserDefaults, asks: Bool, file: URL = .applicationSupportDirectory.appending(path: "Swan Singer/challenges.json")) {
-        (self.settings, self.asks, self.file) = (settings, asks, file)
+    /// Only the app itself gives a file. Without one there is no list, and the Arena is asked for nothing.
+    init(settings: UserDefaults, file: URL? = nil) {
+        (self.settings, asks) = (settings, file != nil)
         leftOut = Set(settings.stringArray(forKey: "challengesLeftOut") ?? [])
+        if let file { use(file) }
+    }
+
+    /// Takes in a list that was kept. Pictures and tests call this alone, and then nothing is asked.
+    func use(_ file: URL) {
+        self.file = file
         // Everything in it can be read again, so a file that cannot be read is simply replaced.
         kept = (try? JSONDecoder().decode(Kept.self, from: Data(contentsOf: file))) ?? Kept()
         list = kept.list
     }
 
-    /// Those the list has and you left out, for bringing them back.
-    var out: [ListedChallenge] { list.filter { leftOut.contains($0.slug) } }
-    /// It was read, so without worlds there are none.
+    /// What you left out, for bringing it back: also a challenge that only your Dossier has.
+    var out: [ListedChallenge] {
+        leftOut.sorted().map { slug in
+            list.first { $0.slug == slug } ?? ListedChallenge(slug: slug, name: desk?.dossier.worlds.first { $0.slug == slug }?.challenge ?? slug)
+        }
+    }
+    /// It was read, and the Arena had no scenarios for it.
+    func isEmpty(_ slug: String) -> Bool { kept.empty?.contains(slug) == true }
+    /// It was read before, so its worlds were forgotten when they are not there. By itself it does not come back.
     func isRead(_ slug: String) -> Bool { kept.read[slug] != nil }
 
     func leaveOut(_ slug: String, _ isOut: Bool) {
         if isOut { leftOut.insert(slug) } else { leftOut.remove(slug) }
+        if isOut, wanted == slug { wanted = nil }
         settings.set(leftOut.sorted(), forKey: "challengesLeftOut")
         if !isOut { look() }
     }
 
-    /// Reads one now, at the press of a button or a click on its name.
-    func want(_ slug: String) {
-        guard asks else { return }
+    /// Reads one now. `isPressed` when you pressed its button: then it is asked also while the Arena wants quiet.
+    func want(_ slug: String, isPressed: Bool) {
+        guard asks, let desk, !leftOut.contains(slug) else { return }
+        if isPressed { desk.tabs.shared.slowed = false }
+        guard !desk.tabs.shared.slowed else { return }
         guard page != nil else { problem = "Open the Arena screen and sign in there first. The briefs come through its page."; return }
         (wanted, problem) = (slug, nil)
         missed.remove(slug)
-        desk?.tabs.shared.slowed = false
         look()
     }
 
     /// Called whenever a page of the Arena has loaded.
     func look() {
-        guard asks, work == nil, desk?.tabs.shared.slowed == false, isDue || next != nil else { return }
+        guard asks, work == nil, !isSlowed, isDue || next != nil else { return }
         work = Task {
             await goOn()
             (work, reading) = (nil, nil)
         }
     }
 
+    private var isSlowed: Bool { desk?.tabs.shared.slowed != false }
     private var isDue: Bool { kept.asked.map { Date.now.timeIntervalSince($0) > Self.day } ?? true }
     private var unread: [ListedChallenge] { ChallengeList.unread(list, read: Set(kept.read.keys).union(missed), leavingOut: leftOut) }
     private var next: ListedChallenge? { wanted.flatMap { slug in list.first { $0.slug == slug } } ?? unread.first }
@@ -84,68 +104,97 @@ final class ChallengeShelf {
         desk?.tabs.list.lazy.compactMap(\.page).first { $0.view.url?.host() == ArenaPage.home.host() && !$0.view.isLoading }
     }
 
+    /// The page went away with the question. That says nothing about the challenge.
+    private struct NoAnswer: LocalizedError { var errorDescription: String? { "The Arena did not answer." } }
+
+    /// One question to a page. A page that is loaded anew never answers what it was asked before, so nobody waits for it for ever.
+    private func ask<Answer: Sendable>(_ question: @escaping @MainActor (ArenaPage) async throws -> Answer) async throws -> Answer {
+        guard let page else { throw NoAnswer() }
+        var outcome: Result<Answer, any Error>?
+        let asking = Task { do { outcome = .success(try await question(page)) } catch { outcome = .failure(error) } }
+        let end = Date.now + Self.patience
+        while outcome == nil, .now < end, !Task.isCancelled { try? await Task.sleep(for: .milliseconds(50)) }
+        guard let outcome else { asking.cancel(); throw NoAnswer() }
+        return try outcome.get()
+    }
+
     private func goOn() async {
         do {
-            // The page you are waiting for comes first, and what was sent before has to be known to tell what is missing.
+            // The page you are waiting for comes first, and so do your past attempts.
             if wanted == nil { try await Task.sleep(for: .seconds(3)) }
             for _ in 0..<300 where desk?.past.hasRead != true { try await Task.sleep(for: .milliseconds(100)) }
             if isDue {
-                guard let answer = try await page?.challenges() else { return }
+                let answer = try await ask { try await $0.challenges() }
                 // Without a sign-in nobody can say which are yours. It is asked again when a page has loaded after that.
-                guard answer.signedIn else { if list.isEmpty { list = answer.list }; return }
+                guard answer.signedIn else {
+                    if list.isEmpty { list = answer.list }
+                    if wanted != nil { problem = "Sign in on the Arena screen first. The briefs are read after that." }
+                    return
+                }
                 (list, kept.list, kept.asked) = (answer.list, answer.list, .now)
                 keep()
             }
-            var failures = 0
-            while let one = next {
+            var lost = 0, failures = 0
+            while !isSlowed, let one = next {
                 let isWanted = wanted == one.slug
-                if isWanted { wanted = nil }
-                reading = (one.slug, unread.count)
+                reading = (one.slug, max(1, unread.count))
                 do {
                     try await read(one)
-                    (failures, problem) = (0, nil)
-                } catch {
-                    if error is CancellationError || error.localizedDescription.contains("asked to slow down") { throw error }
-                    missed.insert(one.slug)
-                    failures += 1
-                    if isWanted || failures > 2 { problem = "\(one.name) could not be read: \(error.localizedDescription)" }
-                    if failures > 2 { return }   // most likely it is not about the challenge
+                    (lost, failures, problem) = (0, 0, nil)
+                    if isWanted, wanted == one.slug { wanted = nil }
+                } catch let error where !(error is CancellationError) {
+                    let words = error.localizedDescription
+                    // None of these is about the challenge, so it keeps its place in the row. The next page that loads goes on with it.
+                    if ["asked to slow down", "Sign in to the Arena", "could not be reached"].contains(where: words.contains) { throw error }
+                    if error is NoAnswer {
+                        lost += 1
+                        if lost > 2 { throw error }   // the page that took its place is asked, but not for ever
+                    } else {
+                        missed.insert(one.slug)
+                        if isWanted, wanted == one.slug { wanted = nil }
+                        failures += 1
+                        if isWanted || failures > 2 { problem = "\(one.name) could not be read: \(words)" }
+                        if failures > 2 { return }
+                    }
                 }
                 try await Task.sleep(for: Self.pause)
             }
         } catch is CancellationError {} catch {
             if error.localizedDescription.contains("asked to slow down") { desk?.tabs.shared.slowed = true }
-            problem = "The Arena's list of challenges was not read to the end: \(error.localizedDescription)"
+            problem = "The Arena's challenges were not read to the end: \(error.localizedDescription) It goes on when a page of the Arena loads."
         }
     }
 
     private func read(_ one: ListedChallenge) async throws {
-        guard let page, let desk else { throw EngineError(message: "Open the Arena on the page first.") }
-        let challenge = try await page.challenge(one.slug)
+        guard let desk else { throw CancellationError() }
+        let challenge = try await ask { try await $0.challenge(one.slug) }
         desk.dossier.learn(challenge, isOpened: false)
         if one.isEntered {
             desk.workbench.learn(challenge)
-            try await readAttempts(challenge, from: page, desk)
+            try await readAttempts(challenge, desk)
         }
         kept.read[one.slug] = .now
+        if challenge.scenarios.isEmpty { kept.empty = (kept.empty ?? []).union([one.slug]) } else { kept.empty?.remove(one.slug) }
         keep()
     }
 
-    /// Your attempts there: the newest fifty, or all of them when the app has none yet.
-    private func readAttempts(_ challenge: Challenge, from page: ArenaPage, _ desk: Desk) async throws {
-        let hasSome = desk.past.attempts.contains { $0.challenge == challenge.slug }
+    /// Your attempts there: all of them the first time, and the newest fifty when it was read to the end before. A reading that broke
+    /// off begins again, because nobody knows how far back the ones that are here already go.
+    private func readAttempts(_ challenge: Challenge, _ desk: Desk) async throws {
         var found: [Attempt] = []
         // They are handed on together, because each time the whole list is read and sorted again.
         defer { if !found.isEmpty { desk.tabs.shared.learned(found, challenge.slug) } }
-        for number in 0..<(hasSome ? 1 : Self.mostPages) {
+        for number in 0..<(isRead(challenge.slug) ? 1 : Self.mostPages) {
             if number > 0 { try await Task.sleep(for: Self.pause) }
-            let answer = try await page.attempts(challenge.slug, page: number, challenge: challenge), have = Set(found.map(\.id))
+            if isSlowed { throw CancellationError() }
+            let answer = try await ask { try await $0.attempts(challenge.slug, page: number, challenge: challenge) }, have = Set(found.map(\.id))
             found += answer.found.filter { !have.contains($0.id) }
             if !answer.more { break }
         }
     }
 
     private func keep() {
+        guard let file else { return }
         try? FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
         try? JSONEncoder().encode(kept).write(to: file, options: .atomic)
     }

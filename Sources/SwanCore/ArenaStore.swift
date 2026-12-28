@@ -86,6 +86,19 @@ public struct ArenaStore: Sendable {
         }
     }
 
+    /// What is missing of the results itself: the folder that was chosen, or a file that is only a link to one that is not there, such as
+    /// on a disk that is not connected. A folder without any results is not that.
+    func missing(in repository: URL) -> [String] {
+        let files = FileManager.default, folder = repository.appending(path: "competitions")
+        guard files.fileExists(atPath: repository.path) else { return ["The folder of your saved results is not there: \(repository.path)"] }
+        guard files.fileExists(atPath: folder.path) else { return [] }
+        guard let names = try? files.contentsOfDirectory(atPath: folder.path) else { return ["The folder of your saved results could not be opened."] }
+        return names.sorted().filter { name in
+            let file = folder.appending(path: name).appending(path: "arena.db").path
+            return (try? files.attributesOfItem(atPath: file)) != nil && !files.fileExists(atPath: file)
+        }.map { "The saved results of \($0) are missing here. Their file is a link to one that is not there." }
+    }
+
     public func runs(in database: URL) throws -> [RunSummary] {
         let parser = Date.ISO8601FormatStyle(includingFractionalSeconds: true)
         return try query(database, """

@@ -32,15 +32,15 @@ struct WorldList: View {
             }
             ShelfFoot(shelf: shelf)
         }
-        // The one you look at is never hidden in a fold.
-        .onAppear { if let world = worlds.first(where: { $0.id == picked }) { isOpen(world.slug).wrappedValue = true } }
+        // The one you look at is never hidden in a fold. Its briefs may have come just now, and made a fold of its row.
+        .onChange(of: picked, initial: true) { unfold(groups) }
     }
 
     @ViewBuilder private func row(_ one: ChallengeList.Row) -> some View {
         Group {
             if one.worlds.isEmpty {
                 ChallengeName(name: one.name).opacity(0.6).tag(Self.unread + one.slug as World.ID?)
-                    .help("\(one.name)\nIts briefs were not read yet. A click reads them.")
+                    .help("\(one.name)\n\(shelf.isEmpty(one.slug) ? "The Arena shows no scenarios for it." : shelf.isRead(one.slug) ? "You forgot its worlds." : "Its briefs were not read yet. A click reads them.")")
             } else if one.worlds.count == 1 {
                 ChallengeName(name: one.name).badge(Self.count(one.worlds[0])).tag(one.worlds[0].id as World.ID?).help("\(one.name)\n\(Self.words(one.worlds[0]))")
             } else {
@@ -56,6 +56,14 @@ struct WorldList: View {
             }
         }
         .contextMenu { Button("Leave Out") { shelf.leaveOut(one.slug, true) } }
+    }
+
+    private func unfold(_ groups: [(group: ChallengeList.Group, rows: [ChallengeList.Row])]) {
+        guard let picked else { return }
+        let slug = [Self.all, Self.unread].first(where: picked.hasPrefix).map { String(picked.dropFirst($0.count)) } ?? worlds.first { $0.id == picked }?.slug
+        guard let slug, let group = groups.first(where: { $0.rows.contains { $0.slug == slug } })?.group else { return }
+        let open = unfolded.split(separator: "\n").map(String.init), more = [slug] + (group == .other ? [Self.more] : [])
+        unfolded = (open + more.filter { !open.contains($0) }).joined(separator: "\n")
     }
 
     private func isOpen(_ slug: String) -> Binding<Bool> {
@@ -118,14 +126,15 @@ struct UnreadChallenge: View {
     let shelf: ChallengeShelf
 
     var body: some View {
-        let one = shelf.list.first { $0.slug == slug }, isEmpty = shelf.isRead(slug)
+        let one = shelf.list.first { $0.slug == slug }, isReading = shelf.reading?.slug == slug
         VStack(spacing: 10) {
-            EmptyPane(emoji: Emoji.challenge, title: one?.name ?? slug, text: isEmpty ? "The Arena shows no scenarios for it."
-                : shelf.reading?.slug == slug ? "Its briefs are being read." : shelf.problem ?? "Its briefs are not here yet.")
+            EmptyPane(emoji: Emoji.challenge, title: one?.name ?? slug, text: isReading ? "Its briefs are being read." : shelf.problem
+                ?? (shelf.isEmpty(slug) ? "The Arena shows no scenarios for it." : shelf.isRead(slug) ? "You forgot its worlds. They can be read again." : "Its briefs are not here yet."))
                 .fixedSize(horizontal: false, vertical: true)
-            if !isEmpty, shelf.reading?.slug != slug { Button("Read Them Now") { shelf.want(slug) } }
+            if !isReading { Button("Read Them Now") { shelf.want(slug, isPressed: true) } }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity).background(Palette.ground)
-        .task(id: slug) { if !isEmpty, shelf.reading?.slug != slug { shelf.want(slug) } }
+        // What was read before is not read again by itself: you forgot it, or there is nothing.
+        .task(id: slug) { if !shelf.isRead(slug), shelf.reading?.slug != slug { shelf.want(slug, isPressed: false) } }
     }
 }

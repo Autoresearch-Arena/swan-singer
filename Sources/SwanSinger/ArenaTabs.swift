@@ -148,7 +148,12 @@ final class ArenaTabs {
     /// A challenge that was picked elsewhere, at one of its scenarios. A tab that is there already comes to the front, and otherwise it
     /// gets one of its own, so no text of yours is left behind on a page. False when there are eight.
     func open(_ slug: String, at scenario: String? = nil) -> Bool {
-        if let there = list.first(where: { $0.challengeSlug == slug && (scenario == nil || $0.scenarioID == scenario) }) { show(there); return true }
+        // The one in front goes before others at the same place.
+        if let there = ([front] + list).first(where: { $0.challengeSlug == slug && (scenario == nil || $0.scenarioID == scenario) }) {
+            show(there)
+            there.comeBack()
+            return true
+        }
         return add(in: slug, at: scenario) != nil
     }
     /// Another tab at the end, at a challenge that need not be open anywhere.

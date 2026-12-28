@@ -115,7 +115,7 @@ final class Desk {
         chat = ChatModel(roles: roles)
         dossier = DossierModel(roles: roles)
         // Only the app itself keeps what is in the forms. Tests and pictures do not, and ask the Arena for nothing.
-        challenges = ChallengeShelf(settings: settings, asks: forms != nil)
+        challenges = ChallengeShelf(settings: settings, file: forms == nil ? nil : ChallengeShelf.home)
         scripts = ScriptsModel(roles: roles)
         mix = MixModel(transform: transform)
         tone = ToneModel(transform: transform)

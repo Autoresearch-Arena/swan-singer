@@ -30,5 +30,7 @@ private let list = [ListedChallenge(slug: "pond", name: "The Pond"), ListedChall
     let opened = world("lake", wave: 1, markers: ["{{org.name}}"]), along = world("pond", wave: 1)
     #expect(Dossier.merge([along], into: [opened], last: true).map(\.slug) == ["lake", "pond"])
     #expect(Dossier.merge([along], into: [opened]).map(\.slug) == ["pond", "lake"])
+    // Opened after it was read along: Tape follows the one you opened.
+    #expect(Dossier.merge([along], into: [opened, along]).map(\.slug) == ["pond", "lake"])
     #expect(along.isPlain && !opened.isPlain)
 }

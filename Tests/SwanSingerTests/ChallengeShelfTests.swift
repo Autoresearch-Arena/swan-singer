@@ -12,12 +12,16 @@ import Testing
     let name = "swan-test-\(UUID().uuidString)", settings = try #require(UserDefaults(suiteName: name))
     let file = URL.temporaryDirectory.appending(path: "\(name).json")
     defer { settings.removePersistentDomain(forName: name); try? FileManager.default.removeItem(at: file) }
-    let shelf = ChallengeShelf(settings: settings, asks: false, file: file)
-    shelf.want("pond")
+    try Data(#"{"list":[{"slug":"lake","name":"The Lake","isEntered":true,"isOpen":false}],"read":{}}"#.utf8).write(to: file)
+    let shelf = ChallengeShelf(settings: settings)
+    shelf.want("pond", isPressed: true)
     shelf.look()
     #expect(shelf.list.isEmpty && shelf.reading == nil && shelf.problem == nil)
+    shelf.use(file)
+    #expect(shelf.list.map(\.name) == ["The Lake"] && !shelf.isRead("lake"))
     shelf.leaveOut("pond", true)
-    #expect(ChallengeShelf(settings: settings, asks: false, file: file).leftOut == ["pond"])
+    // One that no list has can be brought back all the same.
+    #expect(shelf.out.map(\.slug) == ["pond"] && ChallengeShelf(settings: settings).leftOut == ["pond"])
 
     let tabs = ArenaTabs(settings: settings), before = tabs.list.count
     #expect(tabs.open("lake", at: "one") && tabs.list.count == before + 1 && tabs.front.challengeSlug == "lake" && tabs.front.scenarioID == "one")

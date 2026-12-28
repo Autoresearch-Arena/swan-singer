@@ -138,16 +138,17 @@ struct DossierView: View {
     private var unread: String? {
         guard picked.hasPrefix(WorldList.unread) else { return nil }
         let slug = String(picked.dropFirst(WorldList.unread.count))
-        return model.worlds.contains { $0.slug == slug } ? nil : slug
+        return desk.challenges.leftOut.contains(slug) || model.worlds.contains { $0.slug == slug } ? nil : slug
     }
     private var world: World? {
-        guard picked.hasPrefix(WorldList.unread) else { return Dossier.picked(picked, in: worlds) }
-        return Dossier.sorted(worlds.filter { WorldList.unread + $0.slug == picked }).first ?? worlds.first
+        guard let start = [WorldList.unread, WorldList.all].first(where: picked.hasPrefix) else { return Dossier.picked(picked, in: worlds) }
+        return Dossier.sorted(worlds.filter { start + $0.slug == picked }).first ?? worlds.first
     }
-    /// The worlds of the challenge whose "All worlds" is picked. Empty when a world is.
+    /// The worlds of the challenge whose "All worlds" is picked. Empty when a world is, and when there is nothing to hold side by side.
     private var together: [World] {
         guard picked.hasPrefix(WorldList.all) else { return [] }
-        return Dossier.sorted(worlds.filter { WorldList.all + $0.slug == picked })
+        let some = Dossier.sorted(worlds.filter { WorldList.all + $0.slug == picked })
+        return some.count > 1 && some.contains { $0.scenes.contains { !$0.markers.isEmpty } } ? some : []
     }
 
     /// The world without your notes, so the page is not laid out again for every letter typed beside it.
@@ -159,7 +160,7 @@ struct DossierView: View {
 
     var body: some View {
         Group {
-            if !worlds.isEmpty || !desk.challenges.list.isEmpty {
+            if !worlds.isEmpty || !desk.challenges.list.isEmpty || !desk.challenges.leftOut.isEmpty {
                 let together = together, world = world, unread = unread
                 // Not an HSplitView: that shares the width out by its own rules, and gave the notes a third of it.
                 HStack(spacing: 0) {

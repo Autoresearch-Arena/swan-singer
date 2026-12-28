@@ -73,6 +73,7 @@ public final class Database {
     /// everything is in the file itself and the side files go. SQLite cannot open it to read only then, because it would have to
     /// make them again. So such a file is read as it stands, with nothing made beside it.
     public init(_ file: URL, readOnly: Bool, trouble: String) throws {
+        let file = file.resolvingSymlinksInPath()   // the side files stand beside the file itself, and not beside a link to it
         var handle = try Self.open(file.path, readOnly ? SQLITE_OPEN_READONLY : SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE, trouble), isAtRest = false
         // The file is only looked at with the first question. Rows waiting in a side file must not be passed over in silence.
         if readOnly, sqlite3_exec(handle, "SELECT 1 FROM sqlite_master LIMIT 1", nil, nil, nil) == SQLITE_CANTOPEN, Self.size(file.path + "-wal") == 0 {
@@ -97,6 +98,7 @@ public final class Database {
     /// Opens a file only to read it, for as long as `work` takes. When somebody began to write to a file at rest in the meantime, the
     /// answer can be half old and half new, so it is asked for again.
     public static func look<T>(in file: URL, trouble: String, _ work: (Database) throws -> T) throws -> T {
+        let file = file.resolvingSymlinksInPath()
         for _ in 0..<3 {
             let before = changed(file.path), db = try Database(file, readOnly: true, trouble: trouble), answer = Result { try work(db) }
             if !db.isAtRest || changed(file.path) == before { return try answer.get() }

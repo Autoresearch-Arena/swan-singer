@@ -249,8 +249,8 @@ public enum Dossier {
     }
 
     /// What was just read, joined with what was kept. Your notes and the summary stay, and so does a scenario the Arena
-    /// no longer lists. Markers are replaced too, but never by none. New worlds come first, because Tape takes its examples from the
-    /// challenge that was opened last, or `last` when nobody opened it.
+    /// no longer lists. Markers are replaced too, but never by none. The challenge comes first, because Tape takes its examples from the
+    /// one that was opened last. With `last` nobody opened it, and new worlds go to the end.
     public static func merge(_ new: [World], into old: [World], last: Bool = false) -> [World] {
         var kept = old
         var fresh: [World] = []
@@ -271,7 +271,10 @@ public enum Dossier {
             }
             kept[at].scenes = read + gone
         }
-        return last ? kept + fresh : fresh + kept
+        if last { return kept + fresh }
+        // Also when its worlds were there before, because they may only have been read along with the Arena's list.
+        let slugs = Set(new.map(\.slug))
+        return fresh + kept.filter { slugs.contains($0.slug) } + kept.filter { !slugs.contains($0.slug) }
     }
 
     /// The briefs, then the markers in the room that is left, so a long list of markers never pushes a brief out. Names that a

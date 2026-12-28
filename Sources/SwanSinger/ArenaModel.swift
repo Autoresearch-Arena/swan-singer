@@ -282,6 +282,13 @@ final class ArenaModel {
             open(ArenaPage.home)
         }
     }
+    /// A tab stays with its challenge while its page is at the Arena's list or anywhere else. This brings the page back to it, and to the
+    /// scenario it was at.
+    func comeBack() {
+        guard let known, page != nil, slug != known.slug else { return }
+        if arrival == nil { arrival = Arrival(model: modelName ?? "", models: batch) }
+        open(Self.address(known.slug))
+    }
     func tryAgain() { open(failedURL ?? ArenaPage.home) }
     private func open(_ url: URL) {
         pageProblem = nil
