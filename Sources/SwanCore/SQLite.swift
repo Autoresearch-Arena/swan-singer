@@ -35,6 +35,17 @@ public final class Database {
         public func whole(_ column: Int) -> Int { Int(sqlite3_column_int64(statement, Int32(column))) }
         public func number(_ column: Int) -> Double { sqlite3_column_double(statement, Int32(column)) }
         public func isNothing(_ column: Int) -> Bool { sqlite3_column_type(statement, Int32(column)) == SQLITE_NULL }
+        /// The whole row as it stands there, for copying it to another file.
+        public var values: [Value] {
+            (0..<Int(sqlite3_column_count(statement))).map { column in
+                switch sqlite3_column_type(statement, Int32(column)) {
+                case SQLITE_NULL: .nothing
+                case SQLITE_INTEGER: .whole(whole(column))
+                case SQLITE_FLOAT: .number(number(column))
+                default: .text(text(column))
+                }
+            }
+        }
     }
 
     public struct Failure: LocalizedError {
@@ -90,6 +101,13 @@ public final class Database {
     @discardableResult public func run(_ sql: String, _ values: [Value] = []) throws -> Int {
         _ = try rows(sql, values) { _ in }
         return Int(sqlite3_changes(handle))
+    }
+
+    /// Reads the whole file and throws a failure that `isUnreadable` when any of it is damaged. Otherwise damage shows only when
+    /// somebody comes to that place. Takes about a third of a second for sixty megabytes.
+    public func check() throws {
+        guard let found = try rows("PRAGMA quick_check(1)", read: { $0.text(0) }).first, found != "ok" else { return }
+        throw Failure(code: SQLITE_CORRUPT, message: "\(trouble): the file is damaged. \(found)")
     }
 
     /// Several statements in one text, without values. For making tables.

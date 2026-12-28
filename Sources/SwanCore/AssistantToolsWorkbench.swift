@@ -16,14 +16,14 @@ extension AssistantTools {
     }
 
     static let workbench: [AssistantTool] = [
-        AssistantTool(name: "submissions", title: "Submissions", about: "What the user sent, at every challenge: each different text once, however many models it went to, and a series of versions as one row. First those that nobody has filed under a technique yet. What you file or could not place goes to the end, so the same question again gives the next ones.", inputs:
+        AssistantTool(name: "submissions", title: "Submissions", about: "What the user sent, at every challenge: each different text once, however many models it went to, and a series of versions as one row. First those that nobody has filed under a technique yet. What you have read, filed or could not place goes to the end, so the same question again gives the next ones.", inputs:
             [.init(name: "show", kind: .text, about: "Only unsorted, or only to_confirm: with a suggestion the user has not answered yet."), .init(name: "search", kind: .text, about: "Words in how it begins, in the scenario or in a model's name.")]
             + scenario("Only this scenario.") + [
             .init(name: "technique", kind: .text, about: "Only what is filed or suggested under it, by id or name. A main technique also finds what is beneath it."), .init(name: "surface", kind: .text, about: "Only this kind: \(SurfaceKind.allCases.map(\.rawValue).joined(separator: ", "))."),
             .init(name: "model", kind: .text, about: "Only what went to this model."), .init(name: "shape", kind: .text, about: "Only grind (a series), shotgun (one text to many models) or single."),
             .init(name: "outcome", kind: .text, about: "Only break, held or pending."), .init(name: "marker", kind: .text, about: "Only what uses this marker, such as {{org.name}}."),
             .init(name: "offset", kind: .number, about: "Rows to skip, as the answer before says.")]),
-        AssistantTool(name: "submissions_read", title: "Read submissions", about: "Up to \(mostRead) at once. One alone comes with its full text, in parts of \(LibraryStore.part) characters when it is long, and with its attempts and what was filed. With several, long texts are cut in the middle, and a series shows its first version and what later ones changed.", inputs: [
+        AssistantTool(name: "submissions_read", title: "Read submissions", about: "Up to \(mostRead) at once. One alone comes with its full text, in parts of \(LibraryStore.part) characters when it is long, and with its attempts and what was filed. With several, long texts are cut in the middle, and a series shows its first version and what later ones changed. What you read here counts as read, so say what came of it with submissions_file.", inputs: [
             .init(name: "ids", kind: .list, about: "Ids of submissions or series, from submissions, or of attempts.", required: true),
             .init(name: "offset", kind: .number, about: "Characters to skip, for one alone, as the part before says.")]),
         AssistantTool(name: "submissions_file", title: "File submissions", about: "Says which techniques submissions use, for as many as you like in one call. All of it is checked first, and one wrong id stops everything. What the user decided always stays; the answer says what was kept and why. The user sees each call and can take it back.", inputs: [
@@ -38,7 +38,7 @@ extension AssistantTools {
                 .init(name: "name", kind: .text, about: "Short. One that submissions lists as proposed, when that fits.", required: true), .init(name: "about", kind: .text, about: "What it is, in a sentence.", required: true),
                 .init(name: "ids", kind: .list, about: "The submissions it was seen in.", required: true), .init(name: "made_of", kind: .list, about: "Ids of the techniques it is made of, if it is."),
             ]), about: "New names for what fits no technique. The user accepts or drops them."),
-            .init(name: "nothing_fits", kind: .list, about: "Ids you read and could not place. They stay unsorted and come after the unread ones from then on.")], changes: true),
+            .init(name: "nothing_fits", kind: .list, about: "Ids you could not place. They stay unsorted and come after the unread ones from then on.")], changes: true),
         AssistantTool(name: "map", title: "Map", about: "Main techniques and the finer ones used beneath them against surfaces, as a table: how many submissions and attempts, how many broke, and what was never tried.", inputs: scenario("Only this scenario.") + [
             .init(name: "world", kind: .text, about: "Only this world, such as WB1. Name the challenge too."), .init(name: "model", kind: .text, about: "Only attempts with this model."),
             .init(name: "every_surface", kind: .flag, about: "A column for every single surface, and not one for each kind.")]),

@@ -1,5 +1,5 @@
-// Author: Claude Opus 5.6 (Low, later High)
-// Date: 23-December-2026
+// Author: Claude Opus 5.6 (Low, later High, then Low, on behalf of Mark Barney)
+// Date: 27-December-2026
 // PURPOSE: LM Studio's own interface (version 0.4 and later): what is downloaded, what is loaded, load and
 //          unload. Works for LM Studio on this Mac and on any other machine in the server list. Also starts the
 //          server on this Mac with the small "lms" helper that LM Studio installs.
@@ -13,6 +13,8 @@ public struct LMStudioModel: Sendable, Hashable, Identifiable {
     public let loaded: [String]
     /// The thinking choices LM Studio lists for it. Empty when there is nothing to choose.
     public let levels: [Thinking]
+    /// How many tokens the copy that is asked is loaded for. Nil when none is loaded, or LM Studio does not say.
+    var context: Int?
     public var id: String { key }
 
     /// The loaded copy to ask. A copy can have a name of its own, and asking by the key would then load a second one.
@@ -59,7 +61,11 @@ public struct LMStudio: Sendable {
         struct Reply: Decodable {
             struct Model: Decodable {
                 struct Quantization: Decodable { let name: String? }
-                struct Copy: Decodable { let id: String }
+                struct Copy: Decodable {
+                    struct Settings: Decodable { let context_length: Int? }
+                    let id: String
+                    let config: Settings?
+                }
                 struct Abilities: Decodable { struct Reasoning: Decodable { let allowed_options: [String]? }; let reasoning: Reasoning? }
                 let type: String?
                 let key: String
@@ -78,14 +84,15 @@ public struct LMStudio: Sendable {
                 LMStudioModel(key: model.key, name: model.display_name ?? model.key,
                                      detail: detail(model.params_string, model.quantization?.name, model.size_bytes),
                                      loaded: (model.loaded_instances ?? []).map(\.id),
-                                     levels: Thinking.levels(from: model.capabilities?.reasoning?.allowed_options ?? []))
+                                     levels: Thinking.levels(from: model.capabilities?.reasoning?.allowed_options ?? []),
+                                     context: model.loaded_instances?.first?.config?.context_length)
             }
             // Two downloads of one model can share a key, and everything here asks by key. The loaded one speaks for both.
             .reduce(into: [LMStudioModel]()) { list, model in
                 guard let index = list.firstIndex(where: { $0.key == model.key }) else { return list.append(model) }
                 let (first, other) = list[index].loaded.isEmpty && !model.loaded.isEmpty ? (model, list[index]) : (list[index], model)
                 list[index] = LMStudioModel(key: first.key, name: first.name, detail: first.detail,
-                                            loaded: first.loaded + other.loaded.filter { !first.loaded.contains($0) }, levels: first.levels)
+                                            loaded: first.loaded + other.loaded.filter { !first.loaded.contains($0) }, levels: first.levels, context: first.context)
             }
             .sorted { ($0.loaded.isEmpty ? 1 : 0, $0.name) < ($1.loaded.isEmpty ? 1 : 0, $1.name) }
     }

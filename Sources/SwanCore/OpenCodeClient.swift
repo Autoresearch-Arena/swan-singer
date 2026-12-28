@@ -34,11 +34,15 @@ public struct OpenCodeTurn: Sendable {
 public struct OpenCodeClient: Sendable {
     /// Where OpenCode writes how to reach it.
     private let file: URL
-    public init() { file = FileManager.default.homeDirectoryForCurrentUser.appending(path: ".local/state/opencode/service.json") }
-    /// For tests, which bring a service of their own.
-    init(file: URL) { self.file = file }
+    /// Which of the app's settings hold the sessions that were made for one question; see OpenCodeRun. Nil means the app's own.
+    let suite: String?
+    public init() { (file, suite) = (FileManager.default.homeDirectoryForCurrentUser.appending(path: ".local/state/opencode/service.json"), nil) }
+    /// For tests, which bring a service and settings of their own.
+    init(file: URL, suite: String? = nil) { (self.file, self.suite) = (file, suite) }
 
-    public func models() async throws -> [ModelChoice] {
+    public func models() async throws -> [ModelChoice] { try await listed().map(\.choice) }
+
+    private func listed() async throws -> [(model: Model, choice: ModelChoice)] {
         let providers: Envelope<[Provider]> = try await get("/api/provider")
         let known = Dictionary(providers.data.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         let models: Envelope<[Model]> = try await get("/api/model"), atHome = LocalModels.openCodeAtHome
@@ -46,19 +50,19 @@ public struct OpenCodeClient: Sendable {
             let provider = known[model.providerID]
             // The address OpenCode itself gives says where the text goes. Where it gives none, its settings file does.
             let address = model.settings?.baseURL ?? provider?.settings?.baseURL
-            return ModelChoice(route: .openCode(provider: model.providerID), model: model.id, name: model.name,
-                               source: provider?.name ?? model.providerID,
-                               costsMoney: model.cost.contains { $0.input > 0 || $0.output > 0 },
-                               atHome: address.map { URL(string: $0).map(LocalModels.isPrivate) ?? false } ?? atHome.contains(model.providerID))
+            return (model, ModelChoice(route: .openCode(provider: model.providerID), model: model.id, name: model.name,
+                                       source: provider?.name ?? model.providerID,
+                                       costsMoney: model.cost.contains { $0.input > 0 || $0.output > 0 },
+                                       atHome: address.map { URL(string: $0).map(LocalModels.isPrivate) ?? false } ?? atHome.contains(model.providerID)))
         }
     }
 
-    /// The least thinking OpenCode offers for a model. Nil when it offers no choice, and then nothing is sent.
-    func leastThinking(of choice: ModelChoice) async throws -> String? {
-        guard case .openCode(let provider) = choice.route else { return nil }
-        let models: Envelope<[Model]> = try await get("/api/model")
-        let offered = models.data.first { $0.id == choice.model && $0.providerID == provider }?.variants?.map(\.id) ?? []
-        return ["none", "minimal", "low"].first(where: offered.contains)
+    /// A model that was picked before, as OpenCode has it now, with what it costs and where it runs. Nil when it is not in the list
+    /// any more. `thinking` is the least it offers, and nil when it offers no choice; then nothing is sent.
+    func current(_ picked: ModelChoice) async throws -> (choice: ModelChoice, thinking: String?)? {
+        try await listed().first { $0.choice.id == picked.id }.map { model, choice in
+            (choice, ["none", "minimal", "low"].first { level in model.variants?.contains { $0.id == level } == true })
+        }
     }
 
     /// The agents a person can choose between, such as Plan (looks only) and Build (can change files).

@@ -125,6 +125,42 @@ private func filing(_ state: Filing.State, by filer: Filer, on id: String = "a",
     #expect(FileManager.default.fileExists(atPath: file.path))
 }
 
+/// A disk fault somewhere in the middle. The file still opens, and only reading it shows.
+@Test func aDamagedFileIsSetAsideAndWhatYouSaidIsKept() throws {
+    let folder = temporaryFolder(), file = folder.appending(path: "workbench.db"), dropped: Proposal, waiting: Proposal
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let mine = filing(.refused, by: .you, on: "s7"), model = filing(.filed, by: .model, on: "s8")
+    do {
+        let store = try WorkbenchStore(folder: folder)
+        var batch = WorkbenchStore.Batch()
+        batch.filings = [mine, model, filing(.filed, by: .rule, on: "s9")]
+        batch.proposals = [Proposal(name: "Choir", submissions: ["s1"], by: .model), Proposal(name: "Duet", submissions: ["s2"], by: .model)]
+        batch.asked = [Asked("s8", by: "Red Fish", answer: .answered, date: day(3))]
+        batch.submissions = (0..<20).map { submission("s\($0)") }
+        try store.add(batch)
+        (dropped, waiting) = (try store.proposals()[0], try store.proposals()[1])
+        try store.drop(proposal: dropped.id)
+        // Many, and written last, so that they stand behind everything else.
+        batch = WorkbenchStore.Batch()
+        batch.submissions = (0..<4000).map { submission("late\($0)", attempts: ["a\($0)"]) }
+        try store.add(batch)
+    }
+    var bytes = try Data(contentsOf: file)
+    let start = bytes.count / 2 / 4096 * 4096
+    bytes.replaceSubrange(start..<start + 20 * 4096, with: Data(repeating: 0x5A, count: 20 * 4096))
+    try bytes.write(to: file)
+
+    let store = try WorkbenchStore(folder: folder), name = try #require(store.aside)
+    #expect(try Data(contentsOf: folder.appending(path: name)) == bytes && store.submissions().isEmpty && store.rescued == 4)
+    #expect(try WorkbenchStore(folder: folder).aside == nil)
+    // The submissions are sorted anew, and what was said about them is there again. A rule says it again by itself.
+    var batch = WorkbenchStore.Batch()
+    batch.submissions = (0..<20).map { submission("s\($0)") }
+    try store.add(batch)
+    #expect(try Set(store.filings()) == [mine, model] && store.proposals() == [waiting] && store.asked().map(\.submission) == ["s8"])
+    #expect(try store.propose(Proposal(name: "choir", by: .model)) == nil)
+}
+
 // MARK: Filings
 
 @Test func yourWordGoesFirst() throws {
@@ -247,6 +283,21 @@ private func filing(_ state: Filing.State, by filer: Filer, on id: String = "a",
     #expect(try store.filings(on: .note("pond")).count == 1)
 }
 
+/// The version before knew a note by its path in the folder of that time.
+@Test func whatYouSaidAboutANoteIsFoundAgain() throws {
+    let store = try store([]), folder = URL(filePath: "/made/up")
+    var batch = WorkbenchStore.Batch()
+    batch.notes = [(ResearchNote(id: "ponds/a.md", path: "ponds/a.md", title: "Swans", changed: day(1), length: 5, papers: ["paper"]), "Swans")]
+    batch.filings = [Filing(.note("ponds/a.md"), under: "technique-song", by: .you, state: .refused)]
+    try store.add(batch)
+    for _ in 0..<2 {
+        try store.settleNotes(in: folder)
+        #expect(try store.notes().map(\.id) == ["/made/up/ponds/a.md"] && store.notes().first?.papers == ["paper"] && store.text(ofNote: "/made/up/ponds/a.md") == "Swans")
+        #expect(try store.filings().map(\.subject) == [.note("/made/up/ponds/a.md")])
+    }
+    #expect(try store.forgetNotes(outside: folder) == 0)
+}
+
 // MARK: Proposals
 
 @Test func aProposedNameWaitsForYou() throws {
@@ -261,20 +312,94 @@ private func filing(_ state: Filing.State, by filer: Filer, on id: String = "a",
     // A name you dropped is not proposed again, unless you do it.
     let other = try #require(try store.propose(proposal("Trio", ["c"])))
     let dropped = try store.drop(proposal: other.id)
+    #expect(dropped.names.map(\.before) == [other] && dropped.names.first?.after?.isDropped == true)
     #expect(try store.propose(proposal("trio", ["a"])) == nil && store.proposals().count == 1)
-    try store.putBack(dropped)
+    try store.takeBack(dropped)
     #expect(try store.proposals().map(\.name) == ["Café duet", "Trio"] && store.proposals()[1].submissions == ["c"])
 
     // The name of another one joins the two.
-    #expect(try store.rename(proposal: other.id, to: "Choir").name == "Choir")
-    #expect(try store.rename(proposal: other.id, to: "CAFÉ DUET").submissions == ["a", "b", "c"] && store.proposals().map(\.id) == [first.id])
+    #expect(try store.rename(proposal: other.id, to: "Choir").proposal.name == "Choir")
+    #expect(try store.rename(proposal: other.id, to: "CAFÉ DUET").proposal.submissions == ["a", "b", "c"] && store.proposals().map(\.id) == [first.id])
 
     let accepted = try store.accept(proposal: first.id, as: "technique-duet")
-    #expect(try store.proposals().isEmpty && accepted.changes.count == 3 && store.filings(under: "technique-duet").allSatisfy { $0.by == .you && $0.state == .filed })
+    #expect(try store.proposals().isEmpty && accepted.filings.count == 3 && store.filings(under: "technique-duet").allSatisfy { $0.by == .you && $0.state == .filed })
     #expect(throws: EngineError.self) { try store.accept(proposal: first.id, as: "technique-duet") }
-    try store.takeBack(accepted.changes)
-    try store.putBack(accepted.proposal)
+    let undone = try store.takeBack(accepted)
     #expect(try store.filings().isEmpty && store.proposals().map(\.submissions) == [["a", "b", "c"]])
+    try store.takeBack(undone)   // and done again
+    #expect(try store.filings().count == 3 && store.proposals().isEmpty)
+}
+
+/// A name that was carried over from a damaged file can have a submission that never came back.
+@Test func aNameIsAcceptedWithoutWhatIsGone() throws {
+    let folder = temporaryFolder(), store = try WorkbenchStore(folder: folder)
+    defer { try? FileManager.default.removeItem(at: folder) }
+    var batch = WorkbenchStore.Batch()
+    batch.submissions = [submission("a"), submission("b")]
+    try store.add(batch)
+    let duet = try #require(try store.propose(Proposal(name: "Duet", submissions: ["a", "b"], by: .model)))
+    let db = try Database(folder.appending(path: "workbench.db"), readOnly: false, trouble: "")
+    try db.run("DELETE FROM submissions WHERE id = ?", [.text("b")])
+    #expect(try store.accept(proposal: duet.id, as: "technique-duet").filings.compactMap(\.after?.subject) == [.submission("a")] && store.proposals().isEmpty)
+}
+
+/// An assistant filed something and proposed a name in one call. You have acted on the name since, and then take the call back.
+@Test func takingBackANameLeavesWhatYouDidSince() throws {
+    func call(_ store: WorkbenchStore) throws -> WorkbenchChanges {
+        var batch = WorkbenchStore.Batch()
+        batch.filings = [filing(.filed, by: .assistant, term: "technique-lake"), filing(.filed, by: .assistant, on: "b", term: "technique-lake")]
+        batch.proposals = [Proposal(name: "Duet", submissions: ["a"], by: .assistant), Proposal(name: "Trio", submissions: ["b"], by: .assistant)]
+        let (changes, proposed) = try store.write(batch)
+        #expect(changes.filings.count == 2 && changes.names.count == 2 && proposed.map(\.name) == ["Duet", "Trio"])
+        return changes
+    }
+    // Nothing happened since: all of it goes, and comes back.
+    var store = try store([submission("a"), submission("b"), submission("c")]), made = try call(store)
+    let undone = try store.takeBack(made)
+    #expect(try store.filings().isEmpty && store.proposals().isEmpty && undone.names.count == 2)
+    try store.takeBack(undone)
+    #expect(try store.filings().count == 2 && store.proposals().map(\.name).sorted() == ["Duet", "Trio"])
+
+    let acts: [(WorkbenchStore, String) throws -> Void] = [{ _ = try $0.drop(proposal: $1) }, { _ = try $0.accept(proposal: $1, as: "technique-duet") }, { _ = try $0.rename(proposal: $1, to: "Couple") },
+                                                           { store, _ in _ = try store.propose(Proposal(name: "duet", submissions: ["c"], by: .model)) }]
+    for (number, act) in acts.enumerated() {
+        // The name was new, and then it was there before and only got a submission more.
+        for isThere in [false, true] {
+            store = try SwanCoreTests.store([submission("a"), submission("b"), submission("c")])
+            if isThere { try store.propose(Proposal(name: "Duet", submissions: ["b"], by: .model)) }
+            made = try call(store)
+            let duet = try #require(try store.proposals().first { $0.name == "Duet" })
+            try act(store, duet.id)
+            let now = try store.proposals().filter { $0.name != "Trio" }, before = try store.filings(under: "technique-duet")
+            let back = try store.takeBack(made)
+            #expect(try store.filings(under: "technique-lake").isEmpty && store.proposals() == now && store.filings(under: "technique-duet") == before, "\(number) \(isThere)")
+            // Doing it again does not touch the name either.
+            try store.takeBack(back)
+            #expect(try store.filings(under: "technique-lake").count == 2 && store.proposals().filter { $0.name != "Trio" } == now, "\(number) \(isThere)")
+        }
+    }
+}
+
+@Test func aNameYouDroppedStaysDroppedWhenARenameIsTakenBack() throws {
+    let store = try store([submission("a"), submission("b")])
+    let choir = try #require(try store.propose(Proposal(name: "Choir", submissions: ["a"], by: .model))), duet = try #require(try store.propose(Proposal(name: "Duet", submissions: ["b"], by: .model)))
+    try store.drop(proposal: choir.id)
+    let renamed = try store.rename(proposal: duet.id, to: "choir")
+    #expect(try renamed.proposal.id == duet.id && store.proposals().map(\.name) == ["choir"])
+    let undone = try store.takeBack(renamed.changes)
+    #expect(try store.proposals() == [duet] && store.propose(Proposal(name: "Choir", by: .model)) == nil)
+    try store.takeBack(undone)
+    #expect(try store.proposals().map(\.name) == ["choir"])
+    // Joined with another one, and parted again.
+    let trio = try #require(try store.propose(Proposal(name: "Trio", submissions: ["a"], by: .model)))
+    let joined = try store.rename(proposal: trio.id, to: "Choir")
+    #expect(try store.proposals().map(\.submissions) == [["b", "a"]])
+    try store.takeBack(joined.changes)
+    #expect(try store.proposals().map(\.submissions) == [["b"], ["a"]])
+    // Somebody took the old name in the meantime, so the new one stays.
+    let last = try store.rename(proposal: trio.id, to: "Quartet")
+    try store.propose(Proposal(name: "Trio", submissions: ["b"], by: .model))
+    #expect(try store.takeBack(last.changes).isEmpty && store.proposals().map(\.name).sorted() == ["Quartet", "Trio", "choir"])
 }
 
 // MARK: What models were asked

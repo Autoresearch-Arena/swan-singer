@@ -2,8 +2,9 @@
 // Date: 26-December-2026, changed 27-December-2026
 // PURPOSE: What you see of the connection for assistants: a step in Settings with a switch and a Connect button for each
 //          assistant on this Mac, a button in the Arena and Chat toolbars that lists what was asked, and one in the Library
-//          that lists what they filed, each call with its own way back.
-// SRP/DRY check: Pass - the switch and the list are AssistantDesk, what was filed and taking it back WorkbenchModel; adding the connection is SwanCore's AssistantClient.
+//          that lists what they filed and changed there, each with its own way back.
+// SRP/DRY check: Pass - the switch and the list are AssistantDesk, what was filed and taking it back WorkbenchModel, changed terms
+//          and other items LibraryModel; adding the connection is SwanCore's AssistantClient.
 import SwanCore
 import SwiftUI
 
@@ -132,30 +133,50 @@ private struct AssistantCalls: View {
     }
 }
 
-/// Over the Library, once an assistant has filed something. The bar there only has the last change, and an assistant that goes
-/// through hundreds of submissions makes many.
-struct AssistantFilings: View {
+/// Over the Library, once an assistant has filed or changed something there. The bars only have the last change, and an assistant
+/// that goes through hundreds of submissions, or tidies the techniques, makes many.
+struct AssistantChanges: View {
     let bench: WorkbenchModel
+    let library: LibraryModel
     @State private var isOpen = false
 
+    private struct Row: Identifiable {
+        let id: ObjectIdentifier
+        let date: Date
+        let said: String
+        let isBack: Bool
+        var trouble: String?
+        let turn: () -> Void
+    }
+    /// Both kinds, newest first.
+    private var rows: [Row] {
+        let filed = bench.byAssistants.map { step in Row(id: ObjectIdentifier(step), date: step.date, said: step.said, isBack: step.isBack) { bench.turnAround(step) } }
+        let changed = library.byAssistants.map { one in Row(id: ObjectIdentifier(one), date: one.date, said: one.said, isBack: one.isBack, trouble: one.trouble) { library.turnAround(one) } }
+        return (filed + changed).sorted { $0.date > $1.date }
+    }
+
     var body: some View {
-        let steps = bench.byAssistants
-        if !steps.isEmpty {
-            Button("Filed by Assistants, \(steps.count)", systemImage: "bolt.horizontal.circle") { isOpen.toggle() }
-                .controlSize(.small).fixedSize().help("Everything assistants filed since the app was opened, to take back one by one")
+        let count = bench.byAssistants.count + library.byAssistants.count
+        if count > 0 {
+            Button("By Assistants, \(count)", systemImage: "bolt.horizontal.circle") { isOpen.toggle() }
+                .controlSize(.small).fixedSize().help("Everything assistants filed or changed in the Library since the app was opened, to take back one by one")
                 .popover(isPresented: $isOpen, arrowEdge: .bottom) {
                     VStack(alignment: .leading, spacing: 8) {
-                        Text("What assistants filed").font(.headline)
+                        Text("What assistants filed and changed").font(.headline)
                         Text("What you changed since stays the way you left it.").foregroundStyle(Palette.quiet)
                         ScrollView {
                             LazyVStack(alignment: .leading, spacing: 6) {
-                                ForEach(steps) { step in
+                                ForEach(rows) { row in
                                     HStack(alignment: .firstTextBaseline, spacing: 6) {
-                                        Text(step.date, format: .dateTime.hour().minute()).monospacedDigit().foregroundStyle(Palette.quiet)
-                                        Text(step.said).strikethrough(step.isBack).fixedSize(horizontal: false, vertical: true)
+                                        Text(row.date, format: .dateTime.hour().minute()).monospacedDigit().foregroundStyle(Palette.quiet)
+                                        VStack(alignment: .leading, spacing: 1) {
+                                            Text(row.said).strikethrough(row.isBack)
+                                            if let trouble = row.trouble { Text(trouble).foregroundStyle(Palette.quiet) }
+                                        }
+                                        .fixedSize(horizontal: false, vertical: true)
                                         Spacer(minLength: 4)
-                                        Button(step.isBack ? "Do Again" : "Take Back") { bench.turnAround(step) }.controlSize(.small)
-                                            .accessibilityLabel("\(step.isBack ? "Do again" : "Take back"): \(step.said)")
+                                        Button(row.isBack ? "Do Again" : "Take Back", action: row.turn).controlSize(.small)
+                                            .accessibilityLabel("\(row.isBack ? "Do again" : "Take back"): \(row.said)")
                                     }
                                 }
                             }

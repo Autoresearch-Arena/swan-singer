@@ -134,6 +134,8 @@ public struct Submission: Sendable, Hashable, Identifiable {
 
 /// One of your own research files. The file stays where it is and is never changed.
 public struct ResearchNote: Sendable, Hashable, Identifiable {
+    /// Where the file stands on this Mac. Two folders can both have a "README.md", and what you decided about one says nothing
+    /// about the other. The same file has the same id when you choose the folder above it or one inside.
     public let id: String
     /// From the folder you chose, such as "surfaces/mail.md".
     public var path: String
@@ -148,6 +150,15 @@ public struct ResearchNote: Sendable, Hashable, Identifiable {
 
     public init(id: String, path: String, title: String, changed: Date, length: Int, scenarios: [ScenarioRef] = [], papers: [String] = []) {
         (self.id, self.path, self.title, self.changed, self.length, self.scenarios, self.papers) = (id, path, title, changed, length, scenarios, papers)
+    }
+
+    /// The id of the note at this path in a folder. As the folder was chosen, also when it is a link, so that the ids are the same
+    /// when its disk is not there.
+    static func id(of path: String, in folder: URL) -> String { "\(folder.path == "/" ? "" : folder.path)/\(path)" }
+    /// The path in the folder, from an id. Nil when that note does not stand in it.
+    static func path(of id: String, in folder: URL) -> String? {
+        let start = self.id(of: "", in: folder)
+        return id.hasPrefix(start) ? String(id.dropFirst(start.count)) : nil
     }
 }
 
@@ -204,6 +215,14 @@ public struct Asked: Sendable, Hashable {
         case refused, unclear, empty
         /// It was not asked after all, because the texts were nowhere to be found.
         case missing
+        /// The question ended in an error, such as one that took too long. That can be the text's doing or not, as with a sign-in
+        /// that has run out.
+        case failed
+        /// The question was longer than what the model is loaded for.
+        case tooLong
+
+        /// False when the model never got as far as answering, so that asking it again is worth a try.
+        public var isAnswer: Bool { self != .failed && self != .tooLong }
     }
     public let submission: Submission.ID
     /// The name of the model.
@@ -222,6 +241,21 @@ public struct FilingChange: Sendable, Hashable {
     init(before: Filing?, after: Filing?) { (self.before, self.after) = (before, after) }
 }
 
+/// The same for a proposed name. One that was dropped is still there, so that it is not proposed again.
+public struct ProposalChange: Sendable, Hashable {
+    /// Nil when there was none before, or none is left.
+    public let before, after: Proposal?
+    init(before: Proposal?, after: Proposal?) { (self.before, self.after) = (before, after) }
+}
+
+/// Everything one write or one decision changed. Give it back to `WorkbenchStore.takeBack` to undo it in one go.
+public struct WorkbenchChanges: Sendable, Hashable {
+    public var filings: [FilingChange]
+    public var names: [ProposalChange]
+    public var isEmpty: Bool { filings.isEmpty && names.isEmpty }
+    public init(filings: [FilingChange] = [], names: [ProposalChange] = []) { (self.filings, self.names) = (filings, names) }
+}
+
 /// A name for something that fits no term yet. It waits until you accept or drop it.
 public struct Proposal: Sendable, Hashable, Identifiable {
     public let id: String
@@ -233,6 +267,8 @@ public struct Proposal: Sendable, Hashable, Identifiable {
     public var by: Filer
     /// The name of the model or the assistant.
     public var byName: String
+    /// True for one that you dropped. Those are only seen in what a change was before and after.
+    public internal(set) var isDropped = false
 
     public init(id: String = "proposal-\(UUID().uuidString.replacing("-", with: "").prefix(10).lowercased())", name: String, about: String = "",
                 parents: [String] = [], submissions: [String] = [], by: Filer, byName: String = "") {

@@ -27,7 +27,7 @@ struct SubmissionDetail: View {
     private struct Wanted: Equatable { let id: Submission.ID; let attempt: PastAttempt.ID? }
 
     var body: some View {
-        let contents = bench.contents, id = bench.list.member ?? row.members[0]
+        let contents = bench.contents, id = bench.list.shown(in: row)
         if let one = contents.submission[id] {
             let series = contents.together(with: id), isSeries = series.count > 1, subjects = isSeries && isWhole ? series : [id]
             let attempts = contents.attempts(of: one), now = read?.id == id ? read : nil
@@ -170,6 +170,8 @@ private struct AskedLines: View {
         case .unclear: "answered in a way that could not be read."
         case .empty: "gave an empty answer."
         case .missing: "was not asked, because the text was not found."
+        case .failed: "was asked, and the question ended in an error."
+        case .tooLong: "was asked, and the question did not fit into it."
         }
     }
 }

@@ -65,7 +65,7 @@ private struct WorkBar: View {
 
     private var words: (String, Int, Int)? {
         switch bench.work {
-        case .sorting(let done, let all): ("Sorting new attempts", done, all)
+        case .sorting(let done, let all): ("Sorting attempts", done, all)
         case .markers(let done, let all): ("Looking for markers in what you sent", done, all)
         case .reading(let done, let all): ("Reading your notes", done, all)
         case nil: nil
@@ -296,8 +296,20 @@ struct TermPicker: View {
         return Shown(families: families, first: ids.first, ids: ids)
     }
 
+    /// Why a term that has exactly the typed name cannot be picked. `hidden` is the one to show again, when that is why.
+    static func missing(_ typed: String, shown ids: [String], in library: LibraryModel, groups: [Library.Group], without: Set<String>) -> (why: String, hidden: Library.Technique?)? {
+        let terms = library.library.techniques, name = PastModel.plain(typed)
+        guard !name.isEmpty, case let same = terms.filter({ PastModel.plain($0.name) == name }), !same.contains(where: { ids.contains($0.id) }),
+              let one = same.first(where: { groups.contains($0.group) }) ?? same.first else { return nil }
+        if !groups.contains(one.group) { return ("“\(one.name)” is among the \(Glossary.shared.name(of: one.group).lowercased()), and only techniques go here.", nil) }
+        if without.contains(one.id) { return ("“\(one.name)” is filed here already.", nil) }
+        // What is beneath a main technique goes out of sight along with it.
+        let hidden = one.isHidden ? one : terms.first { $0.id == library.outline.main(of: one.id) && $0.isHidden }
+        return hidden.map { ("“\(one.name)” is hidden\($0.id == one.id ? "" : ", with “\($0.name)”").", $0) }
+    }
+
     var body: some View {
-        let shown = shown, typed = query.trimmingCharacters(in: .whitespaces)
+        let shown = shown, typed = query.trimmingCharacters(in: .whitespaces), missing = Self.missing(typed, shown: shown.ids, in: library, groups: groups, without: without)
         VStack(spacing: 0) {
             TextField(groups == [.technique] ? "Find a technique" : "Find a term", text: $query).textFieldStyle(.roundedBorder).focused($isTyping).padding(8)
                 .onSubmit { if let id = lit ?? (typed.isEmpty ? nil : shown.first) { choose(id) } }
@@ -335,6 +347,19 @@ struct TermPicker: View {
                     .padding(.horizontal, 8).padding(.bottom, 8)
                 }
                 .onChange(of: lit) { if let lit { reader.scrollTo(lit) } }
+            }
+            if let missing {
+                Palette.line.frame(height: 1)
+                HStack(spacing: 6) {
+                    Words(missing.why)
+                    if var one = missing.hidden {
+                        Button("Show It Again") {
+                            (one.isHidden, one.changed) = (false, .now)
+                            library.edit(.technique(one))
+                        }
+                    }
+                }
+                .font(.system(size: 11)).controlSize(.small).padding(8)
             }
             if let make, !typed.isEmpty, !library.library.techniques.contains(where: { PastModel.plain($0.name) == PastModel.plain(typed) }) {
                 Palette.line.frame(height: 1)

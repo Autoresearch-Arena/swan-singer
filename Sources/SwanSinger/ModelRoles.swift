@@ -21,7 +21,7 @@ final class ModelRoles {
     var translateTemperature: Double { didSet { UserDefaults.standard.set(translateTemperature, forKey: "translateTemperature") } }
     var translateTopP: Double { didSet { UserDefaults.standard.set(translateTopP, forKey: "translateTopP") } }
     static let usualTemperature = 1.2, usualTopP = 1.0
-    /// Who files submissions and notes in the Library. Nil means nobody: no other model steps in, because a text meant for a
+    /// Who files submissions in the Library. Nil means nobody: no other model steps in, because a text meant for a
     /// model of your own must not leave your network unasked.
     var librarian: ModelChoice? { didSet { Self.keep(librarian, "librarianModel") } }
 
@@ -74,7 +74,11 @@ final class ModelRoles {
     /// could not be reached, it stopped, or it said nothing. Can be cancelled.
     func askLibrarian(_ messages: [ChatMessage]) async throws -> String {
         guard let librarian else { throw LibrarianProblem.notPicked }
-        return try await LibrarianCall().ask(librarian, messages)
+        do { return try await LibrarianCall().ask(librarian, messages) } catch let problem as LibrarianProblem {
+            // It costs money or runs elsewhere now. The next press of the button is for what it is then.
+            if let now = problem.now { renewLibrarian(from: [now]) }
+            throw problem
+        }
     }
 
     /// The price of a model and where it runs can change after it was picked, and both decide whether it may be asked unasked.

@@ -1,8 +1,8 @@
 // Author: Claude Opus 5.6 Low, on behalf of Mark Barney
 // Date: 27-December-2026
 // PURPOSE: Checks one question to the librarian for every kind of model: that a whole answer comes back, that a failure says
-//          how it failed and reaches nobody else, that OpenCode is left tidy, and what the screen says about where a text
-//          goes. Uses tiny servers and stand-in programs inside the test; no real model, tool or service is contacted.
+//          how it failed and reaches nobody else, that a question which does not fit is told from one that failed, that
+//          OpenCode is left tidy, and what the screen says about where a text goes. Uses tiny servers and stand-in programs inside the test; no real model, tool or service is contacted.
 // SRP/DRY check: Pass - the servers' and the tools' own ways are ServerTests and SubscriptionTests; picking a librarian is
 //          the app's LibrarianRoleTests.
 import Foundation
@@ -50,6 +50,53 @@ private func kind(_ call: LibrarianCall, _ model: ModelChoice) async -> Libraria
     #expect(said?.localizedDescription.contains("Small one") == true && said?.localizedDescription.contains("out of memory") == true)
 }
 
+/// Too long for what the model is loaded for: said by the server, known before anything is asked, or found out afterwards.
+@Test(.timeLimit(.minutes(1))) func aQuestionThatDoesNotFitIsToldFromAFailure() async throws {
+    let long = [ChatMessage(role: .user, text: String(repeating: "The old heron counts the swans. ", count: 800))]
+    func kind(_ server: TinyServer, _ messages: [ChatMessage]) async -> LibrarianProblem.Kind? {
+        do { _ = try await LibrarianCall(local: LocalModels(servers: [server.local("Box")])).ask(server.local("Box").choice("m"), messages); return nil } catch { return (error as? LibrarianProblem)?.kind }
+    }
+    let answer = TinyServer.Reply.stream([TinyServer.word("Filed"), TinyServer.end])
+
+    let says = try await TinyServer { path, _ in .whole(path.hasSuffix("chat/completions") ? 400 : 404, #"{"error":"This model's maximum context length is 4096 tokens."}"#) }
+    #expect(await kind(says, question) == .tooLong)
+
+    // LM Studio and llama.cpp tell how much a model is loaded for.
+    let studio = try await TinyServer { path, _ in
+        path == "/api/v1/models" ? .whole(200, #"{"models":[{"type":"llm","key":"m","loaded_instances":[{"id":"m","config":{"context_length":4096}}]}]}"#) : path.hasSuffix("chat/completions") ? answer : .whole(404, "")
+    }
+    #expect(await kind(studio, long) == .tooLong && studio.asked.isEmpty)
+    #expect(await kind(studio, question) == nil && studio.asked.count == 1)
+    let llama = try await TinyServer { path, _ in path.hasPrefix("/props") ? .whole(200, #"{"default_generation_settings":{"n_ctx":2048}}"#) : path.hasSuffix("chat/completions") ? answer : .whole(404, "") }
+    #expect(await kind(llama, long) == .tooLong && llama.asked.isEmpty)
+
+    // Ollama loads the model when it is asked, cuts the question at the front, and answers what is left as if nothing were wrong.
+    let isLoaded = Mutex(false)
+    let ollama = try await TinyServer { path, _ in
+        if path.hasSuffix("chat/completions") { isLoaded.withLock { $0 = true }; return answer }
+        return path == "/api/ps" ? .whole(200, isLoaded.withLock { $0 } ? #"{"models":[{"name":"m:latest","context_length":4096}]}"# : #"{"models":[]}"#) : .whole(404, "")
+    }
+    #expect(await kind(ollama, long) == .tooLong && ollama.asked.count == 1)
+    #expect(await kind(ollama, question) == nil)
+    #expect(LibrarianProblem(.tooLong, says.local("Box").choice("m")).answer == .tooLong && !LibrarianProblem(.tooLong, says.local("Box").choice("m")).isForAll)
+}
+
+/// A server that was there and is slow with one question is not a server that is off.
+@Test(.timeLimit(.minutes(1))) func aSlowModelIsNotOneThatIsOff() async throws {
+    let slow = try await TinyServer { path, _ in path.hasSuffix("chat/completions") ? .stream([":"], closes: false) : .whole(404, "") }, box = slow.local("Box"), models = LocalModels(servers: [box])
+    let waited = await #expect(throws: EngineError.self) { for try await _ in models.answer(from: [box.choice("m")], to: question, wait: 0.5) {} }
+    #expect(waited?.cause == nil)
+    let said = await #expect(throws: LibrarianProblem.self) { try await LibrarianCall(local: models, limit: .milliseconds(500)).ask(box.choice("m"), question) }
+    #expect(said?.kind == .stopped && said?.answer == .failed && said?.localizedDescription.contains("It took longer than") == true)
+}
+
+@Test func whatAFailureLeavesBehind() {
+    let box = LocalServer(name: "Box", url: URL(string: "http://192.168.1.5:1/v1")!, key: nil, origin: .saved).choice("m")
+    func answer(_ kind: LibrarianProblem.Kind) -> Asked.Answer? { LibrarianProblem(kind, box).answer }
+    #expect(answer(.stopped) == .failed && answer(.empty) == .empty && answer(.refused) == .refused && answer(.unreached) == nil && LibrarianProblem.notPicked.isForAll && answer(.changed) == nil)
+    #expect(Asked.Answer.allCases.filter { !$0.isAnswer } == [.failed, .tooLong])
+}
+
 // MARK: Claude Code and its like
 
 private func standIn(_ name: String, _ script: String) throws -> URL {
@@ -72,6 +119,8 @@ private func standIn(_ name: String, _ script: String) throws -> URL {
     #expect(try await kind(call("cat > /dev/null"), choice) == .empty)
     #expect(try await kind(call("echo 'Please sign in first' >&2; exit 1"), choice) == .stopped)
     #expect(try await kind(call("exec sleep 30", limit: .milliseconds(300)), choice) == .stopped)
+    // The company's own safeguards stopped it. That is a refusal and no accident.
+    #expect(try await kind(call("echo 'Our safeguards flagged this message.' >&2; exit 1"), choice) == .refused)
     #expect(await kind(LibrarianCall(local: LocalModels(servers: []), folders: []), choice) == .unreached)
 
     let slow = try call("exec sleep 30")
@@ -81,9 +130,42 @@ private func standIn(_ name: String, _ script: String) throws -> URL {
     await #expect(throws: CancellationError.self) { try await asking.value }
 }
 
+/// Codex keeps the tool servers in its settings unless it is told not to, and an older one does not know how.
+@Test(.timeLimit(.minutes(1))) func codexIsAskedWithoutYourToolServers() async throws {
+    let choice = SubscriptionTool(kind: .codex, program: URL(filePath: "/nowhere")).choice
+    func call(_ help: String) throws -> (LibrarianCall, URL) {
+        let folder = try standIn("codex", """
+            case "$*" in *--help*) echo '\(help)'; exit 0;; esac
+            all="$*"
+            while [ $# -gt 1 ]; do if [ "$1" = "--output-last-message" ]; then out="$2"; fi; shift; done
+            cat > /dev/null
+            printf '%s' "$all" > "$out"
+            touch "$(dirname "$0")/asked"
+            """)
+        return (LibrarianCall(local: LocalModels(servers: []), folders: [folder]), folder.appending(path: "asked"))
+    }
+    let (new, _) = try call("  --ignore-user-config  Leave the settings out")
+    #expect(try await new.ask(choice, question).hasPrefix("exec --ignore-user-config -c model_reasoning_effort"))
+    let (old, asked) = try call("  --sandbox  How much it may do")
+    let said = await #expect(throws: LibrarianProblem.self) { try await old.ask(choice, question) }
+    #expect(said?.isForAll == true && said?.localizedDescription.contains("Update Codex") == true && !FileManager.default.fileExists(atPath: asked.path))
+}
+
+/// The app was quit in the middle of a question, and its folder stayed.
+@Test func leftOverFoldersGo() throws {
+    let place = FileManager.default.temporaryDirectory.appending(path: "swan-left-\(UUID().uuidString)"), files = FileManager.default
+    defer { try? files.removeItem(at: place) }
+    for name in ["swan-singer-chat-old", "swan-singer-chat-new", "something-else"] {
+        try files.createDirectory(at: place.appending(path: name), withIntermediateDirectories: true)
+        if name != "swan-singer-chat-new" { try files.setAttributes([.creationDate: Date.now - 7200], ofItemAtPath: place.appending(path: name).path) }
+    }
+    SubscriptionTool.sweep(place)
+    #expect(try files.contentsOfDirectory(atPath: place.path).sorted() == ["something-else", "swan-singer-chat-new"])
+}
+
 @Test func whatIsAddedForABareQuestion() {
     func bare(_ kind: SubscriptionTool.Kind) -> [String] { SubscriptionTool(kind: kind, program: URL(filePath: "/nowhere")).bare.arguments }
-    #expect(bare(.codex).contains("features.shell_tool=false") && bare(.codex).contains(#"model_reasoning_effort="low""#))
+    #expect(bare(.codex).first == "--ignore-user-config" && bare(.codex).contains("features.shell_tool=false") && bare(.codex).contains(#"model_reasoning_effort="low""#))
     #expect(bare(.claude) == ["--settings", #"{"disableAllHooks":true}"#])
     #expect(bare(.gemini) == ["--extensions", "none", "--allowed-mcp-server-names", "none"])
 }
@@ -93,6 +175,13 @@ private func standIn(_ name: String, _ script: String) throws -> URL {
 /// OpenCode as far as one question needs it. Everything it is asked is written down as "path body".
 private final class TinyOpenCode: Sendable {
     let client: OpenCodeClient
+    /// The app's settings in this test, where the sessions that are not deleted yet are written down.
+    let suite = "swan-opencode-\(UUID().uuidString)"
+    var left: [String]? {
+        get { UserDefaults(suiteName: suite)?.stringArray(forKey: "librarianSessions") }
+        set { UserDefaults(suiteName: suite)?.set(newValue, forKey: "librarianSessions") }
+    }
+    deinit { UserDefaults.standard.removePersistentDomain(forName: suite) }
     private let server: TinyServer
     private let seen: Seen
     private final class Seen: Sendable {
@@ -138,7 +227,7 @@ private final class TinyOpenCode: Sendable {
         }
         let file = FileManager.default.temporaryDirectory.appending(path: "swan-opencode-\(UUID().uuidString).json")
         try JSONEncoder().encode(["url": server.local("OpenCode").url.absoluteString, "password": "made-up"]).write(to: file)
-        client = OpenCodeClient(file: file)
+        client = OpenCodeClient(file: file, suite: suite)
     }
 }
 
@@ -153,6 +242,28 @@ private let paid = ModelChoice(route: .openCode(provider: "far-made-up"), model:
     #expect((made["model"] as? [String: String]) == ["id": "paid", "providerID": "far-made-up", "variant": "low"])
     #expect(openCode.body(of: "/api/session/ses_1/permission/per_1/reply")?["decision"] as? String == "reject")
     #expect(openCode.has("/api/session/ses_1 ") && !openCode.has("/api/session/ses_1/interrupt"))   // deleted, and nothing had to be stopped
+    #expect(openCode.left == nil)
+}
+
+/// The app was quit while OpenCode was answering. The next question, or the next start, stops and deletes what was left.
+@Test(.timeLimit(.minutes(1))) func aSessionThatWasLeftBehindGoes() async throws {
+    let openCode = try await TinyOpenCode(messages: nil)
+    openCode.left = ["ses_9"]
+    await OpenCodeClient(file: URL(filePath: "/nowhere/service.json"), suite: openCode.suite).sweep()
+    #expect(openCode.left == ["ses_9"])   // OpenCode is not running, so it stays on the list
+    await openCode.client.sweep()
+    #expect(openCode.has("/api/session/ses_9/interrupt") && openCode.has("/api/session/ses_9 ") && openCode.left == nil)
+}
+
+/// Free or at home when it was picked, and not any more. Nothing is sent, and the app gets the model as it is now.
+@Test(.timeLimit(.minutes(1))) func aModelThatChangedIsNotAsked() async throws {
+    let openCode = try await TinyOpenCode(messages: nil), call = LibrarianCall(local: LocalModels(servers: []), openCode: openCode.client)
+    let free = ModelChoice(route: paid.route, model: "paid", name: "Paid", source: "Far Maker", costsMoney: false)
+    let said = await #expect(throws: LibrarianProblem.self) { try await call.ask(free, question) }
+    #expect(said?.kind == .changed && said?.isForAll == true && said?.now?.costsMoney == true && said?.now?.id == free.id && said?.localizedDescription.contains("costs money now") == true)
+    let home = ModelChoice(route: .openCode(provider: "far-made-up"), model: "free", name: "Free", source: "Box", costsMoney: false, atHome: true)
+    let moved = await #expect(throws: LibrarianProblem.self) { try await call.ask(home, question) }
+    #expect(moved?.now?.staysHome == false && moved?.localizedDescription.contains("Goes to Far Maker") == true && !openCode.has("/api/session {"))
 }
 
 @Test(.timeLimit(.minutes(1))) func chatsOwnSessionsStayAsTheyWere() async throws {
@@ -202,6 +313,10 @@ private let paid = ModelChoice(route: .openCode(provider: "far-made-up"), model:
     #expect(!box.choice("large:120b-cloud").staysHome && box.choice("large:120b-cloud").whereItGoes == "Goes to Ollama's cloud, through your own server")
     let words = SubscriptionTool.Kind.allCases.map { SubscriptionTool(kind: $0, program: URL(filePath: "/nowhere")).choice.whereItGoes }
     #expect(words == ["Goes to OpenAI, with your ChatGPT sign-in", "Goes to Anthropic, with your Claude sign-in", "Goes to Google, with your Google sign-in"])
+    // Standing instructions can hold anything, so where they go along is said. Only Claude Code can be asked without them.
+    let along = SubscriptionTool.Kind.allCases.map { SubscriptionTool(kind: $0, program: URL(filePath: "/nowhere")).choice.whatGoesAlong }
+    #expect(along[1] == nil && along[0]?.contains("for Codex") == true && along[2]?.contains("for Gemini") == true && paid.whatGoesAlong?.contains("for OpenCode") == true && box.choice("small").whatGoesAlong == nil)
+    #expect(box.choice("small").whatItNeeds?.contains(LibrarianQuestion.context.formatted()) == true && paid.whatItNeeds == nil)
     // One that was saved before the app knew where OpenCode's models run still opens, and is not said to stay at home.
     let old = try JSONDecoder().decode(ModelChoice.self, from: Data(#"{"route":{"openCode":{"provider":"p"}},"model":"m","name":"M","source":"Maker","costsMoney":false}"#.utf8))
     #expect(old.atHome == nil && !old.staysHome && old.whereItGoes == "Goes to Maker, through OpenCode")

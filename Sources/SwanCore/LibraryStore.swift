@@ -1,5 +1,5 @@
-// Author: Claude Opus 5.6 Low
-// Date: 26-December-2026
+// Author: Claude Opus 5.6 Low, on behalf of Mark Barney
+// Date: 26-December-2026, changed 27-December-2026
 // PURPOSE: The library on disk, in the folder it is given: library.json, and a Sources folder with a copy of every file you
 //          added. The text of a PDF is taken out once, through the Mac's own PDFKit, and kept in Sources/Text. A deleted
 //          source's file goes to the Trash.
@@ -143,11 +143,20 @@ extension LibraryStore {
     /// How many characters of a source an assistant gets at once.
     public static let part = 20_000
 
+    /// The programs assistants run in cut an answer off by its bytes, and a letter can take one or four.
+    static let partBytes = 36_000
+
     /// One part of a long text, beginning after `offset` characters, and the offset of the next one. The parts joined are
-    /// exactly the text.
+    /// exactly the text. A part is shorter when its script takes many bytes.
     public static func part(of text: String, from offset: Int, most: Int = part) -> (text: String, next: Int?) {
         guard let from = text.index(text.startIndex, offsetBy: max(0, offset), limitedBy: text.endIndex) else { return ("", nil) }
-        let to = text.index(from, offsetBy: most, limitedBy: text.endIndex) ?? text.endIndex
-        return (String(text[from..<to]), to == text.endIndex ? nil : max(0, offset) + most)
+        var to = text.index(from, offsetBy: most, limitedBy: text.endIndex) ?? text.endIndex, count = most
+        if text[from..<to].utf8.count > partBytes {
+            var bytes = 0
+            count = text[from..<to].prefix { bytes += $0.utf8.count; return bytes <= partBytes }.count
+            count = max(1, count)   // one sign can be made of any number of bytes
+            to = text.index(from, offsetBy: count)
+        }
+        return (String(text[from..<to]), to == text.endIndex ? nil : max(0, offset) + count)
     }
 }

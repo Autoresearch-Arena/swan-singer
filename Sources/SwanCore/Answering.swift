@@ -69,8 +69,9 @@ public struct ServerModel: Sendable, Hashable, Identifiable {
 
 extension LocalModels {
     /// Asks the first model in line. The next one is asked only when a machine is off or a model fails before its first word.
+    /// `wait` is how many seconds may pass without a word: a large model on a cold server can load and think for minutes.
     public func answer(from line: [ModelChoice], to messages: [ChatMessage], thinking: Thinking = .automatic, least: Bool = false,
-                       sampling: Sampling? = nil) -> AsyncThrowingStream<Answer, Error> {
+                       sampling: Sampling? = nil, wait: TimeInterval = 600) -> AsyncThrowingStream<Answer, Error> {
         AsyncThrowingStream { continuation in
             let task = Task {
                 do {
@@ -78,10 +79,12 @@ extension LocalModels {
                     var problems: [String] = [], cause: EngineError.Cause?
                     for choice in line {
                         continuation.yield(.speaker(choice, steppingIn: problems.last))
-                        var (first, count, speed) = (ContinuousClock.Instant?.none, 0, Double?.none)
+                        var (first, count, speed, isThere) = (ContinuousClock.Instant?.none, 0, Double?.none, false)
                         do {
-                            let ready = try await ready(choice) { continuation.yield(.loading(choice)) }
-                            for try await piece in reply(from: choice, to: messages, thinking: thinking.fitted(to: ready.levels, least: least), sampling: sampling, copy: ready.copy) {
+                            // It is there also when it only has to load the model, which can take long.
+                            let ready = try await ready(choice) { isThere = true; continuation.yield(.loading(choice)) }
+                            isThere = true
+                            for try await piece in reply(from: choice, to: messages, thinking: thinking.fitted(to: ready.levels, least: least), sampling: sampling, copy: ready.copy, wait: wait) {
                                 speed = piece.speed ?? speed
                                 if piece.plain { continuation.yield(.plain) }
                                 guard !piece.text.isEmpty || !piece.reasoning.isEmpty else { continue }
@@ -97,7 +100,9 @@ extension LocalModels {
                         } catch {
                             // Once a model has started, nobody takes over: two models must never mix in one answer.
                             if first != nil || Task.isCancelled { throw error }
-                            cause = error is URLError ? .unreached : (error as? EngineError)?.cause
+                            // One that was there and took too long is slow with this question, and may be quicker with the next.
+                            let isSlow = isThere && (error as? URLError)?.code == .timedOut
+                            cause = error is URLError && !isSlow ? .unreached : (error as? EngineError)?.cause
                             problems.append(line.count == 1 ? error.localizedDescription
                                 : "\(choice.name) (\(choice.source)): \(error.localizedDescription.prefix(200))")
                         }

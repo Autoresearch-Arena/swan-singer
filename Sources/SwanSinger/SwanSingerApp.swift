@@ -51,9 +51,25 @@ enum Start {
         // scripts/picture.sh asks for a picture of one screen instead of the app.
         if let at = CommandLine.arguments.firstIndex(of: "--picture") {
             Picture.take(Array(CommandLine.arguments.dropFirst(at + 1).prefix(5)))
-        } else {
-            SwanSingerApp.main()
+            return
         }
+        // Anything else typed after the name is a question from a shell. It gets words and never a window: an app opened that way
+        // stands beside the real one, writes in the same files, and leaves whoever asked waiting until it is closed.
+        let words = CommandLine.arguments.dropFirst()
+        if let asked = words.first(where: { $0.hasPrefix("--") || ["-h", "help"].contains($0) }) {
+            if !["--help", "-h", "help"].contains(asked) { FileHandle.standardError.write(Data("Swan Singer does not know \(asked).\n\n".utf8)) }
+            print(AssistantHelper.help)
+            exit(["--help", "-h", "help"].contains(asked) ? 0 : 1)
+        }
+        // Started by its path from a shell while it is open already: the open one comes to the front, and there is no second.
+        let mine = ProcessInfo.processInfo.processIdentifier
+        if let id = Bundle.main.bundleIdentifier,
+           let open = NSRunningApplication.runningApplications(withBundleIdentifier: id).first(where: { $0.processIdentifier != mine && $0.activationPolicy == .regular && !$0.isTerminated }) {
+            print("Swan Singer is open already.")
+            open.activate()
+            return
+        }
+        SwanSingerApp.main()
     }
 }
 
@@ -69,14 +85,16 @@ struct SwanSingerApp: App {
                 .frame(minWidth: 960, minHeight: 560)
                 .task {
                     quitting.before = { [desk] in
-                        // Side by side, as there are two seconds for both.
+                        // Side by side, as there are two seconds for all of it.
                         async let look: Void = desk.tabs.lastLook()
                         async let worlds: Void = desk.explore.endAll()
-                        _ = await (look, worlds)
+                        async let librarian: Void = desk.workbench.librarian.quit()
+                        _ = await (look, worlds, librarian)
                     }
                 }
-                // Catches words typed in the half second before Quit.
-                .onReceive(NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification)) { _ in desk.save() }
+                // Catches words typed in the half second before Quit. A program that is still answering would go on without the app,
+                // with the whole question in its files.
+                .onReceive(NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification)) { _ in desk.save(); LibrarianCall.quit() }
         }
         .defaultSize(width: 1320, height: 820)
         .onChange(of: phase) { _, now in if now != .active { desk.notes.save() } }
@@ -115,6 +133,7 @@ private struct MainWindow: View {
     var body: some View {
         RootView(desk: desk).task {
             desk.start()
+            Task(priority: .utility) { await LibrarianCall.tidyUp() }   // what a question left behind when the app crashed or was quit too fast
             if !desk.setupShown, desk.roles.nonePicked { openSettings() }
         }
         .onChange(of: desk.compare.asked) { openWindow(id: CompareView.window) }

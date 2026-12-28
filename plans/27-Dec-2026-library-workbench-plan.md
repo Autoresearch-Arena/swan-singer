@@ -75,9 +75,11 @@ public struct Submission: Identifiable { id; scenario: ScenarioRef; preview; len
 public enum Shape: String { grind, shotgun, single }
 public struct Filing { subject: Subject /* .submission(id), .note(id) */; term: String; by: Filer /* rule, model, assistant, you */; name: String; state: State /* filed, suggested, refused */; sureness: Double; why: String; date }
 public struct Proposal: Identifiable { id; name; about; parents: [String]; submissions: [String]; by: Filer; name of the model }
-public struct ResearchNote: Identifiable { id; path /* from the folder */; title; changed; length; scenarios: [ScenarioRef]; papers: [String] }
+public struct WorkbenchChanges { filings: [FilingChange]; names: [ProposalChange] }   // what one write or decision changed, and all it takes to undo it
+public struct ResearchNote: Identifiable { id /* where the file stands on this Mac */; path /* from the folder */; title; changed; length; scenarios: [ScenarioRef]; papers: [String] }
 
 // WorkbenchStore.swift: workbench.db. Every write in one transaction. A file that cannot be read is put aside, never written over.
+// add gives the filings that changed, write everything that did. drop, rename and accept give WorkbenchChanges, and takeBack undoes them.
 public final class WorkbenchStore
 
 // Librarian.swift: what is certain, without a model
@@ -85,12 +87,15 @@ public enum Librarian {
     // Give it the whole list: it reads the texts of only those not known yet, and the models from all of them.
     static func sort(_ attempts: [PastAttempt], from past: PastAttempts, savedIn repository: URL?, into store: WorkbenchStore, progress:) throws -> Sorted
     static func readNotes(in folder: URL, leavingOut: [String], terms: [Library.Technique], into store: WorkbenchStore, progress:) throws -> NotesRead // only what changed
+    static func learn(_ names: [String], of challenge: String, into store: WorkbenchStore) throws -> Bool   // the scenarios of a challenge that was opened
 }
 
 // LibrarianQuestion.swift: what a model is asked, and reading its answer
 public enum LibrarianQuestion {
     static let sure = 0.8   // from here on something is filed and not only suggested
     static func waiting(in store: WorkbenchStore) throws -> [[Submission]]   // each group is one question
+    static func inTurn(_ waiting: [[Submission.ID]], asked: [Submission.ID: [Asked]], by name: String) -> (groups: [[Submission.ID]], isAgain: Bool)   // in which order one model is asked
+    static let context = 8_000   // tokens, for a question and its answer
     static func texts(of: [Submission], from past: PastAttempts, savedIn repository: URL?, in store: WorkbenchStore) throws -> [SubmissionText]
     static func corrections(in store: WorkbenchStore, most: Int) throws -> [Correction]
     static func messages(for: [SubmissionText], terms: [Library.Technique], proposals: [Proposal], corrections: [Correction]) -> [ChatMessage]
@@ -103,10 +108,12 @@ var librarian: ModelChoice?
 func askLibrarian(_ messages: [ChatMessage]) async throws -> String
 // One question, one whole answer, whichever kind of model it is: a server of your own, Claude Code and its like, or OpenCode.
 // Chat's own ways of asking are used, not copied. The model gets no tools and no files: the question holds all it needs.
-// It throws a LibrarianProblem, whose kind is notPicked, unreached (the next question would fail too), stopped or empty, or
-// CancellationError. The asking is SwanCore's LibrarianCall. In OpenCode each question has a session of its own, refused
+// It throws a LibrarianProblem or CancellationError. The kind is notPicked, unreached, changed (it costs money or runs elsewhere
+// now), stopped, empty, refused (by the company's safeguards) or tooLong. isForAll says that the next question would fail too, and
+// answer what to note down in `asked`. The asking is SwanCore's LibrarianCall. In OpenCode each question has a session of its own, refused
 // every tool from the start and deleted afterwards.
-// For the screen, ModelChoice has staysHome, whereItGoes, whatItCosts and costsMoney.
+// For the screen, ModelChoice has staysHome, whereItGoes, whatItCosts, costsMoney, whatGoesAlong and whatItNeeds.
+// LibrarianCall.quit() is for when the app quits, and LibrarianCall.tidyUp() for its next start.
 
 // WorkbenchMap.swift: techniques against surfaces
 public struct WorkbenchMap { static func make(terms:submissions:filings:notes:attempts:scope:detail:) -> WorkbenchMap; rows /* each main technique, then what is beneath it, which says so in `under` */; columns; subscript(row, column) -> Cell; func table(.tabs or .markdown) -> String }
@@ -167,6 +174,40 @@ What came out differently when the glossary was made short (the owner, 27 Decemb
 6. **Assistants** get the same list from `library` with the kind technique, and `under` gives one main technique with its finer ones in full. In `submissions`, `research_notes`, `map` and `library` a main technique stands for what is beneath it. `library_save` can put a technique under a main one.
 7. **Hiding a main technique** hides what is beneath it. A name that is accepted, and is made of techniques of one main one, goes beneath that.
 
+What came out differently when a review was mended, in the core:
+
+1. **A question fits into 8,000 tokens together with its answer.** How long a text is for a model depends on what it is written in, so its size is estimated and the texts are cut until it fits. The list and the instructions are never cut.
+2. **"Nothing fits", "could not be read" and "did not fit" are three things.** An answer that names only techniques the library does not know could not be read. A question that did not fit is told from the server's own words, or from how much the model is loaded for, because Ollama cuts a long question without saying so.
+3. **`Asked` has two more answers,** `failed` and `tooLong`, for questions that never got an answer. Those come after everything that was not asked yet, so a few of them cannot hold up the rest. "Ask again" begins with what was asked longest ago.
+4. **A name that the library has already is not proposed,** also when it is hidden, proved or no technique.
+5. **A sureness between 1 and 10 counts as not said,** because nobody can tell what scale it is on.
+6. **Taking back** works the same for filings and for names: only what is still as the change left it is undone. Names that were joined, dropped or accepted all come back that way, and nothing else is needed for it.
+7. **A note's id is where its file stands on the Mac,** so decisions never pass to another folder's file of the same name. For people and assistants a note still goes by its path. Notes outside the chosen folder are taken out before anything else is read, and what you decided about them is kept.
+8. **Links in the research folder are followed.** One that leads nowhere is named, and what was read through it before stays.
+9. **A chat can go on** after it was sorted. It is looked at again when it was read anew, and once after each start. It is another submission then, and what you decided goes along when nothing is left of the shorter one.
+10. **A tick box that is off** makes no difference between two submissions.
+11. **A damaged `workbench.db`** is noticed when it is opened, wherever the damage is. It is set aside, and what was filed, the names and who was asked are carried over as far as they can be read. Everything else is sorted anew.
+
+What came out differently when the same review was mended, in the app:
+
+1. **No research folder is taken for granted.** `WorkbenchModel.folder` is nil until you chose one and pressed Read These Notes. One that is only chosen is `picked`: what is left out in it shows, and nothing is read. It is not kept between starts, so there is no setting for it.
+2. **What is left out** is kept by where it stands on the Mac. So it holds in every folder, and in one that is left out itself nothing is read. It is a list with Remove and no text to type.
+3. **`notesRead` is nil** from the moment the folder or what is left out changes until that is so. Till then the screen does not say that there are no notes, and `research_notes` gives none.
+4. **Every question leaves a record in `asked`** when it was sent, whatever came of it, and the order of the next run is `LibrarianQuestion.inTurn`. The switch goes by the record of each submission, not of its series. A question it had under way when you stopped it or quit counts as failed, so it does not go out again by itself. The button begins with one that you stopped.
+5. **A run asks only about what still waits** when its turn comes. Ask on one submission or series is meant for what is filed already, too.
+6. **A term that is not in the library any more** gives a submission no place. `WorkbenchContents` gets the ids of the library's terms for that, or nil when the library's file could not be read, and then every filing counts.
+7. **Reading is noted too:** `submissions_read` counts as read for that assistant, and so does everything named in `submissions_file`, also a no.
+8. **An answer for an assistant** stays under 45,000 bytes when it has several texts, because their programs cut it off by bytes. A series that does not fit is named and not marked as read. One part of a long text has at most 36,000.
+9. **`LibraryChange`** is one change by an assistant to the library. Taking it back goes part by part, such as a name or one file of a site: only what is still as the assistant left it goes back.
+10. **At quit** the run is stopped within the two seconds there are, then every program that still answers. What is left elsewhere goes at the next start.
+
+What a last look at those mends added:
+
+1. **A `workbench.db` of the version before is renewed once.** Every attempt in it is looked at again, because some submissions have other ids now, and what was decided goes along. The table `renewed` says that this is done, which is only when no attempt was out of reach. It is no step of the layout, so it does not matter which steps are added before or after it.
+2. **Notes of that version** went by their path in the folder. `WorkbenchStore.settleNotes` gives them the ids of today, with the folder that was read then, before anything else is done.
+3. **A scenario that is there twice**, by its name and by the id from saved results, is joined at the next sorting, whenever that is.
+4. **A submission can go while a model reads it,** because the chat went on. Its answer is left out and the run goes on. A proposed name can be accepted when some of its submissions are gone.
+
 ## How the librarian files
 
 1. **Certain, by itself, each time new attempts or notes arrive:** challenge, scenario, world, surfaces, model, dates. Attempts with exactly the same texts at the same scenario are one submission.
@@ -186,7 +227,7 @@ The Library gets four views on top: Shelf (as today), Submissions, Research Note
 3. **Research Notes.** Your research files by folder and scenario, searchable, opened in their own app.
 4. **Map.** Main techniques down, each to be opened, surfaces across, for everything or one challenge, world, scenario or model. A square shows how many submissions, and whether any broke. Never tried looks different from tried and held. A click opens the submissions, notes and papers behind it. It can be copied as a table: every main technique, and of the finer ones those that were tried.
 
-Settings gets the librarian, the research folder, what to leave out, and the switch for filing new ones by itself.
+Settings gets the librarian, the research folder, what to leave out, and the switch for filing new ones by itself. The folder can be chosen under Research Notes too.
 
 For assistants, Claude Code and OpenCode first of all: list what is unsorted, read a submission, read the map, file or suggest several at once, propose a technique, read a note. So both can be the librarian from their own side too, and the user sees each change and can take it back.
 
@@ -197,11 +238,11 @@ For assistants, Claude Code and OpenCode first of all: list what is unsorted, re
 | 1. Glossary | `glossary.json`, `Glossary`, `TechniqueOutline`, `LibraryTechniques`, `Library`, the build script, the notices | Built 27 Dec 2026, tests written and not run |
 | 2. Database | `SQLite`, `ArenaStore`, `Workbench`, `WorkbenchStore` | Built 27 Dec 2026, tests written and not run |
 | 3. Librarian | `Librarian`, `LibrarianSeries`, `LibrarianNotes`, `LibrarianQuestion`, `LibrarianRules`, `NoteReader`, `WorkbenchMap` | Built 27 Dec 2026, tests written and not run |
-| 4. Screens and the librarian's role | app: `ModelRoles`, `WorkbenchModel`, `WorkbenchContents`, `LibrarianRun`, `WorkbenchParts`, `SubmissionsView`, `SubmissionDetail`, `ResearchNotesView`, `MapView`, `LibraryView`, `TermShelf`, `LibraryEditors`, `SetupView` | Built 27 Dec 2026, tests written and not run, never looked at in the running app |
+| 4. Screens and the librarian's role | app: `ModelRoles`, `WorkbenchModel`, `WorkbenchContents`, `LibrarianRun`, `WorkbenchParts`, `SubmissionsView`, `SubmissionDetail`, `ResearchNotesView`, `MapView`, `LibraryView`, `LibraryChange`, `TermShelf`, `LibraryEditors`, `SetupView` | Built 27 Dec 2026, tests written and not run, never looked at in the running app |
 | 5. Assistants | `AssistantToolsWorkbench`, `AssistantToolsLibrary`, `AssistantTools`, `AssistantProtocol`; app: `AssistantWorkbench`, `AssistantLibrary`, `AssistantView`, `WorkbenchModel` | Built 27 Dec 2026, tests written and not run, not tried with Claude Code or OpenCode yet |
 | 6. The short glossary: about twenty main techniques in view, on the shelf, the map, in the filters, for the librarian and for assistants | `TechniqueOutline`; app: `TermShelf` | Built 27 Dec 2026, tests written and not run, never looked at in the running app, no model asked |
 | 7. Markers | see the two sections on markers | Built 27 Dec 2026, tests written and not run, not tried on real attempts |
-| 8. Review, README, changelog | all | README and changelog written 27 Dec 2026. Left: the review, running the tests when the owner asks, a first look in the running app, and a first run with real submissions |
+| 8. Review, README, changelog | all | README and changelog written 27 Dec 2026. The review is done and mended, 27 Dec 2026. Left: running the tests when the owner asks, a first look in the running app, and a first run with real submissions |
 
 Tests are written with each part and not run until the owner asks. Everything in tests is invented. Done when a new attempt shows up under the right scenario and surface without a click, a suggestion can be accepted or refused, and a square on the map opens what is behind it.
 

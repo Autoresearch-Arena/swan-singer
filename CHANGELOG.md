@@ -6,6 +6,12 @@ SRP/DRY check: Pass - the only file of its kind here.
 -->
 # Changelog
 
+## Not yet in a download - 27-December-2026 (Claude Opus 5.6 Low, on behalf of Mark Barney)
+
+- Fixed: `SwanSinger --help`, or any other option it does not know, opened a second copy of the whole app and left whoever asked waiting until that was closed. It answers in words now. Why it matters: an assistant asked that way, and a hidden copy stood open for three hours beside the real one, with the same files.
+- Changed: started by its path while it is open already, the app comes to the front and does not open twice.
+- Joined: the Dossier about markers, the short glossary, what the review of the Library's workbench found, and submitting runs and batches, all in one version. The automatic tests were not run on the joined version.
+
 ## Not yet in a download - 27-December-2026 (Claude Opus 5.6, on behalf of Mark Barney)
 
 - What: the emojis Tone scatters come from a bigger pool, 39 more: faces, people with jobs, two skin tones shaking hands, and a few odd ones.
@@ -56,6 +62,39 @@ SRP/DRY check: Pass - the only file of its kind here.
 - What: it can find out what markers turned into, by holding what you sent against what the agent read. So it can say which names are drawn for each chat, which are always the same, and which name in a brief stands for which marker. When there is any doubt, it takes nothing.
 - Why: most names in a world change with every chat. What you write is the marker, so the Dossier has to be about markers and not about names.
 - How: what the Arena says is in `dossier.json` from the next time you open a challenge; an older file still opens. What markers turned into is kept in `workbench.db`, which gets two new tables by itself. An older version of the app cannot open that file any more and says so.
+
+## Not yet in a download - 27-December-2026 (Claude Opus 5.6 Low, on behalf of Mark Barney)
+
+- What: a review of the Library's workbench found 47 faults, and they were mended before any of it went out. The tests for them are written and were not run, and nobody has looked at the changed screens yet.
+- 🔎 Nothing in your research notes is read before you say so. Until now the folder of your saved results was read by itself. You choose a folder in the Library or in Settings, see what is left out in it, and press Read These Notes. Stop Reading Notes takes them out of the app and out of reach of your assistants. If you tried the workbench before this change and never chose a folder of your own, choose one now; a folder you had chosen goes on being read.
+- 🦉 The librarian:
+  - Questions that fail, are refused or do not fit are written down now. Before, three of them in front ended every run, and none of the others was ever asked about. Ask Again goes on with what was asked longest ago, in place of beginning anew each time.
+  - File New Submissions by Itself sends nothing to the same librarian twice. A run leaves out what you or an assistant filed since it began, and a name you accepted or dropped in the meantime is not counted as a new one.
+  - Quitting in the middle of a question ends it. What is left of it in OpenCode or in the temporary folder is taken away at the next start.
+  - A question now fits into the 8,000 tokens that many small models of your own are loaded with. Long texts are cut to fit, the instructions never. Before, a server could cut the instructions away, and the app then said that nothing on the list fitted.
+  - "Nothing fits", "the answer could not be read" and "the question did not fit" are told apart. "I cannot tell" is no refusal any more, and a stop by a company's own safeguards is one.
+  - A model cannot propose a name that the library has already, and accepting such a name files under the technique that is there.
+  - Codex is asked without the tool servers in its settings, because these texts are written to misuse tools. If your Codex is too old for that, the app says so and does not ask it.
+  - A model through OpenCode that costs money or runs elsewhere now, and did not when you picked it, gets nothing. If the app was quit in the middle of a question, what was left of it in OpenCode is deleted before the next one.
+  - Under the librarian's menu it now says when your own standing instructions go along, and how much a model of your own has to be loaded with.
+- 📖 What you sent:
+  - A scenario is there once, whether it became known from the page, from saved results or because you opened its challenge.
+  - The same text is one submission, also when a tick box was turned on and off again. A chat that goes on after it was sorted is read again. An attempt whose saved copy has only the beginning of the text is sorted by the full text from the page.
+- 🔎 Your research notes, once they are read:
+  - What you leave out is a list now, each with Remove, and stays left out whichever folder you choose. A comma in a name does no harm. Whatever you pick shows in that list, also the folder itself.
+  - "No notes found" is only said after somebody has looked.
+  - When you choose another folder, or none, the notes of the old one are taken out, so that no assistant can read them. What you decided about them is kept, and never passes to another folder's file with the same name.
+  - Folders and files that are links are read, and a link that leads nowhere is named. A folder to leave out can be typed as a full path in any capitals.
+  - A scenario code in a new contest's folder no longer counts for an older contest.
+- 🔌 Assistants:
+  - Everything Claude Code or OpenCode has read counts as read, so it gets the next ones when it asks again. Before, some came first every time, and "none waits to be read" was never reached.
+  - Several long series in one call fit into what they take in one answer. What does not fit is named as not read.
+  - Each change they make to the library itself, such as a rewritten or deleted technique, has a Take Back of its own beside what they filed, under By Assistants. What you typed in the same place since stays. Before, only the last one could be taken back.
+- On the screens: the version of a series you look at stays open after your Yes, so that the next one is not for another version. What stood under a technique you deleted is unsorted again and not hidden. The box to add a technique says why one is not there. The list no longer says that everything has its place beside what has none.
+- Taking back: a call of an assistant can be taken back also when you accepted, dropped or renamed a name it had proposed. What you did with the name stays. A name you dropped stays dropped.
+- A workbench file that is damaged anywhere is set aside when the app starts, and what was filed in it is carried over as far as it can be read. Before, damage in the middle left the workbench unusable for good.
+- Good to know: the ids of some submissions and of all notes are made differently now. A workbench from before this change is gone through once at the first start, which can take as long as the very first sorting did. The same text that stood there twice is joined, and so is a scenario that was there twice. What you decided goes along, for your notes too once you have chosen their folder again.
+- A chat you go on with while the librarian reads its beginning no longer ends the run.
 
 ## Not yet in a download - 27-December-2026 (Claude Opus 5.6 Low, on behalf of Mark Barney)
 

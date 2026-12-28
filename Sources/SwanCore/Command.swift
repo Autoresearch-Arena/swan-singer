@@ -1,12 +1,13 @@
-// Author: Claude Opus 5.6 (Low, later Max)
-// Date: 23-December-2026
+// Author: Claude Opus 5.6 (Low, later Max, then Low, on behalf of Mark Barney)
+// Date: 27-December-2026
 // PURPOSE: Runs one of the helper programs this app uses (LM Studio's, Tailscale's, and the Codex, Claude and
 //          Gemini command-line tools for Chat) and returns what it printed. No shell is involved, so nothing in an
-//          argument can be run as a command.
+//          argument can be run as a command. A program that answers a question can be stopped at once when the app quits.
 // CHANGELOG: 24-December-2026, Claude Fable 5.2 Low - text for the program to read, a folder to run in, errors
 //          kept apart from the answer, and stopping when the task that asked is cancelled.
 // SRP/DRY check: Pass - the only place a program is started.
 import Foundation
+import Synchronization
 
 /// True while the app only draws a picture of one screen: no program is started and nothing goes out.
 enum Quiet { static let on = CommandLine.arguments.contains("--picture") }
@@ -31,16 +32,30 @@ enum Command {
         var wasStopped: Bool { lock.withLock { stopped } }
     }
 
-    /// `input` is what the program reads, `folder` where it runs, and `apart` keeps its error text out of the answer.
-    static func run(_ program: URL, _ arguments: [String], seconds: Double, input: Data? = nil, folder: URL? = nil,
+    /// Those that have a folder of their own for what they read and write, by that folder.
+    private static let ownFolders = Mutex<[URL: Running]>([:])
+
+    /// For when the app quits: a program would go on without it, and nobody would take its files away. Does not wait.
+    static func stopAll() {
+        for (folder, running) in ownFolders.withLock({ $0 }) {
+            running.stop()
+            try? FileManager.default.removeItem(at: folder)
+        }
+    }
+
+    /// `input` is what the program reads, `folder` where it runs, and `apart` keeps its error text out of the answer. `own` is a
+    /// folder made for this one run, which whoever asked takes away afterwards; what goes in and out is kept there.
+    static func run(_ program: URL, _ arguments: [String], seconds: Double, input: Data? = nil, folder: URL? = nil, own: URL? = nil,
                     apart: Bool = false, more environment: [String: String] = [:]) async throws -> Result {
         if Quiet.on { throw EngineError(message: "Not while taking a picture.") }
         let running = Running()
+        if let own { ownFolders.withLock { $0[own] = running } }
+        defer { if let own { _ = ownFolders.withLock { $0.removeValue(forKey: own) } } }
         return try await withTaskCancellationHandler {
             try await withCheckedThrowingContinuation { continuation in
                 DispatchQueue.global().async {   // waiting for a program blocks its thread
                     // Files, not pipes: LM Studio's helper leaves a program running that would hold a pipe open for good.
-                    let base = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+                    let base = (own ?? FileManager.default.temporaryDirectory).appending(path: UUID().uuidString)
                     let (file, errorFile, inputFile) = (base, base.appendingPathExtension("err"), base.appendingPathExtension("in"))
                     defer { for used in [file, errorFile, inputFile] { try? FileManager.default.removeItem(at: used) } }
                     do {

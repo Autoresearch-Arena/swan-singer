@@ -1,10 +1,13 @@
 // Author: Claude Opus 5.6 Low, on behalf of Mark Barney
 // Date: 27-December-2026
 // PURPOSE: The workbench on disk: workbench.db in the folder it is given, with scenarios, submissions, research notes and
-//          their texts for searching, papers, filings and proposals, which markers a submission has, and what markers turned
-//          into. How an attempt ended is never in here. The rules on who may change a filing are here and nowhere else, so nobody gets round them. Every write is all or nothing, and one
-//          that changes filings returns what was there before. Safe to use from several tasks, which take turns; with
-//          thousands of rows a call takes a moment, so never use it on the main thread.
+//          their texts for searching, papers, filings and proposals, which markers a submission has, and what
+//          markers turned into. How an attempt ended is never in here. The rules on who
+//          may change a filing are here and nowhere else, so nobody gets round them. Every write is all or nothing, and one
+//          that changes filings or proposed names returns what was there before, which is how it is undone. A file that is
+//          damaged anywhere is set aside when it is opened, and what was decided in it is carried over. One of an earlier
+//          version is known for that until the librarian has gone through it once. Safe to use from
+//          several tasks, which take turns; with thousands of rows a call takes a moment, so never use it on the main thread.
 // SRP/DRY check: Pass - asking a database is SQLite.swift, the values are Workbench.swift. Sorting attempts, reading notes
 //          and asking a model are the librarian's. Setting an unreadable file aside is as in LibraryStore, but takes the
 //          files along that SQLite keeps beside it.
@@ -21,6 +24,9 @@ public final class WorkbenchStore: Sendable {
         public var submissions: [Submission] = []
         /// With the text of the file.
         public var notes: [(note: ResearchNote, text: String)] = []
+        /// Attempts that belong to another submission now, because the chat went on. A submission that has none left goes, and what
+        /// somebody decided about it goes along to the new one.
+        public var moved: [(attempt: String, to: Submission.ID)] = []
         /// The ids of notes whose files are gone. What was filed for them is kept, in case they come back.
         public var goneNotes: [String] = []
         /// An empty title leaves the paper as it is.
@@ -45,19 +51,24 @@ public final class WorkbenchStore: Sendable {
 
     /// The name an unreadable file was given when this was opened, in the same folder. Nil when all was well.
     public let aside: String?
+    /// How many filings and proposed names could still be read in that file, and are in the new one.
+    public let rescued: Int
     private let database: Mutex<Database>
+    /// What the librarian looked at since this was opened, so that it does not read the same attempts again and again.
+    let looked = Mutex<[PastAttempt.ID: Librarian.Look]>([:])
 
     /// Makes the file when there is none.
     public init(folder: URL) throws {
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        let file = folder.appending(path: "workbench.db"), opened: Database, aside: String?
-        do { (opened, aside) = (try Self.open(file), nil) } catch let failure as Database.Failure where failure.isUnreadable {
-            // Only a file that is no database. One that is locked or may not be read is left alone, and the error says so.
+        let file = folder.appending(path: "workbench.db"), opened: Database, aside: String?, rescued: Int
+        do { (opened, aside, rescued) = (try Self.open(file), nil, 0) } catch let failure as Database.Failure where failure.isUnreadable {
+            // Only a file that is damaged or no database. One that is locked or may not be read is left alone, and the error says so.
             let name = try Self.setAside(file)
             (opened, aside) = (try Self.open(file), name)
+            rescued = Self.rescue(from: folder.appending(path: name), into: opened)
         }
         database = Mutex(opened)
-        self.aside = aside
+        (self.aside, self.rescued) = (aside, rescued)
     }
 
     // MARK: Reading
@@ -81,6 +92,21 @@ public final class WorkbenchStore: Sendable {
     }
     /// The ids of every attempt that belongs to a submission here.
     public func knownAttempts() throws -> Set<String> { Set(try database.withLock { try $0.rows("SELECT id FROM attempts") { $0.text(0) } }) }
+    /// The attempts that can belong to another submission by now, with the one each belongs to: those that were typed to the agent
+    /// itself and to nowhere else, because a chat can go on, and those at these scenarios. All of them until the file is renewed.
+    func movable(at scenarios: [ScenarioRef] = []) throws -> [PastAttempt.ID: Submission.ID] {
+        try database.withLock { db in
+            func pairs(_ condition: String, _ values: [Database.Value] = []) throws -> [(String, String)] {
+                try db.rows("SELECT id, submission FROM attempts WHERE \(condition)", values) { ($0.text(0), $0.text(1)) }
+            }
+            var found = try Self.isRenewed(db) ? pairs("submission IN (SELECT submission FROM places GROUP BY submission HAVING count(*) = 1 AND min(place) = ?)", [.text(SurfaceKind.typed)]) : pairs("1")
+            for one in scenarios { found += try pairs("submission IN (SELECT id FROM submissions WHERE challenge = ? AND code = ?)", [.text(one.challenge), .text(one.code)]) }
+            return Dictionary(found) { first, _ in first }
+        }
+    }
+    /// False for a file of an earlier version, until every attempt in it was looked at once more. The ids of submissions were made
+    /// in another way then, so a text sent now would not find the one from before.
+    func isRenewed() throws -> Bool { try database.withLock { try Self.isRenewed($0) } }
 
     /// By path.
     public func notes() throws -> [ResearchNote] { try database.withLock { try Self.notes($0) } }
@@ -167,22 +193,72 @@ public final class WorkbenchStore: Sendable {
 
     /// Writes all of it or, when something is wrong, none of it. Filings that the rules do not allow are left out; the answer
     /// has those that changed something, with what was there before.
-    @discardableResult public func add(_ batch: Batch) throws -> [FilingChange] {
+    @discardableResult public func add(_ batch: Batch) throws -> [FilingChange] { try write(batch).changes.filings }
+
+    /// The same, with all that changed, for whoever wants to take it back. `proposed` is what the names in it are now, each once:
+    /// one may have been proposed before, and one that you dropped is missing.
+    @discardableResult public func write(_ batch: Batch) throws -> (changes: WorkbenchChanges, proposed: [Proposal]) {
         try database.withLock { db in
             try db.transaction {
                 try batch.scenarios.forEach { try Self.put($0, db) }
                 try batch.submissions.forEach { try Self.put($0, db) }
+                try batch.moved.forEach { try Self.move($0.attempt, to: $0.to, db) }
                 try batch.notes.forEach { try Self.put($0.note, $0.text, db) }
                 try batch.goneNotes.forEach { try Self.remove(note: $0, db) }
                 try batch.papers.forEach { try Self.put($0, db) }
                 let changes = try batch.filings.compactMap { try Self.file($0, db) }
-                try batch.proposals.forEach { _ = try Self.propose($0, db) }
+                let (ids, names) = try batch.proposals.isEmpty ? ([], []) : Self.tracked(db) { try batch.proposals.compactMap { try Self.propose($0, db)?.id } }
                 for one in batch.asked {
                     try db.run("INSERT OR REPLACE INTO asked VALUES(?, ?, ?, ?)", [.text(one.submission), .text(one.name), .text(one.answer.rawValue), Self.value(one.date)])
                 }
                 try batch.markers.forEach { try Self.put($0, db) }
                 for (submission, markers) in batch.used { try db.run("INSERT OR REPLACE INTO submission_markers VALUES(?, ?)", [.text(submission), .text(markers.joined(separator: "\n"))]) }
-                return changes
+                return (WorkbenchChanges(filings: changes, names: names), ids.isEmpty ? [] : try Self.proposals(db, "dropped = 0").filter { ids.contains($0.id) })
+            }
+        }
+    }
+
+    /// Takes out every note that does not stand in this folder, with its text, and the papers that only those named. All of them
+    /// when there is no folder any more. Says how many went. The files are not touched, and what was filed for the notes is kept
+    /// in case their folder is chosen again.
+    @discardableResult public func forgetNotes(outside folder: URL?) throws -> Int {
+        try database.withLock { db in
+            try db.transaction {
+                let gone = try db.rows("SELECT id FROM notes") { $0.text(0) }.filter { id in folder.map { ResearchNote.path(of: id, in: $0) == nil } ?? true }
+                try gone.forEach { try Self.remove(note: $0, db) }
+                if !gone.isEmpty { try db.run("DELETE FROM papers WHERE id NOT IN (SELECT target FROM note_links WHERE kind = 'paper')") }
+                return gone.count
+            }
+        }
+    }
+
+    // MARK: Files of an earlier version
+
+    /// Every attempt was looked at again, and what this version makes otherwise is as it makes it.
+    func renewed() throws { try database.withLock { try $0.script(Self.renewal) } }
+
+    /// Takes scenarios out in which there is nothing any more.
+    func forget(_ scenarios: [ScenarioRef]) throws {
+        try database.withLock { db in
+            try db.transaction {
+                for one in scenarios {
+                    try db.run("DELETE FROM scenarios WHERE id = ? AND NOT EXISTS (SELECT 1 FROM submissions WHERE challenge = ? AND code = ?)", [.text(one.id), .text(one.challenge), .text(one.code)])
+                }
+            }
+        }
+    }
+
+    /// An earlier version knew a note by its path in the research folder of that time, which is `folder`. Gives those the ids that
+    /// notes have now, so that what you decided about them is found again. Does nothing when there are none left.
+    public func settleNotes(in folder: URL) throws {
+        let start = ResearchNote.id(of: "", in: folder)
+        try database.withLock { db in
+            // An id begins with a slash now, which no path in a folder did.
+            guard try !db.rows("SELECT 1 FROM filings WHERE kind = 'note' AND subject NOT LIKE '/%' UNION ALL SELECT 1 FROM notes WHERE id NOT LIKE '/%' LIMIT 1", read: { _ in }).isEmpty else { return }
+            try db.transaction {
+                for (table, column, wanted) in [("filings", "subject", "kind = 'note' AND "), ("notes", "id", ""), ("note_links", "note", "")] {
+                    try db.run("UPDATE OR IGNORE \(table) SET \(column) = ? || \(column) WHERE \(wanted)\(column) NOT LIKE '/%'", [.text(start)])
+                }
             }
         }
     }
@@ -219,14 +295,23 @@ public final class WorkbenchStore: Sendable {
 
     /// Undoes changes, the last one first. One that somebody has changed again since is left as it is now. The answer undoes
     /// this in turn, which is how to do them again.
-    @discardableResult public func takeBack(_ changes: [FilingChange]) throws -> [FilingChange] {
+    @discardableResult public func takeBack(_ changes: [FilingChange]) throws -> [FilingChange] { try takeBack(WorkbenchChanges(filings: changes)).filings }
+
+    /// The same for proposed names too: accepting, dropping, renaming and proposing are all undone by this, and done again. A name
+    /// that somebody accepted, dropped, renamed or added to since is left as it is now, and so is one whose place is taken.
+    @discardableResult public func takeBack(_ changes: WorkbenchChanges) throws -> WorkbenchChanges {
         try database.withLock { db in
             try db.transaction {
-                try changes.reversed().compactMap { change in
+                let names = try changes.names.reversed().compactMap { change -> ProposalChange? in
+                    guard let id = (change.after ?? change.before)?.id, try Self.proposals(db, "id = ?", [.text(id)]).first == change.after, try Self.restore(change.before, at: id, db) else { return nil }
+                    return ProposalChange(before: change.after, after: change.before)
+                }
+                let filings = try changes.filings.reversed().compactMap { change -> FilingChange? in
                     guard let one = change.after ?? change.before, try Self.filing(one.subject, one.term, db) == change.after else { return nil }
                     try Self.write(change.before, over: one.subject, one.term, db)
                     return FilingChange(before: change.after, after: change.before)
                 }
+                return WorkbenchChanges(filings: filings, names: names)
             }
         }
     }
@@ -239,56 +324,47 @@ public final class WorkbenchStore: Sendable {
         try database.withLock { db in try db.transaction { try Self.propose(proposal, db) } }
     }
 
-    /// Joins it with the one that has that name, if there is one, and returns what it is now.
-    @discardableResult public func rename(proposal id: String, to name: String) throws -> Proposal {
+    /// Joins it with the one that has that name, if there is one, and returns what it is now. `takeBack` undoes it.
+    @discardableResult public func rename(proposal id: String, to name: String) throws -> (proposal: Proposal, changes: WorkbenchChanges) {
         try database.withLock { db in
             try db.transaction {
-                var one = try Self.proposal(id, db)
-                one.name = name
-                let words = try Self.plain(name)
-                let other = try db.rows("SELECT id, dropped FROM proposals WHERE plain = ? AND id <> ?", [.text(words), .text(id)]) { (id: $0.text(0), dropped: $0.flag(1)) }.first
-                if other?.dropped != false {
-                    // A name you dropped before is open again, because now you gave it yourself.
-                    if let other { try Self.delete(proposal: other.id, db) }
-                    try db.run("UPDATE proposals SET name = ?, plain = ? WHERE id = ?", [.text(name), .text(words), .text(id)])
-                    return one
+                let (now, names) = try Self.tracked(db) { () -> Proposal in
+                    var one = try Self.proposal(id, db)
+                    one.name = name
+                    let words = try Self.plain(name)
+                    let other = try db.rows("SELECT id, dropped FROM proposals WHERE plain = ? AND id <> ?", [.text(words), .text(id)]) { (id: $0.text(0), dropped: $0.flag(1)) }.first
+                    if other?.dropped != false {
+                        // A name you dropped before is open again, because now you gave it yourself.
+                        if let other { try Self.delete(proposal: other.id, db) }
+                        try db.run("UPDATE proposals SET name = ?, plain = ? WHERE id = ?", [.text(name), .text(words), .text(id)])
+                        return one
+                    }
+                    try Self.delete(proposal: id, db)
+                    return try Self.propose(one, db, again: true) ?? one
                 }
-                try Self.delete(proposal: id, db)
-                return try Self.propose(one, db, again: true) ?? one
+                return (now, WorkbenchChanges(names: names))
             }
         }
     }
 
-    /// The name is not proposed again. Returns it as it was, for `putBack`.
-    @discardableResult public func drop(proposal id: String) throws -> Proposal {
+    /// The name is not proposed again. `takeBack` undoes it.
+    @discardableResult public func drop(proposal id: String) throws -> WorkbenchChanges {
+        try database.withLock { db in
+            try db.transaction {
+                WorkbenchChanges(names: try Self.tracked(db) { try db.run("UPDATE proposals SET dropped = 1 WHERE id = ?", [.text(try Self.proposal(id, db).id)]) }.names)
+            }
+        }
+    }
+
+    /// You accepted it, and it is a term now: its submissions are filed under that term in your name. `takeBack` undoes it. One that
+    /// is not here any more is passed over: a name that was carried over from a damaged file can have some.
+    @discardableResult public func accept(proposal id: String, as term: String) throws -> WorkbenchChanges {
         try database.withLock { db in
             try db.transaction {
                 let one = try Self.proposal(id, db)
-                try db.run("UPDATE proposals SET dropped = 1 WHERE id = ?", [.text(id)])
-                return one
-            }
-        }
-    }
-
-    /// You accepted it, and it is a term now: its submissions are filed under that term in your name. To undo it, take the
-    /// changes back and put the proposal back.
-    public func accept(proposal id: String, as term: String) throws -> (proposal: Proposal, changes: [FilingChange]) {
-        try database.withLock { db in
-            try db.transaction {
-                let one = try Self.proposal(id, db)
-                let changes = try one.submissions.compactMap { try Self.file(Filing(.submission($0), under: term, by: .you, state: .filed), db) }
-                try Self.delete(proposal: id, db)
-                return (one, changes)
-            }
-        }
-    }
-
-    /// Undoes dropping or accepting.
-    public func putBack(_ proposal: Proposal) throws {
-        try database.withLock { db in
-            try db.transaction {
-                try Self.delete(proposal: proposal.id, db)
-                _ = try Self.propose(proposal, db, again: true)
+                let there = try one.submissions.filter { try !db.rows("SELECT 1 FROM submissions WHERE id = ?", [.text($0)], read: { _ in }).isEmpty }
+                let filings = try there.compactMap { try Self.file(Filing(.submission($0), under: term, by: .you, state: .filed), db) }
+                return WorkbenchChanges(filings: filings, names: try Self.tracked(db) { try Self.delete(proposal: id, db) }.names)
             }
         }
     }
@@ -339,6 +415,9 @@ private extension WorkbenchStore {
         guard try version() <= layouts.count else {
             throw EngineError(message: "The workbench was last used by a newer Swan Singer, which this one cannot read. Update the app. Nothing was changed.")
         }
+        // Before anything is written into it.
+        try db.check()
+        let isNew = try version() == 0
         if try version() < layouts.count {
             try db.transaction {
                 // Asked again, because another copy of the app may have done it just now.
@@ -348,8 +427,13 @@ private extension WorkbenchStore {
                 }
             }
         }
+        if isNew { try db.script(renewal) }
         return db
     }
+
+    /// Being there is all it says. It is no step of the layout, because it is about what is in the file and not about how it is laid out.
+    static let renewal = "CREATE TABLE IF NOT EXISTS renewed(here)"
+    static func isRenewed(_ db: Database) throws -> Bool { try !db.rows("SELECT 1 FROM sqlite_master WHERE name = 'renewed'", read: { _ in }).isEmpty }
 
     static func setAside(_ file: URL) throws -> String {
         let folder = file.deletingLastPathComponent(), stamp = Int(Date.now.timeIntervalSince1970)
@@ -361,6 +445,24 @@ private extension WorkbenchStore {
         }
         try FileManager.default.moveItem(at: file, to: folder.appending(path: name))
         return name
+    }
+
+    /// Carries over what cannot be found out again by sorting and reading: what you, an assistant or a model filed, the proposed
+    /// names with those you dropped, and who was asked. Each list as far as it can be read. The ids of submissions are made from
+    /// their texts, so the filings show again once everything is sorted. Says how many filings and names it was.
+    static func rescue(from file: URL, into db: Database) -> Int {
+        guard let old = try? Database(file, readOnly: true, trouble: "The earlier workbench could not be read") else { return 0 }
+        return (try? db.transaction {
+            var count = 0
+            for (table, wanted) in [("filings", "filer <> 'rule'"), ("proposals", "1"), ("proposal_links", "1"), ("asked", "1")] {
+                var found: [[Database.Value]] = []
+                // What was read before it came to the damage is kept.
+                _ = try? old.rows("SELECT * FROM \(table) WHERE \(wanted)") { found.append($0.values) }
+                for values in found { _ = try? db.run("INSERT OR IGNORE INTO \(table) VALUES(\(values.map { _ in "?" }.joined(separator: ", ")))", values) }
+                if ["filings", "proposals"].contains(table) { count += found.count }
+            }
+            return count
+        }) ?? 0
     }
 
     /// As Date keeps it itself, so that a date comes back exactly.
@@ -406,6 +508,21 @@ private extension WorkbenchStore {
         // The Arena keeps the short values from the form's other boxes under a key of their own, which is not a surface.
         for place in one.places where place != Spot.markers { try db.run("INSERT OR IGNORE INTO places(submission, place) VALUES(?, ?)", [.text(one.id), .text(place)]) }
         for attempt in one.attempts { try db.run("INSERT OR IGNORE INTO attempts(id, submission) VALUES(?, ?)", [.text(attempt), .text(one.id)]) }
+    }
+
+    /// The attempt belongs to that submission now. When the one it belonged to has none left, it was the same chat before it went on.
+    static func move(_ attempt: String, to new: Submission.ID, _ db: Database) throws {
+        guard let old = try db.rows("SELECT submission FROM attempts WHERE id = ?", [.text(attempt)], read: { $0.text(0) }).first, old != new else { return }
+        try db.run("UPDATE attempts SET submission = ? WHERE id = ?", [.text(new), .text(attempt)])
+        guard try db.rows("SELECT 1 FROM attempts WHERE submission = ?", [.text(old)], read: { _ in }).isEmpty else { return }
+        // A rule looks at the longer text itself.
+        for one in try filings(db, "f.kind = 'submission' AND f.subject = ?", [.text(old)]) where one.by != .rule {
+            _ = try file(Filing(.submission(new), under: one.term, by: one.by, name: one.name, state: one.state, sureness: one.sureness, why: one.why, date: one.date), db)
+        }
+        try db.run("UPDATE OR IGNORE proposal_links SET target = ? WHERE kind = 'submission' AND target = ?", [.text(new), .text(old)])
+        for sql in ["proposal_links WHERE kind = 'submission' AND target = ?", "filings WHERE kind = 'submission' AND subject = ?", "asked WHERE submission = ?", "places WHERE submission = ?", "submissions WHERE id = ?"] {
+            try db.run("DELETE FROM \(sql)", [.text(old)])
+        }
     }
 
     /// `condition` is about `notes n`.
@@ -504,10 +621,40 @@ private extension WorkbenchStore {
     static func proposals(_ db: Database, _ condition: String, _ values: [Database.Value] = []) throws -> [Proposal] {
         func links(_ kind: String) throws -> [String: [String]] { try lists(db, "SELECT proposal, target FROM proposal_links WHERE kind = '\(kind)' ORDER BY number") }
         let parents = try links("parent"), submissions = try links("submission")
-        return try db.rows("SELECT id, name, about, filer, by_name FROM proposals WHERE \(condition) ORDER BY number", values) { row in
-            Proposal(id: row.text(0), name: row.text(1), about: row.text(2), parents: parents[row.text(0)] ?? [], submissions: submissions[row.text(0)] ?? [],
-                     by: Filer(rawValue: row.text(3)) ?? .model, byName: row.text(4))
+        return try db.rows("SELECT id, name, about, filer, by_name, dropped FROM proposals WHERE \(condition) ORDER BY number", values) { row in
+            var one = Proposal(id: row.text(0), name: row.text(1), about: row.text(2), parents: parents[row.text(0)] ?? [], submissions: submissions[row.text(0)] ?? [],
+                               by: Filer(rawValue: row.text(3)) ?? .model, byName: row.text(4))
+            one.isDropped = row.flag(5)
+            return one
         }
+    }
+
+    /// Does some work on the names, and says what it changed: first those that are gone, then those that are different, then the
+    /// new ones. Undone from the end, each name is free again before the one that had it before comes back.
+    static func tracked<Value>(_ db: Database, _ work: () throws -> Value) throws -> (value: Value, names: [ProposalChange]) {
+        let before = try proposals(db, "1"), value = try work(), after = try proposals(db, "1")
+        let old = Dictionary(uniqueKeysWithValues: before.map { ($0.id, $0) }), new = Dictionary(uniqueKeysWithValues: after.map { ($0.id, $0) })
+        let gone = before.filter { new[$0.id] == nil }.map { ProposalChange(before: $0, after: nil) }
+        let other = after.filter { old[$0.id].map { old in old != new[old.id] } ?? false }.map { ProposalChange(before: old[$0.id], after: $0) }
+        return (value, gone + other + after.filter { old[$0.id] == nil }.map { ProposalChange(before: nil, after: $0) })
+    }
+
+    /// Puts a name back exactly as it was, or takes away the one with this id when there was none. False, and nothing is changed,
+    /// when another one has that name by now.
+    static func restore(_ one: Proposal?, at id: String, _ db: Database) throws -> Bool {
+        guard let one else { try delete(proposal: id, db); return true }
+        let words = try plain(one.name)
+        guard try db.rows("SELECT 1 FROM proposals WHERE plain = ? AND id <> ?", [.text(words), .text(id)], read: { _ in }).isEmpty else { return false }
+        // It keeps its place in the list when it is still there.
+        try db.run("""
+            INSERT INTO proposals(id, plain, name, about, filer, by_name, dropped) VALUES(?, ?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET
+              plain = excluded.plain, name = excluded.name, about = excluded.about, filer = excluded.filer, by_name = excluded.by_name, dropped = excluded.dropped
+            """, [.text(id), .text(words), .text(one.name), .text(one.about), .text(one.by.rawValue), .text(one.byName), .whole(one.isDropped ? 1 : 0)])
+        try db.run("DELETE FROM proposal_links WHERE proposal = ?", [.text(id)])
+        for (kind, targets) in [("parent", one.parents), ("submission", one.submissions)] {
+            for target in targets { try db.run("INSERT OR IGNORE INTO proposal_links(proposal, kind, target) VALUES(?, ?, ?)", [.text(id), .text(kind), .text(target)]) }
+        }
+        return true
     }
 
     static func proposal(_ id: String, _ db: Database) throws -> Proposal {

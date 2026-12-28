@@ -5,10 +5,12 @@
 //          sign-in. Each question is one run of the tool, in an empty folder, with the tool told to look only:
 //          Claude gets no tools at all, Codex runs read-only, Gemini runs in its plan mode. The whole chat so far
 //          is sent each time, because a run remembers nothing. The librarian asks through it too, with less thinking and
-//          without your own instructions and connected tools.
+//          without your connected tools, and for Claude also without your own instructions. A question that the app left
+//          behind when it was quit is taken away at the next start.
 // SRP/DRY check: Pass - starting a program is Command.swift; servers on your own machines are LocalModels.swift;
 //          OpenCode is OpenCodeClient.swift.
 import Foundation
+import Synchronization
 
 public struct SubscriptionTool: Sendable, Hashable {
     public enum Kind: String, Sendable, CaseIterable {
@@ -103,14 +105,16 @@ public struct SubscriptionTool: Sendable, Hashable {
     }
 
     /// What is added for a question that brings everything it needs: little thinking, and nothing of your own that would change
-    /// the answer, such as standing instructions, hooks, extensions and connected tools. Where a tool takes it as a setting,
+    /// the answer or be misused by a text, such as hooks, extensions and connected tools. Where a tool takes it as a setting,
     /// that is used and not an option, because a version that does not know a setting passes over it, and an unknown option
-    /// stops it. Two things stay as they are: Codex keeps the tool servers in its own settings, and Gemini has no way to say
-    /// how much to think.
+    /// stops it. The one for Codex has no such setting, so `takes` asks for it first. It leaves out all of Codex's own settings
+    /// but the sign-in, so Codex answers with its standard model and not with the one you set there.
+    /// Two things stay as they are: your standing instructions for Codex and Gemini, of which only Claude can be asked without,
+    /// and how much Gemini thinks.
     var bare: (arguments: [String], environment: [String: String]) {
         switch kind {
         case .codex:
-            (["model_reasoning_effort=\"low\"", "web_search=\"disabled\"", "features.shell_tool=false", "features.unified_exec=false", "features.apps=false"]
+            ([Self.withoutSettings] + ["model_reasoning_effort=\"low\"", "web_search=\"disabled\"", "features.shell_tool=false", "features.unified_exec=false", "features.apps=false"]
                 .flatMap { ["-c", $0] }, [:])
         case .claude:
             (["--settings", #"{"disableAllHooks":true}"#],
@@ -119,10 +123,43 @@ public struct SubscriptionTool: Sendable, Hashable {
         }
     }
 
+    /// Leaves the tool servers in Codex's settings out, among them this app, when it was added there.
+    static let withoutSettings = "--ignore-user-config"
+
+    /// What each version of a program was found to take, so that it is asked once.
+    private static let taken = Mutex<[String: Bool]>([:])
+
+    /// Whether the program knows an option after these first words. Its own help says so, which asks no model. When it says
+    /// nothing at all, that is not remembered, and counts as a no.
+    private func takes(_ option: String, after words: [String]) async -> Bool {
+        let changed = (try? FileManager.default.attributesOfItem(atPath: program.resolvingSymlinksInPath().path))?[.modificationDate] as? Date
+        let key = "\(program.path) \(changed?.timeIntervalSinceReferenceDate ?? 0) \(option)"
+        if let known = Self.taken.withLock({ $0[key] }) { return known }
+        guard let help = try? await Command.run(program, words + ["--help"], seconds: 30, apart: true, more: ["PATH": Self.path, "NO_COLOR": "1"]), help.succeeded else { return false }
+        let isTaken = help.text.contains(option)
+        Self.taken.withLock { $0[key] = isTaken }
+        return isTaken
+    }
+
+    private static let folderName = "swan-singer-chat-"
+
+    /// Takes away the folders of questions that nobody waits for any more, because the app was quit or crashed. No question takes
+    /// half an hour, so one that is an hour old is not another copy of the app at work.
+    static func sweep(_ place: URL = FileManager.default.temporaryDirectory) {
+        let files = FileManager.default
+        for folder in (try? files.contentsOfDirectory(at: place, includingPropertiesForKeys: [.creationDateKey])) ?? [] where folder.lastPathComponent.hasPrefix(folderName) {
+            guard let made = try? folder.resourceValues(forKeys: [.creationDateKey]).creationDate, made < .now - 3600 else { continue }
+            try? files.removeItem(at: folder)
+        }
+    }
+
     /// One answer. Stops the tool if the task is cancelled. `bare` leaves out what is yours, see above.
     public func ask(_ messages: [ChatMessage], minutes: Double = 10, bare isBare: Bool = false) async throws -> String {
+        if isBare, kind == .codex, await !takes(Self.withoutSettings, after: ["exec"]) {
+            throw EngineError(message: "This version of Codex cannot leave out the tool servers in its settings, and the texts to file are written to misuse tools. Update Codex, or pick another librarian.", cause: .unreached)
+        }
         let files = FileManager.default
-        let folder = files.temporaryDirectory.appending(path: "swan-singer-chat-\(UUID().uuidString)")
+        let folder = files.temporaryDirectory.appending(path: "\(Self.folderName)\(UUID().uuidString)")
         try files.createDirectory(at: folder, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
         defer { try? files.removeItem(at: folder) }
         let work = folder.appending(path: "empty")
@@ -133,7 +170,7 @@ public struct SubscriptionTool: Sendable, Hashable {
         // Codex's own come after its first word, "exec", and before the dash that ends its list.
         let arguments = kind == .codex ? Array(start.arguments.prefix(1)) + extra.arguments + start.arguments.dropFirst() : extra.arguments + start.arguments
         let result = try await Command.run(program, arguments, seconds: minutes * 60, input: start.reads ? Data(prompt.utf8) : nil,
-                                           folder: work, apart: true, more: ["PATH": Self.path, "NO_COLOR": "1"].merging(extra.environment) { $1 })
+                                           folder: work, own: folder, apart: true, more: ["PATH": Self.path, "NO_COLOR": "1"].merging(extra.environment) { $1 })
         let written = (try? String(contentsOf: answer, encoding: .utf8)) ?? ""
         let text = (written.isEmpty ? result.text : written).trimmingCharacters(in: .whitespacesAndNewlines)
         guard result.succeeded, !text.isEmpty else {

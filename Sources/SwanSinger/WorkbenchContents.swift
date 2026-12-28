@@ -69,7 +69,8 @@ struct WorkbenchContents: Sendable {
     private(set) var waiting: [[Submission.ID]] = []
     /// Who was asked about a submission already, the last one first.
     private(set) var asked: [Submission.ID: [Asked]] = [:]
-    /// By the name of a model, what is still unsorted because it refused, or answered in a way that could not be read. Newest first.
+    /// By the name of a model, what is still unsorted because it refused, never got to an answer, or gave one that could not be
+    /// read. Newest first.
     private(set) var unread: [String: [Submission.ID]] = [:]
 
     // Looked up by the screens.
@@ -111,6 +112,9 @@ struct WorkbenchContents: Sendable {
     func paper(_ id: Paper.ID) -> Paper? {
         Glossary.shared.paper(id) ?? papers[id] ?? (id.hasPrefix("arxiv:") ? Paper(id: id, link: "https://arxiv.org/abs/\(id.dropFirst(6))") : nil)
     }
+
+    /// By its path in the research folder, which is what an assistant is told, or by its id.
+    func note(at path: String) -> ResearchNote? { note[path] ?? notes.first { $0.path == path } }
 
     /// Newest first.
     func attempts(of one: Submission) -> [PastAttempt] {
@@ -155,8 +159,9 @@ struct WorkbenchContents: Sendable {
 
     init() {}
 
-    /// Everything, joined with the attempts in memory. Slow with thousands of them.
-    init(_ store: WorkbenchStore, attempts: [PastAttempt]) throws {
+    /// Everything, joined with the attempts in memory. Slow with thousands of them. `terms` are the ids of the library's terms, or
+    /// nil when nobody knows them; see readFilings.
+    init(_ store: WorkbenchStore, attempts: [PastAttempt], terms: Set<String>?) throws {
         (scenarios, submissions, notes) = (try store.scenarios(), try store.submissions(), try store.notes())
         titles = Dictionary(scenarios.map { ($0.ref, $0.title) }) { first, _ in first }
         onlyNames = Librarian.onlyNames(scenarios)
@@ -187,7 +192,7 @@ struct WorkbenchContents: Sendable {
         models = seen.sorted { $0.localizedStandardCompare($1) == .orderedAscending }
         used = try store.usedMarkers().mapValues(Set.init)
         for one in submissions { if let some = used[one.id], !some.isEmpty { usedAt[one.scenario, default: []].formUnion(some) } }
-        try readFilings(store)
+        try readFilings(store, terms)
     }
 
     /// Whether this still is what the workbench holds, apart from filings, whose changes are told. Most looks at the past list
@@ -199,25 +204,29 @@ struct WorkbenchContents: Sendable {
         return try store.scenarios() == scenarios && store.notes() == notes
     }
 
-    /// Only what filing changes, which is what happens at every Yes and No.
-    func withFilings(from store: WorkbenchStore) throws -> WorkbenchContents {
+    /// Only what filing changes, which is what happens at every Yes and No, and when a technique goes or comes back.
+    func withFilings(from store: WorkbenchStore, terms: Set<String>?) throws -> WorkbenchContents {
         var new = self
-        try new.readFilings(store)
+        try new.readFilings(store, terms)
         return new
     }
 
-    private mutating func readFilings(_ store: WorkbenchStore) throws {
+    /// What stands under a term that the library does not have any more says nothing about where a submission belongs. Else those
+    /// under a technique you deleted would be in no list but All, and no librarian would be asked about them. It stays in the file
+    /// and with the submission, in case the technique comes back. With nil for `terms` every filing counts.
+    private mutating func readFilings(_ store: WorkbenchStore, _ terms: Set<String>?) throws {
         (filings, proposals) = (try store.filings(), try store.proposals())
         filingsOn = Dictionary(grouping: filings, by: \.subject)
         filingsUnder = Dictionary(grouping: filings, by: \.term)
         asked = Dictionary(grouping: try store.asked(), by: \.submission)
-        let placed = Set(filings.lazy.filter(\.places).map(\.subject.id)), left = submissions.filter { !placed.contains($0.id) }
+        let standing = terms.map { terms in filings.filter { terms.contains($0.term) } } ?? filings
+        let placed = Set(standing.lazy.filter(\.places).map(\.subject.id)), left = submissions.filter { !placed.contains($0.id) }
         unsorted = Set(left.map(\.id))
-        toConfirm = Set(filings.lazy.filter { $0.state == .suggested }.map(\.subject.id)).intersection(submission.keys)
+        toConfirm = Set(standing.lazy.filter { $0.state == .suggested }.map(\.subject.id)).intersection(submission.keys)
         unread = left.reduce(into: [:]) { unread, one in
-            for asked in asked[one.id] ?? [] where [.refused, .unclear, .empty].contains(asked.answer) { unread[asked.name, default: []].append(one.id) }
+            for asked in asked[one.id] ?? [] where [.refused, .unclear, .empty, .failed, .tooLong].contains(asked.answer) { unread[asked.name, default: []].append(one.id) }
         }
-        waiting = LibrarianQuestion.waiting(among: left, filings: filings, proposals: proposals).map { $0.map(\.id) }
+        waiting = LibrarianQuestion.waiting(among: left, filings: standing, proposals: proposals).map { $0.map(\.id) }
         version = Self.readings.wrappingAdd(1, ordering: .relaxed).newValue
     }
 }
