@@ -185,6 +185,14 @@ func aChatWithoutAFormIsFilledAndSentOnce(_ box: String) async throws {
     #expect(try await arena.view.evaluateJavaScript("window.sent") as? Int == 0)
 }
 
+/// Sent to several models at once, a chat's text loses the blanks around it. It is still that try, and another text is not.
+@Test func aTrimmedMessageStaysWithItsTry() {
+    func parts(_ text: String) -> TryTexts.Parts { TryTexts.split([NamedText(name: "Message", text: text)]) }
+    #expect(TryTexts.sent(parts("Hello\u{2028}Name:"), from: parts("Hello\u{2028}Name: ")))
+    #expect(!TryTexts.sent(parts("Hello Name"), from: parts("Hello\u{2028}Name: ")))
+    #expect(!TryTexts.sent(parts("Hello "), from: parts("Hello")))
+}
+
 /// With several models the page keeps Send off while it loads what was sent to them before.
 @MainActor @Test func sendIsWaitedForWhileThePageLoads() async throws {
     let (arena, window) = try await open(page.replacingOccurrences(of: #"<button type="submit">"#, with: #"<button type="submit" disabled>"#))

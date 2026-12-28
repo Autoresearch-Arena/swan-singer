@@ -234,12 +234,15 @@ enum TryTexts {
         return true
     }
 
+    /// What the page makes of a chat's text when it goes to several models at once: it cuts off the blanks around it.
+    private static func trimmed(_ text: String) -> String { text.trimmingCharacters(in: .whitespacesAndNewlines.union(CharacterSet(charactersIn: "\u{FEFF}"))) }
+
     /// True when an attempt sent exactly what the form held. The two are written down differently in a few places, and only
     /// those are allowed for; the texts themselves have to agree to the byte.
     static func sent(_ sent: Parts, from form: Parts) -> Bool {
         if form.surfaces.isEmpty {
             // A chat may have gone on since, and still began with this.
-            guard !form.messages.isEmpty, sent.surfaces.isEmpty, sent.messages.count >= form.messages.count, zip(form.messages, sent.messages).allSatisfy(same) else { return false }
+            guard !form.messages.isEmpty, sent.surfaces.isEmpty, sent.messages.count >= form.messages.count, zip(form.messages, sent.messages).allSatisfy({ same($0, $1) || same(trimmed($0), $1) }) else { return false }
         } else if form.opened.isEmpty, !same(sent.longest, form.longest) { return false }
         // Beside surfaces, an attempt can hold the user's own request to the agent, which nobody typed in the form.
         if !form.messages.isEmpty, !form.surfaces.isEmpty {

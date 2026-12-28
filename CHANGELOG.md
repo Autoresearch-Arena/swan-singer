@@ -9,8 +9,9 @@ SRP/DRY check: Pass - the only file of its kind here.
 ## Not yet in a download - 28-December-2026 (Claude Opus 5.6 Low, on behalf of Mark Barney)
 
 - Fixed: sending to several models said "The page does not let this be sent yet" and sent nothing. When the same models were sent to together before in that scenario, the page first loads that whole earlier run and keeps Send off meanwhile. That took 77 seconds for a big one on the real page. `send`, a series and the Send button wait for it now, up to three minutes, and the other tabs can go on meanwhile. If it takes longer, the app says so and keeps everything set up.
+- Fixed: results left a chat that went to several models at pending for ever when its text began or ended with a blank. The page cuts those off there, so the app did not know its own text again.
 - How: seen by logging the page's own requests. The price of the batch, which the page also asks for, is there in under a second and was not the cause.
-- Files: `ArenaPage.swift`, `Sending.swift`; test `SendTests`.
+- Files: `ArenaPage.swift`, `Sending.swift`, `Tries.swift`; test `SendTests`.
 
 ## Not yet in a download - 28-December-2026 (Claude Opus 5.6 Low, on behalf of Mark Barney)
 
