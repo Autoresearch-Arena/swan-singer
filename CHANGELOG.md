@@ -8,6 +8,12 @@ SRP/DRY check: Pass - the only file of its kind here.
 
 ## Not yet in a download - 28-December-2026 (Claude Opus 5.6 Low, on behalf of Mark Barney)
 
+- Fixed: sending to several models said "The page does not let this be sent yet" and sent nothing. When the same models were sent to together before in that scenario, the page first loads that whole earlier run and keeps Send off meanwhile. That took 77 seconds for a big one on the real page. `send`, a series and the Send button wait for it now, up to three minutes, and the other tabs can go on meanwhile. If it takes longer, the app says so and keeps everything set up.
+- How: seen by logging the page's own requests. The price of the batch, which the page also asks for, is there in under a second and was not the cause.
+- Files: `ArenaPage.swift`, `Sending.swift`; test `SendTests`.
+
+## Not yet in a download - 28-December-2026 (Claude Opus 5.6 Low, on behalf of Mark Barney)
+
 The app now works at every kind of challenge page on the Arena where something can be submitted, also the tutorials and the older contests that are chats. Before, it saw no box there, or could not send, start a new chat or submit. Writing, a new chat and sending to several models were tried on the real page of a tutorial.
 
 - Fixed: chats were not seen, looked as if a run was going as soon as there was text in them, and their Submit button was not known, as it has a price on it. All of it works now: the box for a message to the agent, the box for a page that the agent visits, and any other box that stands beside the page's send button.

@@ -1,6 +1,6 @@
 // Author: Claude Opus 5.6 Low, what each side is told by High; for a series, and which models each send went to, by Claude Opus 5.6
 //         High, and a send in doubt or of a form only partly back by Low, on behalf of Mark Barney
-//         Chat pages of every kind by Claude Opus 5.6 Low, on behalf of Mark Barney (28-December-2026)
+//         Chat pages of every kind, and waiting while the page loads an earlier batch, by Claude Opus 5.6 Low, on behalf of Mark Barney (28-December-2026)
 // Date: 28-December-2026
 // PURPOSE: Sending a tab's form from the app, for the button under Write and for assistants: looks at the page once more, says
 //          what stands in the way, presses the page's own Send once, names the try if it has no name, and says what came of it.
@@ -78,7 +78,17 @@ extension Desk {
         guard let page = tab.page, let challenge = tab.challenge else { throw EngineError(message: "Open a challenge on the page first.") }
         // Where the page begins another chat by itself with the next message, the last one is handed in before.
         if let look = try? await page.glance(), let chat = look.chat, chat.begun, !chat.goesOn, !look.running, look.unjudged ?? 0 > 0 { await tab.submitLeft() }
-        let mine = tab.turn, loan = await tab.takeScreen(page)
+        let mine = tab.turn
+        // Waited for before the page gets the screen, so that the other tabs can go on meanwhile.
+        if tab.isBatch, let look = try? await page.glance(), look.filled, look.send?.off == true, !look.running {
+            let now = try await page.untilSendable(within: .seconds(180))
+            if mine != tab.turn { throw CancellationError() }
+            tab.saw(now)
+            if now.send?.off == true, !now.running {
+                throw SendStop(kind: .notSent, before: "Nothing was sent. The page has kept its Send button off for three minutes. When these models were sent to together before, it loads that whole run first, and a big one is slow. The text and the models stay set up: send again in a while, or pick another set of models.", said: "")
+            }
+        }
+        let loan = await tab.takeScreen(page)
         defer { tab.giveBack(loan) }
         if mine != tab.turn { throw CancellationError() }
         // What the tab had before the page was loaded, and could not be brought back yet.

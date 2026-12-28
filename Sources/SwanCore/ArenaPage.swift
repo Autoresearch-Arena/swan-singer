@@ -331,6 +331,17 @@ public final class ArenaPage {
         }
     }
     public func glance() async throws -> Glance { try await ask("glance") }
+    /// The page as it is once it lets the form be sent, or as it still is when the time is up. Picking models that were sent to together
+    /// before makes the page load that whole earlier run first, and it keeps Send off meanwhile: 77 seconds for a big one on the real page.
+    public func untilSendable(within limit: Duration) async throws -> Glance {
+        let end = ContinuousClock.now + limit
+        var now = try await glance()
+        while now.send?.off == true, !now.running, ContinuousClock.now < end {
+            try await Task.sleep(for: .milliseconds(400))
+            now = try await glance()
+        }
+        return now
+    }
     /// The form, after pressing the page's own New button if an attempt is showing, or a chat that has begun. It has no boxes when there
     /// is no such button; a chat that did not make way is an error.
     public func fresh() async throws -> ArenaForm { try await ask("fresh") }

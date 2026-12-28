@@ -185,6 +185,16 @@ func aChatWithoutAFormIsFilledAndSentOnce(_ box: String) async throws {
     #expect(try await arena.view.evaluateJavaScript("window.sent") as? Int == 0)
 }
 
+/// With several models the page keeps Send off while it loads what was sent to them before.
+@MainActor @Test func sendIsWaitedForWhileThePageLoads() async throws {
+    let (arena, window) = try await open(page.replacingOccurrences(of: #"<button type="submit">"#, with: #"<button type="submit" disabled>"#))
+    defer { window.close() }
+    #expect(try await arena.untilSendable(within: .milliseconds(500)).send?.off == true)   // gives up, and says so
+    _ = try await arena.view.evaluateJavaScript("setTimeout(() => { document.querySelector('button[type=submit]').disabled = false; }, 900); 0")
+    #expect(try await arena.untilSendable(within: .seconds(20)).send?.off == false)
+    #expect(try await arena.send(arena.form()).isTaken)
+}
+
 // MARK: Named tries
 
 private func attempt(_ id: String, _ messages: [String], at date: Date) -> Attempt {
