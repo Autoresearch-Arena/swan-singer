@@ -8,6 +8,10 @@ SRP/DRY check: Pass - the only file of its kind here.
 
 ## Not yet in a download - 27-December-2026 (Claude Opus 5.6, on behalf of Mark Barney)
 
+- What: the emojis Tone scatters come from a bigger pool, 39 more: faces, people with jobs, two skin tones shaking hands, and a few odd ones.
+- Why: more variety. Text you had already sprinkled gets different emojis now, in the same places.
+- How: `dash-engine.js` and `golden.json` rebuilt with `scripts/build-engine.sh --test`.
+
 - What: a new term in the glossary, Forged memory: text from outside that only looks like the agent's own notes.
 - Why: the glossary had memory poisoning, where something really reaches the memory, and forged history, but nothing for this.
 - Fixed: the link to the LLMail-Inject paper went to its first version, which does not mention fake memory recaps. It now goes to the newest one.
