@@ -1,5 +1,6 @@
 // Author: Claude Opus 5.6 High, corrected after a review by Claude Opus 5.6 Low, on behalf of Mark Barney
-// Date: 27-December-2026
+//         Asked by challenge by Claude Opus 5.6 Low, on behalf of Mark Barney (28-December-2026)
+// Date: 28-December-2026
 // PURPOSE: Waits for the verdicts on what was sent. Reads the newest attempts now and then, one question at a time for all
 //          series together, more slowly the longer nothing changes. When the Arena asks to slow down it leaves it alone for
 //          minutes. Gives up after a while and says so. The attempts it reads join the named tries as any others do.
@@ -110,7 +111,7 @@ final class Verdicts {
     private func ask(_ tab: ArenaModel, since: Date, _ desk: Desk) async {
         func decided() -> Int { waits.reduce(0) { sum, wait in sum + (desk.tries.find(wait.value.one)?.tally(of: wait.key).decided ?? 0) } }
         let before = decided()
-        (asked, desk.assistants.asked) = (.now, .now)
+        (asked, desk.assistants.asked[tab.challengeSlug ?? ""]) = (.now, .now)
         // A page that is loaded anew meanwhile never answers.
         var outcome: Result<Void, any Error>?
         Task { do { outcome = .success(try await tab.readNewest(since: since)) } catch { outcome = .failure(error) } }

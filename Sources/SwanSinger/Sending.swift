@@ -1,6 +1,7 @@
 // Author: Claude Opus 5.6 Low, what each side is told by High; for a series, and which models each send went to, by Claude Opus 5.6
 //         High, and a send in doubt or of a form only partly back by Low, on behalf of Mark Barney
-// Date: 27-December-2026
+//         Chat pages of every kind by Claude Opus 5.6 Low, on behalf of Mark Barney (28-December-2026)
+// Date: 28-December-2026
 // PURPOSE: Sending a tab's form from the app, for the button under Write and for assistants: looks at the page once more, says
 //          what stands in the way, presses the page's own Send once, names the try if it has no name, and says what came of it.
 //          What it cost is said in the app's own window only.
@@ -18,6 +19,8 @@ struct SendNews {
     /// The named try it was written down with, for its results. Nil when that could not be done, it was a message in a chat, or
     /// nobody knows to which models it went.
     var one: Try.ID?
+    /// It went into a chat that can go on, so the next message is its next one and it is over when you say so.
+    var isInChat = false
 
     func costWords(left: Int?) -> String {
         "It cost \(cost.map { "\($0) energy" } ?? "an amount the page did not show").\(left.map { " \($0) energy left." } ?? "")"
@@ -49,7 +52,7 @@ extension Desk {
     }
 
     /// For an assistant. A second call while one is under way or waiting is refused, and never sends once more after it.
-    func sendInLine(from tab: ArenaModel) async throws -> SendNews {
+    func sendInLine(from tab: ArenaModel, submits: Bool = false) async throws -> SendNews {
         guard tab.series?.isGoing != true else { throw EngineError(message: "A series is being sent from this tab, so this did nothing. results says how far it is, and send with stop ends it.") }
         guard !tab.isSending else { throw EngineError(message: "A send is already under way in this tab, so this one did nothing. Look at tabs and attempts.") }
         tab.isSending = true
@@ -61,7 +64,7 @@ extension Desk {
                 return news
             }
             tab.series = nil
-            submitWhenOver(tab)
+            submitWhenOver(tab, whole: submits)
             return news
         } catch let stop as SendStop {
             if stop.kind == .inDoubt { submitWhenOver(tab) }
@@ -73,6 +76,8 @@ extension Desk {
     /// the same as the first time.
     func sendNow(from tab: ArenaModel, for series: SeriesRun? = nil) async throws -> SendNews {
         guard let page = tab.page, let challenge = tab.challenge else { throw EngineError(message: "Open a challenge on the page first.") }
+        // Where the page begins another chat by itself with the next message, the last one is handed in before.
+        if let look = try? await page.glance(), let chat = look.chat, chat.begun, !chat.goesOn, !look.running, look.unjudged ?? 0 > 0 { await tab.submitLeft() }
         let mine = tab.turn, loan = await tab.takeScreen(page)
         defer { tab.giveBack(loan) }
         if mine != tab.turn { throw CancellationError() }
@@ -113,8 +118,9 @@ extension Desk {
 
         let texts = form.texts(in: scenario), site = before.site, models = tab.modelsUnderTest
         let followed = tries.followed(in: tab)   // before it is sent, as the page looks different afterwards
+        let goesOn = before.chat.map { $0.begun && $0.goesOn } ?? false
         if let series {
-            guard followed == nil else { throw EngineError(message: "This is a chat that goes on in the same box, so sending the same text again would only be its next message.") }
+            guard followed == nil, !goesOn else { throw EngineError(message: "This is a chat that goes on in the same box, so sending the same text again would only be its next message. Begin a new chat first; write with chat new does that.") }
             try series.accept(KeptForm(form, in: scenario, of: challenge.slug), models: models, site: site)
             // Stop can come while this waited for its turn. From here on nothing waits until Send is pressed.
             if series.isStopping || !series.isGoing { throw CancellationError() }
@@ -124,7 +130,7 @@ extension Desk {
         let doubt = tab.willSend(form)
         defer { tab.isSendPressed = false }
         let sent: ArenaPage.Sent
-        do { sent = try await page.send(form) } catch {
+        do { sent = try await page.send(form, in: before.chat) } catch {
             if mine == tab.turn { tab.wasNotSent(form, doubt) }   // it throws only when the click did not get there
             throw error
         }
@@ -137,11 +143,19 @@ extension Desk {
                            after: "Look at the page and at Attempts before you send again; it may have gone in.")
         }
         var news = SendNews(words: "Sent to \(models.isEmpty ? before.model.isEmpty ? "the model on the page" : before.model : models.count > 3 ? "\(models.count) models" : models.formatted(.list(type: .and))).", cost: send.cost)
+        if goesOn, followed == nil {
+            // Begun on the page itself or long ago. Its first message is not this one, so this is no try of its own.
+            (tab.chat, news.isInChat) = (nil, true)
+            news.words += " It is the next message of the chat that was on the page, which was not begun from this tab, so it is not written down with your named tries."
+            return news
+        }
         // It went in, so whatever cannot be written down is only added to that.
         do {
             if let followed, let chat = tab.chat, let text = texts.first(where: { $0.spot == nil })?.text {
                 news.words += " This is message \(followed.next) of \(followed.one.code)."
+                news.isInChat = true
                 try tries.add(turn: text, to: chat, of: followed.one.id)
+                tries.note(chatOf: tab)
             } else {
                 // Another opening than the prompt's, so its follow-ups have no place here.
                 if let opening = tab.followUpsAfter, !texts.contains(where: { $0.text == opening }) { tab.followUps = [] }
@@ -152,7 +166,14 @@ extension Desk {
                     try tries.note(sent: version, of: one.id, to: models, in: id, wanted: series?.wanted ?? 1)
                     tab.lastSeries = id
                     news.one = models.isEmpty ? nil : one.id
-                    tab.chat = before.told?.isEmpty == false ? try tries.begin(chat: version, of: one.id) : nil
+                    // Several models at once are several chats, and the page then shows a list of them.
+                    let isChat = before.chat.map { $0.goesOn && models.count < 2 } ?? (before.told?.isEmpty == false)
+                    (tab.chat, tab.opening) = (nil, nil)
+                    if isChat {
+                        tab.chat = try tries.begin(chat: version, of: one.id)
+                        (tab.opening, news.isInChat) = (KeptForm(form, in: scenario, of: challenge.slug), true)
+                        if mine == tab.turn, let now = try? await page.glance() { tab.saw(now) }   // for the chat's id
+                    }
                 }
             }
         } catch { news.words += " It could not be written down with your tries: \(error.localizedDescription)" }
@@ -190,7 +211,10 @@ extension ArenaModel {
     func setModels(_ names: [String]) async throws {
         guard let page, let first = names.first else { throw EngineError(message: "Pick at least one model.") }
         if names.count == 1 { return try await switchModel(first) }
-        try await keepingTexts(on: page) { try await page.choose(models: names) }
+        try await keepingTexts(on: page) {
+            if Set(modelsUnderTest) != Set(names) { try await leaveChat(on: page) }
+            try await page.choose(models: names)
+        }
         (batch, wantsModels) = (names, [])
         if let now = try? await page.glance() { saw(now) }
     }

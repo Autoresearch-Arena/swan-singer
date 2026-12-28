@@ -1,5 +1,6 @@
 // Author: Claude Opus 5.6 High, corrected after a review by Claude Opus 5.6 Low, on behalf of Mark Barney
-// Date: 27-December-2026
+//         Chat pages of every kind by Claude Opus 5.6 Low, on behalf of Mark Barney (28-December-2026)
+// Date: 28-December-2026
 // PURPOSE: Sends the same form several times in a row from one tab. Each time it waits until the run on the page is over, presses
 //          New, puts exactly the same texts, days, menus, models and site back, and sends after the same checks as ever. It stops
 //          at the first thing that is not as it should be, when you press Stop, and if asked at the first break. It never sends
@@ -24,7 +25,7 @@ extension Desk {
         Task {
             await go(run, in: tab)
             // The last one is still going, or nobody waited for it.
-            if tab.series === run, run.page == .sent || run.isInDoubt, !tab.isClosed { submitWhenOver(tab) }
+            if tab.series === run, run.page == .sent || run.isInDoubt, !tab.isClosed { submitWhenOver(tab, whole: true) }   // each is a whole chat
             if tab.series === run, run.sent > 0, !tab.isClosed { run.energyLeft = await tab.energyLeft() }
         }
         return run
@@ -148,7 +149,7 @@ extension Desk {
             guard tab.slug == text.challenge, now.scenario == text.scenario, scenario.id == text.scenario else { throw EngineError(message: "The tab went to another scenario.") }
             guard !look.running else { throw EngineError(message: "Another run was going on the page.") }
             // A chat that began here still has its box. The page may write what was said its own way, so it need not be found there.
-            guard tries.followed(in: tab) == nil, tab.chat == nil || look.told?.isEmpty != false else { throw EngineError(message: "This is a chat that goes on in the same box, so the app cannot begin a new one by itself.") }
+            guard look.chat != nil || tries.followed(in: tab) == nil && (tab.chat == nil || look.told?.isEmpty != false) else { throw EngineError(message: "This is a chat that goes on in the same box, so the app cannot begin a new one by itself.") }
             // Yours, or an assistant's in the page itself. It is not written over.
             guard !text.clashes(with: KeptForm(now, in: scenario, of: text.challenge)) else { throw EngineError(message: "The form had other text in it by then, and that was left as it is.") }
 
@@ -162,7 +163,7 @@ extension Desk {
                 return EngineError(message: "The text could not be put back in the form: \(why)")
             }
             do {
-                try await tab.openForm()
+                try await tab.openForm(.new)   // in a chat too, or the text would only be its next message
                 try await tab.settleIn()
             } catch {
                 guard mine == tab.turn else { throw CancellationError() }

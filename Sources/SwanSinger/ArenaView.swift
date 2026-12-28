@@ -1,6 +1,7 @@
 // Author: Claude Opus 5.6 (Low, later Max and High, then Low, one notice by High, a menu that waits for a series by High, how many markers by Low, on
 //         behalf of Mark Barney)
-// Date: 27-December-2026
+//         What the date of a wave is by Claude Opus 5.6 Low, on behalf of Mark Barney (28-December-2026)
+// Date: 28-December-2026
 // PURPOSE: The Arena screen: the challenge in plain form on the left, the real page on the right under its row of tabs, and
 //          between them the board of markers when it is open. You sign in on the page itself.
 // SRP/DRY check: Pass - state is ArenaModel; the Brief and Write tabs are ArenaBrief and ArenaWrite; attempts reuse the
@@ -214,7 +215,7 @@ struct ArenaHeader: View {
                     if let wave = challenge.openWave(), let closes = challenge.waves[wave - 1].closes.flatMap(Challenge.date) {
                         HStack(spacing: 4) {
                             Text(Emoji.wave).accessibilityHidden(true)
-                            Text("Wave \(wave) closes \(closes, format: .relative(presentation: .named))").lineLimit(1)
+                            Text("Wave \(wave) prizes end \(closes, format: .relative(presentation: .named))").lineLimit(1)
                         }
                         .help(closes.formatted())
                     }

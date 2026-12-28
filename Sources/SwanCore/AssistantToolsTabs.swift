@@ -1,5 +1,6 @@
 // Author: Claude Opus 5.6 Low, one line by High
-// Date: 27-December-2026
+//         Chat pages of every kind by Claude Opus 5.6 Low, on behalf of Mark Barney (28-December-2026)
+// Date: 28-December-2026
 // PURPOSE: The assistants' tools for the tabs that hold one try each: names, descriptions and inputs.
 // SRP/DRY check: Pass - what they do is AssistantTabs in the app; how a tool is described is AssistantTools.
 
@@ -14,7 +15,7 @@ extension AssistantTools {
             tab, .init(name: "copies", kind: .number, about: "How many. Left out: 1.")], changes: true),
         AssistantTool(name: "show_tab", title: "Show tab", about: "Brings a tab to the front for the user. The other tools work in any tab without this.", inputs: [
             .init(name: "tab", kind: .text, about: "Its number or name.", required: true)], changes: true),
-        AssistantTool(name: "close_tab", title: "Close tab", about: "Closes a tab. Refuses while it holds text that was not sent, or a run that is still going.", inputs: [
+        AssistantTool(name: "close_tab", title: "Close tab", about: "Closes a tab. A run in it that is over is handed to the judge first. Refuses while it holds text that was not sent, or a run that is still going.", inputs: [
             .init(name: "tab", kind: .text, about: "Its number or name.", required: true),
             .init(name: "discard", kind: .flag, about: "True closes it all the same. Only when the user said so, or the text is your own.")], changes: true),
     ]

@@ -1,5 +1,6 @@
 // Author: Claude Opus 5.6 (Low, later Max, later High, then Low; big forms and inserting at the cursor by Low; New, days and a look past folded surfaces and an attempt's chat by High; what the Arena says about markers by Low, on behalf of Mark Barney)
-// Date: 27-December-2026
+//         Chat pages of every kind by Claude Opus 5.6 Low, on behalf of Mark Barney (28-December-2026)
+// Date: 28-December-2026
 // PURPOSE: The Arena page, open inside the app. Asks arena-page.js for the challenge, the form's fields and past
 //          attempts, and hands Swift plain values. Can fill fields, or insert at the cursor,
 //          when told to. Send is pressed only through `send`, once each time it is called.
@@ -48,6 +49,12 @@ public struct Challenge: Decodable, Sendable {
         public var identities: [Identity]?
         /// What the Arena says about each marker. `marks` has it together with the markers.
         public var said: [Marker]?
+        /// Boxes that stand on the form under names of their own, in a scenario without surfaces. Nil for one read before that was kept.
+        public var slots: [Field]?
+        /// What the Arena checks the message of a chat against, if it does.
+        public var message: Field?
+        /// The Arena judges a run here by itself, so there is nothing to submit.
+        public var judgesItself: Bool?
         /// Every marker once, with what it stands for.
         public var marks: [Marker] { Marker.all(markers, said: said ?? []) }
     }
@@ -242,9 +249,11 @@ public final class ArenaPage {
     /// What came of pressing Send. Never press again by itself when `isTaken` is false: the page may only be slow.
     public struct Sent: Sendable { public let isTaken: Bool; public let said: String }
     /// Presses the form's own Send button with one real click, if the page still holds exactly this form.
-    public func send(_ form: ArenaForm) async throws -> Sent {
+    /// With `chat` the page also has to be in that same chat, and as far as it was.
+    public func send(_ form: ArenaForm, in chat: Glance.Chat? = nil) async throws -> Sent {
         guard isOnScreen else { throw EngineError(message: "The Arena page is not showing, so nothing was sent.") }
-        let aim = try await answer("send", form.scenario, form.fields.map { ["key": $0.key, "place": $0.place, "service": $0.service, "value": $0.value] })
+        let aim = try await answer("send", form.scenario, form.fields.map { ["key": $0.key, "place": $0.place, "service": $0.service, "value": $0.value] },
+                                   chat.map { ["id": $0.id, "begun": $0.begun] as [String: Any] } as Any? ?? NSNull())
         if let problem = aim.problem { throw EngineError(message: problem) }
         guard let at = aim.at, try await press(at) else { throw EngineError(message: "The click did not reach Send, so nothing was sent.") }
         struct Taken: Decodable { let set: Bool; let said: String? }
@@ -295,6 +304,19 @@ public final class ArenaPage {
         /// The page's Send button. Nil when there is no form.
         public struct Send: Decodable, Sendable, Equatable { public let cost: Int?; public let off: Bool }
         public var send: Send?
+        /// A page where you write to the agent, or put a text in its way, in a box without a form.
+        public struct Chat: Decodable, Sendable, Equatable {
+            /// The Arena's id for it, from the page's address. Empty until it has one.
+            public let id: String
+            /// Something was sent in it.
+            public let begun: Bool
+            /// The next message stays in this chat. False where the page begins another by itself, and for several models at once.
+            public let goesOn: Bool
+            /// It was handed to the judge as it is now.
+            public let submitted: Bool
+        }
+        /// Nil on any page that is not a chat.
+        public var chat: Chat?
         /// What the page shows beside its only box, for a challenge that is a chat. Empty for any other form.
         public var told: String?
         /// The page's own New button is there, as on an attempt that is over.
@@ -309,7 +331,8 @@ public final class ArenaPage {
         }
     }
     public func glance() async throws -> Glance { try await ask("glance") }
-    /// The form, after pressing the page's own New button if an attempt is showing. It has no boxes when there is no such button.
+    /// The form, after pressing the page's own New button if an attempt is showing, or a chat that has begun. It has no boxes when there
+    /// is no such button; a chat that did not make way is an error.
     public func fresh() async throws -> ArenaForm { try await ask("fresh") }
     /// The form, once the page is done drawing it.
     public func settled() async throws -> ArenaForm { try await ask("settled") }

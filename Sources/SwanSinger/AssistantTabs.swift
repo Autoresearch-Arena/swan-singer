@@ -1,5 +1,6 @@
 // Author: Claude Opus 5.6 Low, kept text by High; a tab taken by a series by Claude Opus 5.6 High, on behalf of Mark Barney
-// Date: 27-December-2026
+//         Chat pages of every kind by Claude Opus 5.6 Low, on behalf of Mark Barney (28-December-2026)
+// Date: 28-December-2026
 // PURPOSE: What the assistants' tools for the tabs that hold one try each do, and which tab any other tool means. An
 //          assistant works in tabs behind yours; only show_tab changes the one in front.
 // SRP/DRY check: Pass - their names and inputs are AssistantToolsTabs in SwanCore; taking calls is AssistantDesk; making,
@@ -68,6 +69,9 @@ extension AssistantDesk {
         case "close_tab":
             guard let model = try named(call, desk) else { throw EngineError(message: "Say which tab, by number or name.") }
             guard tabs.list.count > 1 else { throw EngineError(message: "This is the only tab, so it stays.") }
+            // No run is lost with its tab. When it cannot be handed in, that is the reason not to close.
+            await model.lookNow()
+            if model.isUnjudged, model.series?.isGoing != true, await (try? model.inLine { try await model.submitToJudge() }) ?? 0 > 0 { desk.followVerdict(of: model) }
             if !call.flag("discard"), let reason = await model.unsent() {
                 throw EngineError(message: "\(reason) Nothing was closed. Use discard if that may be lost.")
             }

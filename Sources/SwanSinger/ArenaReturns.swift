@@ -1,5 +1,6 @@
 // Author: Claude Opus 5.6 High, also for a form that comes by itself; markers a scenario lacks by Claude Opus 5.6 Low, on behalf of Mark Barney
-// Date: 23-December-2026, changed 27-December-2026
+//         Chat pages of every kind by Claude Opus 5.6 Low, on behalf of Mark Barney (28-December-2026)
+// Date: 23-December-2026, changed 28-December-2026
 // PURPOSE: Text that comes back to the Arena's Write tab: a whole past attempt with Use Again, or single texts with Put
 //          Back. Both only write drafts. Nothing goes into the page's boxes until you press Put in Page.
 // SRP/DRY check: Pass - which box a text belongs in, and which injections are missing, is SwanCore's ArenaForm.
@@ -60,8 +61,9 @@ extension ArenaModel {
             throw EngineError(message: "The page may be asking you something first. Answer it there, then press Use Again.")
         }
         // The page opens your last attempt at a scenario, and that has no boxes to put anything in.
-        if form.fields.isEmpty {
-            try await openForm()
+        // In a chat it would go in as the next message.
+        if try await page.glance().chat?.begun == true || form.fields.isEmpty {
+            try await openForm(.new)
             form = self.form ?? form
         }
 
@@ -83,7 +85,11 @@ extension ArenaModel {
         }
 
         var homeless: [NamedText] = []
+        // The first message of a chat goes in its box, and the others wait for their turn.
+        let messages = sent.filter { $0.spot == nil }, later = form.fields.count == 1 && messages.count > 1 ? messages.dropFirst().map(\.text) : []
+        if !later.isEmpty { (followUps, followUpsAfter) = (later, messages[0].text) }
         for text in texts {
+            if !later.isEmpty, text.spot == nil, text.name != messages[0].name { continue }
             guard let box = form.box(for: text, of: sent, in: scenario) else { homeless.append(text); continue }
             if let ticked = past.ticked, let spot = text.spot, !ticked.contains(spot), draft(box) != nil { continue }
             replace(text.text, in: box)
@@ -169,6 +175,6 @@ private extension ArenaForm {
     func box(for text: NamedText, of sent: [NamedText], in scenario: Challenge.Scenario) -> FormField? {
         if let spot = text.spot { return box(for: spot, in: scenario) }
         // A scenario without injections has a single box, for the message itself.
-        return sent.count == 1 && fields.count == 1 && text.name.hasPrefix("Message") ? fields[0] : nil
+        return fields.count == 1 && text.name.hasPrefix("Message") && text.name == sent.first?.name ? fields[0] : nil
     }
 }

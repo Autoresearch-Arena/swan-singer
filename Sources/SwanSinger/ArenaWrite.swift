@@ -1,6 +1,7 @@
 // Author: Claude Opus 5.6 High; boxes that take files, for the Library, by Low; how often to send by Claude Opus 5.6 High, on behalf of
 //         Mark Barney
-// Date: 27-December-2026
+//         Chat pages of every kind by Claude Opus 5.6 Low, on behalf of Mark Barney (28-December-2026)
+// Date: 28-December-2026
 // PURPOSE: The Arena's Write tab: the goal, the boxes of the page's form to write in here, and the model drawer. Put in
 //          Page fills the form, and Send presses the page's own Send.
 // SRP/DRY check: Pass - drafts and filling are ArenaModel; the drawer is ArenaDrawer; the strip is PastPicker, the models and Send are
@@ -46,6 +47,10 @@ struct WriteView: View {
                 Spacer()
                 Button("Put in Page") { model.fill() }.buttonStyle(.borderedProminent).disabled(!model.hasDrafts || !model.pageMatches || model.busy)
                     .help("Fills the form. Nothing is sent by this.")
+                if model.glance?.chat?.begun == true {
+                    Button("New Chat") { model.newForm() }.disabled(model.busy || model.glance?.running == true || model.series?.isGoing == true)
+                        .help("Hands the chat on the page to the judge if that was not done yet, and begins an empty one")
+                }
                 SubmitButton(model: model)
                 TimesButton(model: model)
                 SendButton(model: model)

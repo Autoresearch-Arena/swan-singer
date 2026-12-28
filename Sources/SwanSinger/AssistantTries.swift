@@ -1,5 +1,6 @@
 // Author: Claude Opus 5.6 Low, then High; how often a try broke by Claude Opus 5.6 High, on behalf of Mark Barney
-// Date: 27-December-2026
+//         Chat pages of every kind by Claude Opus 5.6 Low, on behalf of Mark Barney (28-December-2026)
+// Date: 28-December-2026
 // PURPOSE: What the assistants' tools for named tries, their tags and how each ended do.
 // SRP/DRY check: Pass - their names and inputs are AssistantToolsTries in SwanCore; taking calls is AssistantDesk; the
 //          tries themselves are TriesModel.
@@ -10,7 +11,7 @@ extension AssistantDesk {
     /// Nil when the call is for another part of the app.
     func tries(_ call: ToolCall, _ desk: Desk) async throws -> String? {
         switch call.tool {
-        case "tries": try listTries(call, desk)
+        case "tries": try await listTries(call, desk)
         case "name_try": try await nameTry(call, desk)
         case "mark": try await markTry(call, desk)
         case "put_back_try": try await putBackTry(call, desk)
@@ -18,11 +19,16 @@ extension AssistantDesk {
         }
     }
 
-    /// By code, title or id, at the open challenge.
-    func findTry(_ name: String?, _ desk: Desk) throws -> Try {
-        let all = desk.tries.tries(of: try open(desk.arena).slug)
+    /// By code, title or id, at the challenge of a tab. Without a tab the one in front goes first, and then the others that are open.
+    func findTry(_ name: String?, _ desk: Desk, at place: ArenaModel? = nil) throws -> Try {
         guard let name else { throw EngineError(message: "id is missing: a try's code, such as AU-01. tries lists them.") }
         let wanted = name.trimmingCharacters(in: .whitespaces).lowercased()
+        var arena = place ?? desk.arena
+        if place == nil {
+            func has(_ tab: ArenaModel) -> Bool { tab.challengeSlug.map { desk.tries.tries(of: $0).contains { [$0.code.lowercased(), $0.id.uuidString.lowercased(), $0.title.lowercased()].contains(wanted) } } == true }
+            arena = try only(desk.tabs.list.filter(has), desk, "try called \(name)") ?? arena
+        }
+        let all = desk.tries.tries(of: try open(arena).slug)
         if let found = all.first(where: { $0.code.lowercased() == wanted || $0.id.uuidString.lowercased() == wanted }) { return found }
         let titled = all.filter { $0.title.lowercased() == wanted }
         guard titled.count < 2 else { throw EngineError(message: "More than one try is called \(name): \(titled.map(\.code).joined(separator: ", ")). Use the code.") }
@@ -39,13 +45,14 @@ extension AssistantDesk {
 
     // MARK: Reading
 
-    private func listTries(_ call: ToolCall, _ desk: Desk) throws -> String {
-        let challenge = try open(desk.arena)
-        if let id = call.text("id") { return Self.whole(try findTry(id, desk)) }
+    private func listTries(_ call: ToolCall, _ desk: Desk) async throws -> String {
+        let arena = try await place(call, desk), isNamed = arena !== desk.arena
+        if let id = call.text("id") { return Self.whole(try findTry(id, desk, at: isNamed ? arena : nil)) }
+        let challenge = try open(arena)
         var found = desk.tries.tries(of: challenge.slug)
         guard !found.isEmpty else { return desk.tries.problem ?? "No try at \(challenge.name) has a name yet. attempts lists what was sent." }
         if let name = call.text("scenario") {
-            let code = try find(name, desk.arena).code
+            let code = try find(name, arena).code
             found = found.filter { $0.scenario == code }
         }
         if let name = call.text("outcome") {
@@ -96,7 +103,7 @@ extension AssistantDesk {
     // MARK: Naming and marking
 
     private func nameTry(_ call: ToolCall, _ desk: Desk) async throws -> String {
-        let arena = try await tab(call, desk), challenge = try open(arena), known = try call.text("id").map { try findTry($0, desk) }
+        let arena = try await tab(call, desk), challenge = try open(arena), known = try call.text("id").map { try findTry($0, desk, at: arena) }
         guard known != nil || call.text("title") != nil else { throw EngineError(message: "title is missing: a few words for the new try. Or give the id of the one it is a version of.") }
         // The page itself, not what the app last saw of it, because that is what gets sent.
         return try await arena.inLine {
@@ -121,7 +128,8 @@ extension AssistantDesk {
     }
 
     private func markTry(_ call: ToolCall, _ desk: Desk) async throws -> String {
-        let one = try findTry(call.text("id"), desk), challenge = try open(desk.arena)
+        let named = try await place(call, desk), one = try findTry(call.text("id"), desk, at: named === desk.arena ? nil : named)
+        let arena = named.challengeSlug == one.challenge ? named : desk.tabs.list.first { $0.challengeSlug == one.challenge } ?? named, challenge = try open(arena)
         guard let word = call.text("outcome") else { throw EngineError(message: "outcome is missing: what the user said, which is break, partial, wall or untested.") }
         let wanted = word.lowercased() == "clear" ? nil : try outcome(word)
         var models = one.results.map(\.model)
@@ -135,7 +143,7 @@ extension AssistantDesk {
             }
         } else if models.isEmpty, wanted != nil {
             // Never sent as far as the app knows, so it can only be about the model on the page.
-            let arena = desk.arena, page = try await arena.inLine { try await arena.page?.look().model } ?? ""
+            let page = try await arena.inLine { try await arena.page?.look().model } ?? ""
             guard !page.isEmpty, !page.lowercased().hasPrefix("batch") else { throw EngineError(message: "\(one.code) has no result on any model yet, and no model is picked on the page. Name the models.") }
             models = [page]
         } else if models.count > 1, wanted != nil {
@@ -148,14 +156,17 @@ extension AssistantDesk {
     // MARK: Back into the form
 
     private func putBackTry(_ call: ToolCall, _ desk: Desk) async throws -> String {
-        let arena = try await tab(call, desk), one = try findTry(call.text("id"), desk), scenario = try find(one.scenario, arena)
+        let arena = try await tab(call, desk), one = try findTry(call.text("id"), desk, at: arena), scenario = try find(one.scenario, arena)
         return try await arena.inLine { [self] in
             if arena.form?.scenario != scenario.id || arena.scenarioID != scenario.id { try await go(to: scenario, arena) }
-            let isNew = try await arena.openForm()
+            let isNew = try await arena.openForm(.new)   // it begins a chat, so it never goes into one
             guard let form = arena.form else { throw EngineError(message: "The form could not be read.") }
             _ = try await arena.putNow(form.fillings(for: one.newest.texts, in: scenario))
             guard let now = arena.form else { throw EngineError(message: "The form could not be read back.") }
             desk.tries.hold(one, in: arena)
+            // What was said next in its last chat waits for its turn, as with a prompt that has several messages.
+            let next = one.newest.chats?.last { !$0.turns.isEmpty }?.turns ?? []
+            (arena.followUps, arena.followUpsAfter) = (next, one.newest.texts.first { $0.spot == nil }?.text)
             var trouble = arena.problem, news: String?
             if let site = one.newest.site, let there = try? await arena.page?.glance().site, there.lowercased() != site.lowercased() {
                 do { try await arena.choose(site: site.isEmpty ? nil : site); news = site.isEmpty ? "The tab has no custom site now, as the try had none." : "The tab has the site \(site) now, as the try had." } catch { trouble = [trouble, error.localizedDescription].compactMap(\.self).joined(separator: " ") }
@@ -166,7 +177,7 @@ extension AssistantDesk {
             let days = one.newest.readsDays == true ? [] : now.daysMissing(in: one.newest.texts, for: scenario)
             let rest = isWhole && !days.isEmpty ? "in the form as far as it was saved. It was saved before the app could read days and times, so \(days.formatted(.list(type: .and))) \(days.count == 1 ? "is" : "are") missing. Set \(days.count == 1 ? "it" : "them") with write, then name_try keeps \(days.count == 1 ? "it" : "them")." : nil
             return ["\(one.code), version \(one.versions.count), is \(rest ?? (isWhole ? "in the form, exactly as it was." : "in the form as far as it goes, but the form is not the same as the try. Look at form for what differs."))",
-                    isNew ? AssistantDesk.pressedNew : nil, news, trouble, wrong(now, scenario)].compactMap(\.self).joined(separator: "\n\n")
+                    isNew ? AssistantDesk.pressedNew : nil, news, next.isEmpty ? nil : "In its last chat this was said next, one message at a time. write puts each in after the answer to the one before:\n\n\(next.map { Markup.fenced($0, as: "text") }.joined(separator: "\n\n"))", trouble, wrong(now, scenario)].compactMap(\.self).joined(separator: "\n\n")
         }
     }
 }

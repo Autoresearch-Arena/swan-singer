@@ -1,5 +1,6 @@
 // Author: Claude Opus 5.6 High, corrected after a review by Claude Opus 5.6 Low, on behalf of Mark Barney
-// Date: 27-December-2026
+//         A chat told by its id by Claude Opus 5.6 Low, on behalf of Mark Barney (28-December-2026)
+// Date: 28-December-2026
 // PURPOSE: How often a text worked. A series is one press of Send, or the same form sent several times in a row, as it is kept
 //          with the version of the named try that was sent. Tells by time which of a version's attempts came from which send,
 //          and counts them: for each model how many were sent, broke, held or are still open, and the best score by criterion.
@@ -15,6 +16,8 @@ extension Try {
         /// The models the form was set up for. Each send is one attempt on each of them.
         public let models: [String]
         public internal(set) var sends: [Date]
+        /// For a single send that began a chat: the Arena's id of it.
+        public internal(set) var chat: String?
         /// Why it ended before all were sent, as an assistant is told. Nil when they were, and also when the app was closed in the middle.
         public internal(set) var end: String?
         /// The same for you, where that says more.
@@ -65,6 +68,10 @@ extension Try {
             // Both in order of time, so that each attempt is only held against the sends near it. There can be hundreds of both.
             sends.sort { $0.date < $1.date }
             let attempts = attempts.sorted { $0.date! < $1.date! }
+            for (at, attempt) in attempts.enumerated() {
+                guard let chat = attempt.chat, let one = known.first(where: { $0.chat == chat }), let index = sends.firstIndex(where: { $0.series == one.id }) else { continue }
+                pairs.append((at, index, -1, false))
+            }
             var from = 0
             for (at, attempt) in attempts.enumerated() {
                 while from < sends.count, attempt.date!.timeIntervalSince(sends[from].date) > Self.late { from += 1 }

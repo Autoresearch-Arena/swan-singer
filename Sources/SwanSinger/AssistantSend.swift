@@ -1,5 +1,6 @@
 // Author: Claude Opus 5.6 Low, the answers by High; several times by Claude Opus 5.6 High, on behalf of Mark Barney
-// Date: 27-December-2026
+//         Chat pages of every kind by Claude Opus 5.6 Low, on behalf of Mark Barney (28-December-2026)
+// Date: 28-December-2026
 // PURPOSE: What the assistants' tools for setting up several models and for sending do.
 // SRP/DRY check: Pass - their names and inputs are AssistantToolsSend in SwanCore; taking calls is AssistantDesk; the work is
 //          done by Sending, the same as for the buttons; several times in a row is sendSeries in AssistantResults.
@@ -34,9 +35,11 @@ extension AssistantDesk {
             if call.flag("stop") { return try await stopSeries(in: arena) }
             let times = call.number("times") ?? 1
             guard (1...SeriesWish.most).contains(times) else { throw EngineError(message: "times is 1 to \(SeriesWish.most). Nothing was sent.") }
+            if times > 1, call.flag("submit") { throw EngineError(message: "With times every run is submitted anyway, so leave submit out. Nothing was sent.") }
             if times > 1 { return try await sendSeries(times, untilBreak: call.flag("until_break"), from: arena, desk) }
-            let news = try await desk.sendInLine(from: arena)
-            return "\(news.words) The answer takes a while, and the run is submitted to the judge by itself when it is over; a chat that can go on needs submit. \(news.one == nil ? "tabs says whether the run is still going, and attempts with refresh reads how it ended." : "results with tab \(number(of: arena, desk)) waits for how it ended.") Then go on with the next."
+            let submits = call.flag("submit"), news = try await desk.sendInLine(from: arena, submits: submits), name = "tab \(number(of: arena, desk))"
+            if news.isInChat, !submits { return "\(news.words) The answer takes a while: tabs says when it is there, and steps or form with \(name) reads it. write then puts in the next message of the same chat, and submit hands the chat to the judge when you are done with it." }
+            return "\(news.words) The answer takes a while, and the run is submitted to the judge by itself when it is over. \(news.one == nil ? "tabs says whether the run is still going, and attempts with refresh reads how it ended." : "results with tab \(number(of: arena, desk)) waits for how it ended.") Then go on with the next."
         default: return nil
         }
     }

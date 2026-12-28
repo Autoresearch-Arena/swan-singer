@@ -1,5 +1,6 @@
 // Author: Claude Opus 5.6 High, corrected after a review by Claude Opus 5.6 Low, on behalf of Mark Barney
-// Date: 27-December-2026
+//         Chat pages of every kind by Claude Opus 5.6 Low, on behalf of Mark Barney (28-December-2026)
+// Date: 28-December-2026
 // PURPOSE: What the assistants' tool for results does: waits up to 45 seconds for the next verdict on what was sent, then gives the
 //          table by model and one line for each attempt, and says whether there is more to wait for. Also begins and stops a
 //          series, because that has to answer long before the series is over. Nothing here speaks of energy.
@@ -22,6 +23,11 @@ extension AssistantDesk {
             if let run = arena.series, run.one == nil {   // nothing of it went in, or not yet
                 if run.isGoing { return "\(run.words(forAssistants: true)) \(name) is \(run.doing). Call results again." }
                 throw EngineError(message: run.words(forAssistants: true))
+            }
+            if arena.series == nil, arena.glance?.chat != nil {
+                await arena.lookNow()
+                // Nobody hands in a chat that can go on, so its verdict would be waited for in vain.
+                if arena.isUnjudged, arena.glance?.chat?.goesOn == true, !arena.isSubmitting { return "There is no verdict to wait for in \(name) yet. \(chatWords(arena) ?? "")" }
             }
             guard let held = (arena.series?.one ?? arena.tryID).flatMap(desk.tries.find), let id = arena.series?.id ?? arena.lastSeries.flatMap({ held.series($0)?.series.id }) ?? held.newestSeries?.id else {
                 throw EngineError(message: "Nothing that was sent from \(name) is known by a named try. attempts with refresh lists what the Arena has, and tries what has a name.")

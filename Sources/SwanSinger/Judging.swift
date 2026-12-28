@@ -1,5 +1,6 @@
 // Author: Claude Opus 5.6 Low, on behalf of Mark Barney
-// Date: 27-December-2026
+//         Chat pages of every kind by Claude Opus 5.6 Low, on behalf of Mark Barney (28-December-2026)
+// Date: 28-December-2026
 // PURPOSE: Hands runs that are over to the Arena's judge, with the page's own Submit Break. A run that nobody submits never gets a
 //          verdict, so after a send this happens by itself; the button under Write and the assistants' tool are for a chat that has
 //          come to its end and for a run that was left behind.
@@ -46,11 +47,13 @@ extension ArenaModel {
     }
 
     /// Watches the run that was just sent and hands it in once it is over. A chat that can go on is left alone, because only you know
-    /// when it has come to its end. One watch for each tab: the next send begins a new one.
-    func submitWhenOver(pace: SeriesPace, then follow: @escaping () -> Void) {
+    /// when it has come to its end, or `whole` says that it has now. One watch for each tab: the next send begins a new one.
+    func submitWhenOver(pace: SeriesPace, whole: Bool = false, then follow: @escaping () -> Void) {
         judging?.cancel()
+        isSubmitting = whole
         let (challenge, scenario, began) = (slug, glance.flatMap { $0.scenario.isEmpty ? nil : $0.scenario } ?? scenarioID, Date.now)
         judging = Task { [weak self] in
+            defer { if !Task.isCancelled { self?.isSubmitting = false } }
             var over = 0, idle = 0
             while began.timeIntervalSinceNow > -pace.longestRun {
                 guard (try? await Task.sleep(for: .seconds(pace.look))) != nil, let self, !isClosed, let page, slug == challenge else { return }
@@ -58,7 +61,7 @@ extension ArenaModel {
                 guard !busy, series?.isGoing != true, let now = try? await page.glance(), now.scenario == scenario else { continue }
                 if !busy { saw(now) }
                 if now.running { (over, idle) = (0, 0); continue }
-                if (now.unjudged ?? 0) > 0, now.boxes == 0 { (over, idle) = (over + 1, 0) } else { (over, idle) = (0, idle + 1) }
+                if (now.unjudged ?? 0) > 0, now.boxes == 0 || whole || now.chat?.goesOn == false { (over, idle) = (over + 1, 0) } else { (over, idle) = (0, idle + 1) }
                 // Neither a run nor anything to hand in: a new form, a chat, or a page that judges by itself.
                 if idle >= pace.calmUnseen * 3 { return }
                 guard over >= pace.calm else { continue }
@@ -87,10 +90,11 @@ extension Desk {
     }
 
     /// After a send that went in.
-    func submitWhenOver(_ tab: ArenaModel) { tab.submitWhenOver(pace: verdicts.pace) { [weak self, weak tab] in if let tab { self?.followVerdict(of: tab) } } }
+    func submitWhenOver(_ tab: ArenaModel, whole: Bool = false) { tab.submitWhenOver(pace: verdicts.pace, whole: whole) { [weak self, weak tab] in if let tab { self?.followVerdict(of: tab) } } }
 
     /// The verdict comes a moment later, and is read by itself for the named try it belongs to.
     func followVerdict(of tab: ArenaModel) {
+        tries.note(chatOf: tab)
         guard let challenge = tab.challengeSlug, let one = tab.tryID, let sent = tab.lastSeries, tries.find(one)?.series(sent) != nil else { return }
         verdicts.follow(sent, of: one, at: challenge)
     }
@@ -111,6 +115,8 @@ extension AssistantDesk {
             return "The run in tab \(number(of: arena, desk)) is still going. It is submitted by itself once it is over, unless it is a chat that can go on; then call submit again."
         }
         let count = try await arena.inLine { try await arena.submitToJudge() }
+        if count == 0, arena.glance?.chat?.submitted == true { return "The chat in tab \(number(of: arena, desk)) was submitted already. attempts with refresh reads its verdict." }
+        if count == 0, arena.formScenario?.judgesItself == true { return "There is nothing to submit in tab \(number(of: arena, desk)): the Arena judges every run of this scenario by itself once it is over. attempts with refresh reads the verdict." }
         guard count > 0 else { throw EngineError(message: "Nothing in tab \(number(of: arena, desk)) is waiting to be submitted. What send sent is submitted by itself when its run is over, so attempts with refresh may have it already.") }
         desk.followVerdict(of: arena)
         return "\(ArenaModel.submitted(count)) The verdict takes a moment: results with tab \(number(of: arena, desk)) waits for it, and attempts with refresh reads it."

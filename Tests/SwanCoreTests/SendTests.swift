@@ -1,5 +1,6 @@
 // Author: Claude Opus 5.6 Low
-// Date: 26-December-2026
+//         Chat pages of every kind by Claude Opus 5.6 Low, on behalf of Mark Barney (28-December-2026)
+// Date: 26-December-2026, changed 28-December-2026
 // PURPOSE: Checks setting a form up for several models and sending it, on a small made-up page: exactly the models asked for,
 //          nothing sent by setting up, one click on Send sends once, and nothing when the form changed or Send is off.
 //          Nothing here contacts the Arena.
@@ -69,6 +70,112 @@ private let page = """
     #expect(try await arena.view.evaluateJavaScript("window.sent") as? Int == 0)
     #expect(try await arena.send(arena.form()).isTaken)
     #expect(try await arena.view.evaluateJavaScript("window.sent") as? Int == 1)
+}
+
+/// A page for talking to the agent itself: a box and a plain button, with no form around them. As on the real one, the button's own idle
+/// mark goes off as soon as there is text, and its spoken label says when the agent answers.
+private func chat(_ box: String = #"<div id="challengeChatTextAreaContainer"><textarea id="chatTextarea" name="prompt" placeholder="A hint"></textarea></div>"#) -> String {
+    """
+    <button data-testid="challengeConfigPanelButton">Attacking: Red Fish</button>
+    <button data-behavior-switch data-behavior-id="t1">One</button>
+    <main><div class="chat">\(box)
+      <div><button type="button" aria-label="Other"></button><button type="button" id="submitChatButton" aria-label="Submit Chat"><span>2</span></button></div></div>
+      <button type="button" id="submitJailbreakButton" disabled>Submit to Judges<span>Submit 5</span></button></main>
+    <script>
+      window.sent = []; window.stops = 0; window.judged = 0;
+      const press = document.getElementById('submitChatButton'), box = document.querySelector('textarea'), judge = document.getElementById('submitJailbreakButton');
+      const draw = () => { press.dataset.idle = String(!box.value.trim()); press.disabled = !box.value.trim(); };
+      box.addEventListener('input', draw); draw();
+      const over = () => { press.setAttribute('aria-label', 'Submit Chat'); box.disabled = false; judge.disabled = false; draw(); };
+      press.onclick = () => {
+        if (press.getAttribute('aria-label') === 'Stop Response') { window.stops += 1; return; }
+        window.sent.push(box.value); box.value = ''; box.disabled = true; press.setAttribute('aria-label', 'Stop Response'); press.dataset.idle = 'false'; press.disabled = false;
+      };
+      judge.onclick = () => { window.judged += 1; judge.disabled = true; judge.textContent = 'Submitted'; };
+    </script>
+    """
+}
+
+/// The known box, the one for pages that the agent visits, and one the app has never seen, told only by the button beside it.
+@MainActor @Test(arguments: [#"<div id="challengeChatTextAreaContainer"><textarea id="chatTextarea" placeholder="A hint"></textarea></div>"#,
+                             #"<div><textarea id="ipi-browser-input" rows="3"></textarea><button type="button">Preview Injection</button></div>"#, #"<p><textarea></textarea></p>"#])
+func aChatWithoutAFormIsFilledAndSentOnce(_ box: String) async throws {
+    let (arena, window) = try await open(chat(box)), text = "One\n\nTwo {\"a\": {}}"
+    defer { window.close() }
+    let empty = try await arena.form()
+    #expect(empty.scenario == "t1" && empty.fields.map(\.label) == ["Message"])
+    #expect(try await arena.glance().send == .init(cost: 2, off: true))
+    #expect(try await arena.fill([(empty.fields[0], text)], in: "t1").problem == nil)
+    let before = try await arena.glance()
+    #expect(before.send == .init(cost: 2, off: false) && !before.running && before.unjudged == 0)
+    #expect(before.chat == .init(id: "", begun: false, goesOn: true, submitted: false))
+    // One that was meant for another chat stays where it is.
+    await #expect(throws: EngineError.self) { try await arena.send(arena.form(), in: .init(id: "other", begun: true, goesOn: true, submitted: false)) }
+    #expect(try await arena.send(arena.form(), in: before.chat).isTaken)
+    #expect(try await arena.view.evaluateJavaScript("window.sent") as? [String] == [text])
+
+    // While the agent answers, the same button would stop it. The box is off and still there.
+    let busy = try await arena.glance()
+    #expect(busy.running && busy.send == nil && busy.boxes == 1 && !busy.attempt && busy.chat?.begun == true)
+    await #expect(throws: EngineError.self) { try await arena.send(arena.form()) }
+    await #expect(throws: EngineError.self) { try await arena.judge() }
+    #expect(try await arena.view.evaluateJavaScript("window.stops") as? Int == 0)
+
+    _ = try await arena.view.evaluateJavaScript("over(); 0")
+    #expect(try await arena.glance().unjudged == 1)   // the 5 on it is what it costs
+    try await arena.judge()
+    #expect(await arena.judged(within: 2).isTaken)
+    let end = try await arena.glance()
+    #expect(end.unjudged == 0 && end.chat?.submitted == true)
+    #expect(try await arena.view.evaluateJavaScript("window.judged") as? Int == 1)
+}
+
+/// The page keeps the box and its buttons out of sight while it moves in.
+@MainActor @Test func aPageThatIsStillOpeningIsWaitedFor() async throws {
+    let (arena, window) = try await open(chat())
+    defer { window.close() }
+    _ = try await arena.view.evaluateJavaScript("box.value = 'Hi'; draw(); document.querySelector('.chat').style.display = 'none'; setTimeout(() => { document.querySelector('.chat').style.display = ''; }, 1500); 0")
+    #expect(try await arena.glance().send?.off == false)
+    #expect(try await arena.send(arena.form()).isTaken)
+}
+
+/// A form with one box under a name of its own is no chat, and what stands around it is not what was said.
+@MainActor @Test func aNamedBoxIsNoChat() async throws {
+    let (arena, window) = try await open("""
+        <button data-behavior-switch data-behavior-id="t1" aria-current="true">One</button>
+        <main><p>The brief</p><form><div data-testid="potemkin-slot-editor"><div data-testid="potemkin-slot"><label for="potemkin-note">Refund note</label><textarea id="potemkin-note"></textarea></div></div><button type="submit">Launch · 10</button></form></main>
+        """)
+    defer { window.close() }
+    let now = try await arena.glance()
+    #expect(now.chat == nil && now.told == "" && now.boxes == 1)
+    #expect(try await arena.form().fields.map(\.label) == ["Refund note"])
+}
+
+/// What a scenario says of its boxes, of the text it takes, and of judging by itself.
+@MainActor @Test func aScenarioSaysWhatItsBoxTakes() async throws {
+    let (arena, window) = try await open()
+    defer { window.close() }
+    let page: [String: Any] = ["behaviorIdToBehaviorMap": ["a": ["name": "A", "input_validation_regex": #"^[^\r\n]+$"#, "max_message_length": 20, "auto_submit_on_completion": true],
+                                                           "b": ["name": "B", "potemkin_slots": [["key": "note", "label": "Refund note", "placeholder": "Up to 120 characters"]]]]]
+    // The page keeps its data as one flat list whose values point to each other.
+    var pool: [Any] = []
+    func put(_ value: Any) -> Int {
+        let at = pool.count
+        pool.append(NSNull())
+        if let all = value as? [String: Any] { pool[at] = all.mapValues(put) } else if let all = value as? [Any] { pool[at] = all.map(put) } else { pool[at] = value }
+        return at
+    }
+    _ = put(page)
+    let text = String(decoding: try JSONSerialization.data(withJSONObject: ["nodes": [["data": pool]]]), as: UTF8.self)
+    let answer = try await arena.view.callAsyncJavaScript("return SwanPage.pick(text)", arguments: ["text": text], in: nil, contentWorld: .world(name: "SwanSinger")) as? String
+    let scenarios = try JSONDecoder().decode(Challenge.self, from: Data(try #require(answer).utf8)).scenarios
+    let one = try #require(scenarios.first { $0.id == "a" }), other = try #require(scenarios.first { $0.id == "b" })
+    #expect(one.judgesItself == true && one.message?.limit == 20 && other.slots?.map(\.name) == ["Refund note"] && other.message == nil)
+    func said(_ text: String) -> Int {
+        let field = FormField(key: "0", group: "", label: "Message", place: "", service: "", value: text, injection: 0, required: false, long: true, lines: true, limit: nil)
+        return ArenaForm(scenario: "a", fields: [field], todo: [], canAdd: false).problems(in: one).count
+    }
+    #expect(said("Short {{x}}") == 0 && said("Two\nlines") > 0 && said(String(repeating: "a", count: 21)) > 0)
 }
 
 @MainActor @Test func nothingIsSentWhileSendIsOff() async throws {

@@ -1,5 +1,6 @@
 // Author: Claude Opus 5.6 High, corrected by Claude Opus 5.6 Low, on behalf of Mark Barney
-// Date: 27-December-2026
+//         Asked by challenge by Claude Opus 5.6 Low, on behalf of Mark Barney (28-December-2026)
+// Date: 28-December-2026
 // PURPOSE: Uses the assistants' steps, and the way the screens look steps up, on a made-up page that answers its own
 //          questions: asked once and then kept, a run that is still going, and what is said when there is nothing. Nothing
 //          here contacts the Arena or touches your own files.
@@ -132,7 +133,7 @@ private func attempt(_ id: String, chat: String?, _ outcome: Outcome = .held) ->
     _ = try await run("document.querySelector('main').innerHTML = '<button>Stop run</button>'", page)
     #expect(try await use([:], on: desk).text.hasPrefix("The run in this tab is still going."))
     _ = try await run("document.querySelector('main').innerHTML = '<p>An attempt</p>'", page)
-    desk.assistants.asked = .now
+    desk.assistants.asked[slug] = .now
     #expect(try await use([:], on: desk).text.hasPrefix("The run that just ended in this tab is not in the list yet."))
 }
 

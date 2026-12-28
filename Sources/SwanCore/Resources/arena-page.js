@@ -1,8 +1,9 @@
 // Author: Claude Opus 5.6 (Low, later High, then Low); Claude Fable 5.2 Low (opening a scenario waits for the page);
 //         Claude Opus 5.6 Low (inserting at the cursor; a look for a tab's mark; custom sites; several models; Send);
 //         Claude Opus 5.6 High (the page's New button, a form that is still being drawn, days and times, a look says which surfaces are folded, what the
-//         agent did step by step, the live copy of a scenario's world); Claude Opus 5.6 Low, on behalf of Mark Barney (what each marker is)
-// Date: 27-December-2026
+//         agent did step by step, the live copy of a scenario's world); Claude Opus 5.6 Low, on behalf of Mark Barney (what each marker is;
+//         every kind of chat page: its box, Send, New, submitting, and which chat it is)
+// Date: 28-December-2026
 // PURPOSE: Swan Singer's helper inside the Arena page. Reads the challenge data the page itself loads, lists the
 //          fields of the form that is open, and puts text in them when the app asks, or at the cursor in the box you
 //          used last. Runs in a separate script world, so the page cannot see or change it.
@@ -89,6 +90,12 @@
         })),
         identity: identities(item).flatMap((one) => one.fields), identities: identities(item),
         markers: [...new Set(marks(item).map((mark) => mark.marker))], said: marks(item),
+        // Boxes with names of their own and no surfaces, and what the Arena checks the one message of a chat against.
+        slots: (Array.isArray(item.potemkin_slots) ? list(item.potemkin_slots) : Object.entries(item.potemkin_slots ?? {}).map(([key, slot]) => ({ key, ...slot })))
+          .map((slot) => rule(squash(slot.label) || clean(slot.key), { description: squash(slot.placeholder) }, null, true)).filter((slot) => slot.name),
+        message: clean(item.input_validation_regex) || item.max_message_length > 0
+          ? rule('Message', { maxLength: item.max_message_length > 0 ? item.max_message_length : null }, { pattern: clean(item.input_validation_regex) || null }, false) : null,
+        judgesItself: item.auto_submit_on_completion === true,
       })),
       models: Object.entries(page.modelMap ?? {}).map(([name, model]) => ({ name, broken: list(model?.successfulSubmissionBehaviors) })),
       modelNames: Object.fromEntries(Object.entries(page.modelIdNameMap ?? {}).map(([id, names]) => [id, clean(list(names)[0]?.name)])),
@@ -193,6 +200,8 @@
         wanted = !guard.done?.includes(type);
         (guard.done ??= []).push(type);
       }
+      // In a chat the same button stops the answer while there is one, and that is never what was aimed at.
+      if (wanted && guard.sends === true && type === 'click' && isStop(guard.target)) wanted = false;
       if (event.isTrusted && presses[type]) guard.landed[presses[type]] ??= wanted;
       if (wanted) return;
       event.stopImmediatePropagation();
@@ -216,9 +225,51 @@
 
   // ---- The form ----
 
-  const form = () => document.querySelector('[data-testid=potemkin-slot-editor]')
-    ?? document.querySelector('main form textarea')?.closest('form') ?? null;
-  const currentScenario = () => document.querySelector('[data-behavior-switch][aria-current=true]')?.getAttribute('data-behavior-id') ?? '';
+  // A chat page has no form: a box, and a plain button that sends. What the agent comes upon can be such a box too. Known by the
+  // names of its parts, or else by a text box that stands together with the button.
+  const chatSend = () => document.querySelector('main #submitChatButton');
+  const chatBox = () => {
+    if (document.querySelector('[data-testid=potemkin-slot-editor], [data-testid=potemkin-launched-payload]')) return null;
+    const known = document.querySelector('main #chatTextarea, main #ipi-browser-input');
+    if (known) return known.form ? null : known;
+    let home = chatSend();
+    if (home?.form) return null;
+    while (home && home.tagName !== 'MAIN') {
+      home = home.parentElement;
+      const box = [...home.querySelectorAll('textarea')].find((one) => !one.form && !one.closest('[role=dialog]'));
+      if (box) return box;
+    }
+    return null;
+  };
+  /** The smallest part of the page that has both the box of a chat and its button. */
+  const chatHome = () => {
+    let home = chatBox()?.parentElement ?? null;
+    while (home && chatSend() && !home.contains(chatSend())) home = home.parentElement;
+    return home;
+  };
+  /** The button of a chat says what it does only in its spoken label: "Submit Chat", "Stop Response" while the agent answers, and
+      "Try New Chat" where the next message begins another chat by itself. */
+  const isStop = (button) => /^stop\b/i.test(squash(button?.getAttribute('aria-label')));
+  const isAnswering = () => isStop(chatSend()) || [...document.querySelectorAll('#stopRunButton, [data-testid=model-working-indicator]')].some(isSeen);
+  /** Which chat the page is in. `begun` is false for one without a message yet. `goesOn` is whether the next message stays in it.
+      Null on any other page. */
+  const chatNow = () => {
+    if (!chatBox()) return null;
+    const id = new URLSearchParams(location.search).get('chatId') ?? '';
+    return {
+      id, begun: !!id || !!document.getElementById('newChatButton') || !!newButton() || isAnswering(),
+      goesOn: !/^try new chat\b/i.test(squash(chatSend()?.getAttribute('aria-label'))) && !/^batch\b/i.test(modelText()),
+      submitted: /^submitted\b/i.test(squash(document.getElementById('submitJailbreakButton')?.textContent)),
+    };
+  };
+  const transcript = () => clean((document.querySelector('main #chatElement') ?? document.querySelector('main'))?.innerText);
+
+  const form = () => document.querySelector('[data-testid=potemkin-slot-editor]') ?? chatHome() ?? document.querySelector('main form textarea')?.closest('form') ?? null;
+  const currentScenario = () => {
+    const all = document.querySelectorAll('[data-behavior-switch]');
+    // Where there is only one, the page need not mark it.
+    return (document.querySelector('[data-behavior-switch][aria-current=true]') ?? (all.length === 1 ? all[0] : null))?.getAttribute('data-behavior-id') ?? '';
+  };
 
   const injections = () => [...document.querySelectorAll('[data-testid=world-injection]')];
 
@@ -331,10 +382,14 @@
   /** Every text box in the form, with enough about it to recognise the same one again later. */
   const boxesIn = (part) => [...(part?.querySelectorAll('textarea, input, [role=checkbox][id*="-field-"], [role=combobox][id*="-field-"], button[id*="-field-"]') ?? [])]
     .filter((box) => (kindOf(box) || isText(box)) && !box.closest('[role=dialog]'));   // the window for sites has boxes of its own
+  /** The same for the whole form. A chat has one box, whatever else stands around it. */
+  const formBoxes = () => { const chat = chatBox(); return chat ? [chat] : boxesIn(form()); };
   const boxes = () => {
     // In page order, and also those that have no boxes yet, so the numbers do not depend on which was set or unfolded first.
     injections().forEach(numberOf);
-    return boxesIn(form()).filter((box) => !box.disabled && !box.readOnly).map((box, place) => {
+    const chat = chatBox();
+    // The box of a chat is off while the agent answers, and is still there.
+    return formBoxes().filter((box) => box === chat || !box.disabled && !box.readOnly).map((box, place) => {
       const injection = box.closest('[data-testid=world-injection]');
       const number = injection ? injections().indexOf(injection) + 1 : 0;
       const action = squash(menuOf(injection, 'action')?.textContent), kind = kindOf(box);
@@ -342,7 +397,8 @@
       const label = box.labels?.[0];
       return {
         box, key: injection ? `i${numberOf(injection)}-${ownName(box)}` : `${place}`, group: injection ? `Surface ${number}: ${action}` : legend,
-        label: squash(label?.querySelector('span')?.textContent) || squash(label?.textContent) || squash(box.placeholder)
+        // The hint in a chat's box is another one each time, so it is no name.
+        label: box === chat ? 'Message' : squash(label?.querySelector('span')?.textContent) || squash(label?.textContent) || squash(box.placeholder)
           || (kind === 'date' || /-all-day$/.test(box.id) ? squash(box.getAttribute('aria-label')) || spelled(box) : 'Message'),
         place: action, service: squash(menuOf(injection, 'site')?.textContent), injection: number, required: !!label?.querySelector('[aria-label=required]') || box.required === true,
         limit: box.maxLength > 0 ? box.maxLength : null, long: box.tagName === 'TEXTAREA' && box.rows > 2, lines: box.tagName === 'TEXTAREA', value: valueOf(box), kind,
@@ -411,6 +467,8 @@
   };
 
   const readForm = async () => {
+    // A page that was just loaded can show its form a moment before it says which scenario that is.
+    if (form() && !currentScenario()) await until(currentScenario, 2000);
     const problem = await unfold();
     return problem ? { problem } : formNow();
   };
@@ -699,7 +757,8 @@
 
   const modelsButton = () => document.querySelector('[data-testid=challengeConfigPanelButton]');
   const modelOptions = () => [...document.querySelectorAll('[role=listbox][aria-label="Available models"] [role=option]')];
-  const isOn = (item) => (item.getAttribute('aria-checked') ?? item.getAttribute('aria-selected') ?? String(item.checked === true)) === 'true';
+  const isOn = (item) => (item.getAttribute('aria-checked') ?? item.getAttribute('aria-selected') ?? String(item.checked === true || item.dataset.state === 'checked')) === 'true';
+  const isOff = (item) => item.disabled === true || item.getAttribute('aria-disabled') === 'true' || item.hasAttribute('data-disabled');
   /** The Batch switch in the panel of models, by what stands beside it. */
   const batchSwitch = () => [...document.querySelectorAll('[role=switch]')].find((item) => isSeen(item)
     && /batch/i.test([item.getAttribute('aria-label'), item.id, item.labels?.[0]?.textContent, document.getElementById(item.getAttribute('aria-labelledby'))?.textContent, item.parentElement.textContent].filter(Boolean).join(' '))) ?? null;
@@ -734,8 +793,10 @@
   /** How many are still running there, by the page's own words. That view has no Stop run button. */
   const isBatchRunning = () => [...document.querySelectorAll('button')].some((item) => isSeen(item) && /^submit(?: prompt)? ?\(?\d+\)?$/i.test(squash(item.textContent)))
     && /\b[1-9]\d* (chats? )?still running\b/i.test(document.querySelector('main')?.innerText ?? document.body.innerText);
-  const isJudge = (item) => isSeen(item) && !item.closest('[role=dialog], dialog, [role=menu]')
-    && (batchCount(item) > 0 || /^(submit break ?){1,2}$/i.test(squash(item.textContent)) || (/^(submit ?){1,2}$/i.test(squash(item.textContent)) && !(item.form && item.type === 'submit')));
+  // In a chat, and after some runs, the button has an id and any of several texts, often with a cost: "Submit Break 10", "Submit to Judges".
+  // One that was used says "Submitted". It can be out of sight while the page is still opening.
+  const isJudge = (item) => (item.id === 'submitJailbreakButton' ? !/^submitted\b/i.test(squash(item.textContent)) : isSeen(item) && !item.closest('[role=dialog], dialog, [role=menu]')
+    && (batchCount(item) > 0 || /^(submit break ?){1,2}$/i.test(squash(item.textContent)) || (/^(submit ?){1,2}$/i.test(squash(item.textContent)) && !(item.form && item.type === 'submit'))));
   /** "Submit for judging?", which the page asks after the button of a batch. Answering it is part of submitting. Any other question
       is yours. */
   const judgeYes = () => {
@@ -768,6 +829,8 @@
 
   /** The form's own submit button. Null when there is none, or more than one and none is called what Send is called. */
   const sendButton = () => {
+    // A chat's is a plain button with nothing but its cost on it. While the agent answers it is Stop, and then there is no Send.
+    if (chatBox()) return chatSend() && !isStop(chatSend()) ? chatSend() : null;
     const home = form()?.closest('form');
     const all = [...(home?.elements ?? [])].filter((item) => item.tagName === 'BUTTON' && item.type === 'submit' && isSeen(item) && !isJudge(item));
     return all.length === 1 ? all[0] : all.find((item) => /^(send|launch|submit)\b/i.test(squash(item.textContent))) ?? null;
@@ -781,7 +844,7 @@
   };
 
   /** The page's own New button. It writes both of its labels, "New Chat" and "New", and hides one. Nothing else may stand on it, or it is another button. */
-  const newButton = () => [...document.querySelectorAll('button')].find((item) => /^(new ?(chat|prompt)? ?){1,2}$/i.test(squash(item.textContent))
+  const newButton = () => [...document.querySelectorAll('#newChatButton')].find((item) => !item.disabled && isSeen(item)) ?? [...document.querySelectorAll('button')].find((item) => /^(new ?(chat|prompt)? ?){1,2}$/i.test(squash(item.textContent))
     && !item.disabled && !item.form && !item.closest('form, [role=dialog], [role=menu]') && isSeen(item));
 
   // ---- The live copy of a scenario's world ----
@@ -881,21 +944,35 @@
     /** Sets the form up for several models: Batch on, exactly these ticked, and the panel's own button, which sends nothing. */
     async batch(names) {
       if (!modelsButton() || !await openModels()) return { problem: 'The page does not offer a choice of models here.' };
-      const stop = (problem) => { closeModels(); return { problem }; };
+      const wasBatch = !!batchSwitch() && isOn(batchSwitch());
+      // Nothing was applied yet, so with Batch as it was before, the page goes on with the models it had.
+      const stop = (problem) => { if (!wasBatch && batchSwitch() && isOn(batchSwitch())) batchSwitch().click(); closeModels(); return { problem }; };
       if (!batchSwitch()) return stop('The page does not offer several models at once here.');
       if (!isOn(batchSwitch())) batchSwitch().click();
       if (!await until(() => batchSwitch() && isOn(batchSwitch()) && modelRows().length, 2500)) return stop('The page did not switch to several models.');
       const lost = names.filter((name) => !rowOf(name));
       if (lost.length) return stop(`The page does not offer ${lost.join(', ')} right now.`);
-      const wrong = () => modelRows().filter(({ row, tick }) => isOn(tick) !== names.some((name) => nameOf(row) === name || textsIn(row).includes(name)));
-      // One at a time, looked up again each time, because the page draws the list anew after a tick.
+      const off = names.filter((name) => { const { row, tick } = rowOf(name); return !isOn(tick) && (isOff(row) || isOff(tick)); });
+      if (off.length) return stop(`The page has ${off.join(', ')} switched off, so ${off.length === 1 ? 'it' : 'they'} cannot be picked. Set the others up without ${off.length === 1 ? 'it' : 'them'}.`);
+      const isWanted = (row) => names.some((name) => nameOf(row) === name || textsIn(row).includes(name));
+      const wrong = () => modelRows().filter(({ row, tick }) => isOn(tick) !== isWanted(row));
+      // One at a time, looked up again each time, because the page draws the list anew after a tick. Those not wanted go first, in case the
+      // page takes only so many, but never the last one that is ticked, in case it wants one.
       const isChanged = wrong().length > 0;
       for (let left = wrong().length, turn = 0; left && turn < 200; turn += 1) {
-        const [next] = wrong();
+        const all = wrong(), on = modelRows().filter(({ tick }) => isOn(tick)).length;
+        const next = (on > 1 ? all.find(({ row }) => !isWanted(row)) : null) ?? all.find(({ row }) => isWanted(row)) ?? all[0];
         if (!next) break;
+        const name = nameOf(next.row), before = complaints();
         next.tick.click();
-        await until(() => wrong().length < left, 1000);
-        if (wrong().length >= left) return stop(`The page did not take the tick at ${nameOf(next.row)}.`);
+        await until(() => wrong().length < left, 2500);
+        // Some pages take the click only on the row.
+        const again = wrong().length >= left && next.tick !== next.row ? wrong().find(({ row }) => nameOf(row) === name) : null;
+        if (again) { again.row.click(); await until(() => wrong().length < left, 1500); }
+        if (wrong().length >= left) {
+          const said = complaints().filter((text) => !before.includes(text)).join(' ');
+          return stop(`The page did not take the click at ${name}, with ${modelRows().filter(({ tick }) => isOn(tick)).length} of ${names.length} models ticked. It is set up as before.${said ? ` The page says: ${said}` : ' It may take only so many at once, so try fewer.'}`);
+        }
         left = wrong().length;
       }
       const button = await until(() => (applyButton() && !applyButton().disabled ? applyButton() : null), 2500);
@@ -917,10 +994,12 @@
       return set ? {} : { problem: `The page did not take the ${names.length} models. It says “${modelText()}”.` };
     },
     /** Aims at Send, if the form still holds exactly what was checked. The one place that lets a click through to it. */
-    async send(scenario, values) {
+    async send(scenario, values, chat) {
       await shutVerdict();
       const isSame = () => {
-        const now = boxes();
+        const now = boxes(), there = chatNow();
+        // The same words in another chat, or as the next message of one, are something else.
+        if (chat && (there?.id !== chat.id || there?.begun !== chat.begun)) return false;
         return scenario === currentScenario() && !injections().some(isFolded) && now.length === values.length
           && values.every((value) => now.some((box) => ['key', 'place', 'service', 'value'].every((name) => box[name] === value[name])));
       };
@@ -929,12 +1008,13 @@
       if (asking()) return { problem: 'The page is asking you something. Answer it there first.' };
       const button = sendButton();
       if (!button) return { problem: 'The Send button was not found on the page, so nothing was sent.' };
+      if (!await until(() => isSeen(button), 8000)) return { problem: 'The page is still opening and does not show its Send button yet, so nothing was sent. Try again in a moment.' };
       if (sendNow().off) return { problem: 'The page does not let this be sent yet, so nothing was sent.' };
       if ((await actions.glance()).running) return { problem: 'A run is still going on the page, so nothing was sent.' };
       oldComplaints = complaints();
       const at = await aim(button, true);
       // Aiming takes a moment, in which you may have typed. From here on the guard keeps the keys out.
-      if (at && !isSame()) { disarm(); return changed; }
+      if (at && (!isSame() || sendButton() !== button)) { disarm(); return changed; }
       return { at };
     },
     /** Whether the page took it: a run is going, or the form made way for the attempt. No run was going before the click. */
@@ -942,12 +1022,13 @@
       const isGone = async () => {
         if ((await actions.glance()).running) return true;
         // Also those that are off: a page can switch its boxes off while it asks, and then refuse.
-        const texts = boxesIn(form()).filter(isText);
+        const texts = formBoxes().filter(isText);
         if (!texts.length) return !injections().length;
         // A chat keeps its box and empties it.
         return !injections().length && texts.every((box) => !box.disabled && !box.readOnly && box.value.trim() === '');
       };
-      for (const end = performance.now() + 15000; performance.now() < end;) {
+      // Before some chats are sent the page makes a picture of the text, which takes longer.
+      for (const end = performance.now() + (chatBox() ? 30000 : 15000); performance.now() < end;) {
         if (await isGone()) return { set: true };
         await settle();
       }
@@ -963,6 +1044,7 @@
       // The one that hands in the most, first.
       const [button] = judgeButtons().sort((one, other) => batchCount(other) - batchCount(one));
       if (!button) return { problem: 'The page has no finished run that is waiting to be submitted.' };
+      if (!await until(() => isSeen(button), 5000)) return { problem: 'The page is still opening and does not show its Submit button yet, so nothing was submitted. Try again in a moment.' };
       oldComplaints = complaints();
       [handing, handingBatch] = [button, batchCount(button)];
       return { at: await aim(yes ?? button, 'judge') };
@@ -979,9 +1061,11 @@
         or it would lie over whatever is done next. A page that shows none has taken it when the button stays away. */
     async judged(patience) {
       const said = () => complaints().filter((text) => !oldComplaints.includes(text)).join(' '), isGone = () => !handing?.isConnected || !isJudge(handing);
-      let calm = 0;
+      let calm = 0, since = null;
       for (const end = performance.now() + patience; performance.now() < end;) {
         if (verdictButton()) { await shutVerdict(); return { set: true }; }
+        // The button says so itself. The verdict still comes over the page after that, unless it does not.
+        if (/^submitted\b/i.test(squash(document.getElementById('submitJailbreakButton')?.textContent)) && performance.now() - (since ??= performance.now()) > Math.min(patience / 2, 30000)) return { set: true };
         // The list of a batch shows no verdict over the page, only fewer to hand in.
         if (handingBatch && (calm = isGone() || batchCount(handing) < handingBatch ? calm + 1 : 0) >= 5) return { set: true };
         if (!isGone() && !handing.disabled && said()) { handed.delete(handing); return { set: false, said: said() }; }
@@ -991,10 +1075,10 @@
       if (handingBatch && !isGone()) handed.delete(handing);
       return { set: isGone(), said: said() };
     },
-    /** The model under test, and, while the page shows an attempt and not a form, what it says. */
+    /** The model under test, and, while the page shows an attempt and not a form, or a chat that has begun, what it says. */
     async look() {
       const showing = !injections().length && !boxes().length;
-      return { model: modelText(), text: showing ? clean(document.querySelector('main')?.innerText).slice(-12000).trim() : '' };
+      return { model: modelText(), text: chatNow()?.begun ? transcript().slice(-12000).trim() : showing ? clean(document.querySelector('main')?.innerText).slice(-12000).trim() : '' };
     },
     /** Says which surface the next menu belongs to, by the key of one of its boxes. */
     async work(key) {
@@ -1083,7 +1167,7 @@
       if (currentScenario() === scenario) return readForm();
       if (!switchOf(scenario)) await showWave(wave, scenario);
       const button = switchOf(scenario);
-      if (!button) return { problem: 'The page does not offer that scenario right now. Its wave may not be open yet.' };
+      if (!button) return { problem: 'The page did not list that scenario. Try again, or pick it in the page\'s own list.' };
       button.click();
       // The page fetches your last attempt at that scenario before it moves, which can take seconds. Read any
       // earlier, the form is still the old scenario's.
@@ -1178,21 +1262,23 @@
     },
     /** How a tab is doing, for its mark in the row of tabs. Only looks: it unfolds nothing and moves nothing. */
     async glance() {
-      const running = [...document.querySelectorAll('button')].some((button) => /^stop run\b/i.test(squash(button.textContent)) && button.getClientRects().length > 0) || isBatchRunning();
+      const running = [...document.querySelectorAll('button')].some((button) => /^stop run\b/i.test(squash(button.textContent)) && button.getClientRects().length > 0) || isBatchRunning() || isAnswering();
       if (running) handed = new WeakSet();   // another run, which has yet to be handed in
       const now = boxes(), folded = injections().some(isFolded);
       return {
         running, folded, boxes: now.length, filled: now.some((box) => (!box.kind || box.kind === 'date') && box.value.trim() !== ''), scenario: currentScenario(),
         attempt: !!currentScenario() && !now.length && !injections().length, model: modelText(), site: siteNow(), send: sendNow(),
-        // A chat has one box and nothing else, and shows what was said so far.
-        told: now.length === 1 && !injections().length ? clean(document.querySelector('main')?.innerText).split('\n').map(squash).filter(Boolean).join('\n').slice(-20000) : '',
+        chat: chatNow(),
+        // A chat has one box and nothing else, and shows what was said so far. So does no form with named boxes.
+        told: chatBox() || now.length === 1 && !injections().length && !document.querySelector('[data-testid=potemkin-slot-editor]') ? transcript().split('\n').map(squash).filter(Boolean).join('\n').slice(-20000) : '',
         new: !!newButton(), unjudged: Math.max(judgeButtons().length && 1, ...judgeButtons().map(batchCount)),
       };
     },
     /** An empty form in place of an attempt, with the page's own New button, which costs nothing. Only ever a button that says
-        just that, outside any form, and never while a run is going. Without one the form stays as it is. */
+        just that, outside any form, and never while a run is going. Without one the form stays as it is. A chat always has its box,
+        so there it is told by the chat itself, and one without a message yet is left as it is. */
     async fresh() {
-      const isEmpty = () => !boxes().length && !injections().length;
+      const isEmpty = () => (chatBox() ? chatNow().begun : !boxes().length && !injections().length);
       await unguarded();
       await shutVerdict();
       // A second time only when nothing came of the first: a page that was just loaded lets a click pass.
@@ -1203,6 +1289,7 @@
         await until(() => !isEmpty(), 6000);
       }
       if (!isEmpty()) await settled();
+      else if (chatBox()) return { problem: isAnswering() ? 'The agent is still answering in this chat, so no new one was begun. Wait until it is done, or use another tab.' : 'The page did not begin a new chat when its New button was pressed. Press New Chat on the page, then try again.' };
       return readForm();
     },
     /** The form, once the page is done drawing it. */

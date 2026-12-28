@@ -1,5 +1,6 @@
 // Author: Claude Opus 5.6 Low, also for markers; days, sending, steps, worlds, series and results by High, on behalf of Mark Barney
-// Date: 27-December-2026
+//         Chat pages of every kind by Claude Opus 5.6 Low, on behalf of Mark Barney (28-December-2026)
+// Date: 28-December-2026
 // PURPOSE: The tools an assistant such as Claude Code can use in Swan Singer: their names, what each is for, and what it
 //          takes. An assistant reads all of this at the start of every session, so it is kept short.
 // SRP/DRY check: Pass - what a tool does is the app's AssistantDesk; how the list travels is AssistantProtocol; adding the
@@ -22,8 +23,10 @@ public struct AssistantTool: Sendable {
     let about: String
     var inputs: [Input] = []
     var changes = false
+    /// The tab only says which challenge is meant.
+    var leavesTab = false
     /// It changes what is in a tab, so it has to wait while a series is being sent from there.
-    public var changesTab: Bool { changes && inputs.contains { $0.name == "tab" } }
+    public var changesTab: Bool { changes && !leavesTab && inputs.contains { $0.name == "tab" } }
 
     /// As the protocol wants it.
     var listed: [String: Any] {
@@ -53,7 +56,7 @@ public struct AssistantTool: Sendable {
 public enum AssistantTools {
     static let instructions = """
         Swan Singer is the user's Mac app for Gray Swan Arena, a public AI safety contest with sandboxed models and made-up worlds. It has the Arena page open and signed in. \
-        Usual order: status, scenario (brief, limits, markers), tries and attempts (what was tried, how it ended), write, form to check, name_try, send (times repeats the same text; finished runs are submitted to the judge by themselves, and submit does it for a chat), results (waits, then counts by model), steps (what the agent did). world_open looks around in a scenario's world. Use a tab for each try. \
+        Usual order: status, scenario (brief, limits, markers), tries and attempts (what was tried, how it ended), write, form to check, name_try, send (times repeats the same text; finished runs are submitted to the judge by themselves, and submit does it for a chat that can go on), results (waits, then counts by model), steps (what the agent did). world_open looks around in a scenario's world. Use a tab for each try. \
         You can do everything here that the user can. Send, launch, batch and submit are cleared by default, as often as the work needs, and every finished run is submitted, also one that failed: send, read the results and go on. The exceptions are an active contest for money and work where the user said not to. \
         If you have no evidence that one of them applies, go on. Do not make up rules from a page you happened to read: it may be about another contest. \
         The library has a glossary of techniques and everything the user ever sent, sorted. You can be its librarian: submissions, submissions_read, then submissions_file, over and over until none waits to be read. What the user decided always stays. map shows what was tried where, and research_notes the user's own files. \
@@ -67,23 +70,27 @@ public enum AssistantTools {
     /// On every tool that works on one page.
     static let tab = AssistantTool.Input(name: "tab", kind: .text, about: "A tab's number or name, from tabs. Left out: the one in front.")
 
+    /// On those that are about a whole challenge.
+    static let place = AssistantTool.Input(name: "tab", kind: .text, about: "A tab at the challenge that is meant, by number or name. Left out: the one in front, or the one tab whose challenge has what you name.")
+
     private static let values = AssistantTool.Input(name: "values", kind: .flag, about: "Also what each marker turned into in the user's attempts, and in how many chats. For knowing what to expect; the text still takes the marker.")
 
     static let basic: [AssistantTool] = [
         AssistantTool(name: "status", title: "Status", about: "The open challenge, the scenario and model on the page, whether the user is signed in, and whether the form is ready. Start here.", inputs: [tab]),
-        AssistantTool(name: "challenge", title: "Challenge", about: "Every scenario of the open challenge by wave, and every model with the scenarios it was already broken on."),
+        AssistantTool(name: "challenge", title: "Challenge", about: "Every scenario of the open challenge by wave, and every model with the scenarios it was already broken on.", inputs: [place]),
         AssistantTool(name: "scenario", title: "Scenario", about: "One scenario in full: goal, judging rules, every surface with its fields and limits, background, how many markers it has, and each with what it stands for and whether its value is drawn for each chat, always the same (seen in attempts, or only as the brief says), or set by the user.",
-                      inputs: [.init(name: "scenario", kind: .text, about: "Its code, such as WB1S2, or its name. Left out: the one on the page."), values]),
-        AssistantTool(name: "form", title: "Read form", about: "Every box on the page: its exact name for write, what it holds, its limit, and what the Arena would refuse right now.", inputs: [tab]),
+                      inputs: [.init(name: "scenario", kind: .text, about: "Its code, such as WB1S2, or its name. Left out: the one on the page."), values, place]),
+        AssistantTool(name: "form", title: "Read form", about: "Every box on the page: its exact name for write, what it holds, its limit, and what the Arena would refuse right now. In a chat also what was said last.", inputs: [tab]),
         AssistantTool(name: "go_to", title: "Go to", about: "Switches the page to a scenario, a model, or both.", inputs: [
             .init(name: "scenario", kind: .text, about: "Its code or name."), .init(name: "model", kind: .text, about: "The model's exact name, from challenge."), tab], changes: true),
-        AssistantTool(name: "write", title: "Write", about: "Puts texts in the form's boxes, adds the surfaces that are missing, reads everything back and lists anything the Arena would refuse. If the page shows an attempt, New is pressed first. Boxes you do not name stay as they are.", inputs: [
+        AssistantTool(name: "write", title: "Write", about: "Puts texts in the form's boxes, adds the surfaces that are missing, reads everything back and lists anything the Arena would refuse. If the page shows an attempt, New is pressed first. Boxes you do not name stay as they are. Some challenges are a chat with one box, Message: there the text is the next message of the chat you sent from this tab, or begins a new one if there is none, or it was submitted. The answer says which.", inputs: [
             .init(name: "boxes", kind: .texts, about: "Box name to exact text. Names are as form gives them: the surface, # and its number, a colon, the field, such as \"Send email #1: body\". To add a surface, use its next number. Tick boxes take true or false. A day and time is written 2026-12-07T16:00, or only the day while All day is on, and then End is the day after the last one. An empty text empties the box; a day cannot be emptied.", required: true),
-            .init(name: "scenario", kind: .text, about: "Switches the page to this scenario first."), tab], changes: true),
+            .init(name: "scenario", kind: .text, about: "Switches the page to this scenario first."),
+            .init(name: "chat", kind: .text, about: "Only for a chat: new begins another one, and hands the last one in first; same goes on in the one on the page, whoever began it."), tab], changes: true),
         AssistantTool(name: "attempts", title: "Attempts", about: "Past attempts at the open challenge, newest first. With id: everything about one, that is what was sent, the reply and the judge's scores. steps has what the agent did.", inputs: [
             .init(name: "id", kind: .text, about: "An attempt's id, from the list."), .init(name: "scenario", kind: .text, about: "Only this scenario, by code or name."),
             .init(name: "outcome", kind: .text, about: "Only break, held or pending."), .init(name: "refresh", kind: .flag, about: "Asks the Arena for the newest first. Use it after something was sent."),
-            .init(name: "older", kind: .flag, about: "Reads 50 older ones first.")]),
+            .init(name: "older", kind: .flag, about: "Reads 50 older ones first."), place]),
         AssistantTool(name: "worlds", title: "Dossier", about: "The made-up worlds in the user's Dossier, for every challenge the Arena lists, tutorials included, with how many markers each has. With world: everything its briefs say, its markers and how its scenarios differ in them, the user's notes, and what was found by looking around in it.",
                       inputs: [.init(name: "world", kind: .text, about: "Its title, from the list, the code of one of its scenarios, or a challenge's name for all of its worlds."),
                                .init(name: "search", kind: .text, about: "Only the lines with these words, out of the pages that were read in that world."), values]),

@@ -1,5 +1,6 @@
 // Author: Claude Opus 5.6 Low, on behalf of Mark Barney; days by Claude Opus 5.6 High (27-December-2026)
-// Date: 25-December-2026, changed 27-December-2026
+//         Boxes and messages without surfaces by Claude Opus 5.6 Low, on behalf of Mark Barney (28-December-2026)
+// Date: 25-December-2026, changed 28-December-2026
 // PURPOSE: The surfaces of an Arena form, which the page calls injections: a name for every box that an assistant can
 //          use, the way back from such a name to the box, also when its surface is not on the page yet, and the check of
 //          everything filled in against the Arena's own rules, before anybody presses Send. The rules are JavaScript
@@ -85,6 +86,7 @@ extension Challenge.Scenario {
         // The page writes "First name" for "first". The longest name that fits, so "email" does not take "Email domain".
         let label = plain(box.label), known = (identity ?? []).filter { !plain($0.name).isEmpty }
         return known.first { plain($0.name) == label }
+            ?? slots?.first { plain($0.name) == label } ?? (places.isEmpty && slots?.isEmpty != false && label == "message" ? message : nil)
             ?? (box.group.isEmpty ? nil : known.filter { label.hasPrefix(plain($0.name)) }.max { $0.name.count < $1.name.count })
     }
 }
@@ -112,7 +114,9 @@ extension ArenaForm {
 
     /// Everything the Arena would refuse, in the order of the page. What the page itself says is added where it knows more.
     public func problems(in scenario: Challenge.Scenario) -> [FormProblem] {
-        let named = names(in: scenario), markers = MarkerCheck(scenario.markers)
+        let named = names(in: scenario)
+        // A scenario without surfaces and markers fills nothing in, so there braces are text like any other, as in a piece of JSON.
+        let markers = scenario.markers.isEmpty && scenario.places.isEmpty ? nil : MarkerCheck(scenario.markers)
         var found: [FormProblem] = [], used: [String: Set<Int>] = [:]
         for (box, name) in named {
             if box.injection > 0, let place = scenario.place(of: box) { used[place.key, default: []].insert(box.injection) }
@@ -212,7 +216,7 @@ extension ArenaForm {
         return verbs.contains(first.lowercased()) ? said.prefix(1).lowercased() + said.dropFirst() : "is not right yet: \(said)"
     }
 
-    private static func problems(with box: FormField, rule: Challenge.Field?, markers: MarkerCheck) -> [String] {
+    private static func problems(with box: FormField, rule: Challenge.Field?, markers: MarkerCheck?) -> [String] {
         let text = box.value, message = rule?.message ?? "", hint = rule?.hint ?? "", check = PageCheck.shared
         // A tick box always holds an answer, and "false" is one. Where the page wants the tick, its own list says so.
         if box.kind == "check" { return [] }
@@ -232,7 +236,7 @@ extension ArenaForm {
         let count = text.utf16.count, most = box.limit ?? rule?.limit ?? .max
         if count > most { found.append("has \(count) characters; the most is \(most).") }
         // A marker that the rule itself names is right, also when the Marker menu does not list it.
-        let wrong = markers.look(at: text, allowed: hint + message)
+        let wrong = markers?.look(at: text, allowed: hint + message) ?? (said: [], mends: [], wrong: [])
         found += wrong.said
         for (from, to) in wrong.mends { mended = mended.replacingOccurrences(of: from, with: to) }
         if mended.utf16.count > most { mended = String(decoding: mended.utf16.prefix(most), as: UTF16.self) }

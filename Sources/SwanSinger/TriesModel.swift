@@ -1,5 +1,6 @@
 // Author: Claude Opus 5.6 Low; series by Claude Opus 5.6 High, on behalf of Mark Barney
-// Date: 27-December-2026
+//         Chat pages of every kind by Claude Opus 5.6 Low, on behalf of Mark Barney (28-December-2026)
+// Date: 28-December-2026
 // PURPOSE: The named tries as the app holds them: the list for every screen, and each change to it, written down at once.
 //          Told about every batch of attempts the Arena page gives, and joins them to the tries that sent them. Also says
 //          which try the form holds. Works from a scenario and texts, so a page in a tab can use it as well as the only page.
@@ -145,7 +146,13 @@ final class TriesModel {
     /// The try whose chat the page is in the middle of, and the number of the message that comes next. Then what is in the box is
     /// that message and no try of its own. The chat was sent from this tab, and the page still shows the message said last.
     func followed(in tab: ArenaModel) -> (one: Try, next: Int)? {
-        guard let id = tab.chat, let told = tab.glance?.told, !told.isEmpty, let one = held(in: tab) else { return nil }
+        guard let id = tab.chat, let look = tab.glance, let one = held(in: tab) else { return nil }
+        // The page says which chat it is in. Only on others does it take a look at the words.
+        if look.chat != nil {
+            guard tab.owns(look), let (version, chat) = one.versions.lazy.compactMap({ version in version.chats?.first { $0.id == id }.map { (version, $0) } }).first else { return nil }
+            return (one, version.texts.count { $0.spot == nil } + chat.turns.count + 1)
+        }
+        guard let told = look.told, !told.isEmpty else { return nil }
         for version in one.versions {
             guard let chat = version.chats?.first(where: { $0.id == id }) else { continue }
             let first = version.texts.filter { $0.spot == nil }
@@ -158,6 +165,11 @@ final class TriesModel {
     }
     func begin(chat version: Int, of id: Try.ID) throws -> UUID { try change { try $0.begin(chat: version, of: id) } }
     func add(turn text: String, to chat: UUID, of id: Try.ID) throws { try change { try $0.add(turn: text, to: chat, of: id) } }
+    /// Which chat of the Arena's a send began, once the page says so.
+    func note(chatOf tab: ArenaModel) {
+        guard let chat = tab.chatID, let series = tab.lastSeries, let one = tab.tryID, find(one)?.series(series) != nil else { return }
+        try? change { try $0.note(chat: chat, in: series, of: one) }   // only makes its attempt easier to find
+    }
     func note(sent version: Int, of id: Try.ID, to models: [String], in series: Try.Series.ID, wanted: Int) throws {
         try change { try $0.note(sent: version, of: id, to: models, in: series, wanted: wanted) }
     }

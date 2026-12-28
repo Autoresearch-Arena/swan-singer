@@ -1,5 +1,6 @@
 // Author: Claude Opus 5.6 High; the whole way of a kept text gone through once more by Claude Opus 5.6 Low, on behalf of Mark Barney
-// Date: 27-December-2026
+//         Chat pages of every kind by Claude Opus 5.6 Low, on behalf of Mark Barney (28-December-2026)
+// Date: 28-December-2026
 // PURPOSE: Keeps the text that is in the page's own form, tab by tab, for when the page or the app goes away before it was
 //          sent. Takes in every reading of the form, says when a text was sent, emptied or lost, and has it go back by itself
 //          once the page is there again. What could not go back stays, with a bar under Write to try again.
@@ -104,14 +105,22 @@ extension ArenaModel {
         let mine = turn
         @MainActor func stillOn() throws { if mine != turn { throw CancellationError() } }
         // The page opens your last attempt at a scenario, and that has no boxes.
-        if form?.fields.isEmpty == true {
+        let look = try await page.glance(), isOldChat = look.chat?.begun == true && !owns(look)
+        try stillOn()
+        // A next message is for its own chat and no other.
+        if isOldChat, chat != nil, chatID != nil, !wanted.isCopy, !wanted.isAsked {
+            leave(wanted, "The page shows another chat than the one this was written in.")
+            return .done
+        }
+        if form?.fields.isEmpty == true || isOldChat {
             // It may be the attempt that this very text became, sent on the page while nobody looked.
             if let kept = wanted.kept.flatMap(keeping.find), kept.comesBack, kept.wasOnPage {
                 await attemptsSince(wanted.since)
                 try stillOn()
                 guard keeping.find(kept.id)?.comesBack == true else { return .done }
             }
-            let new = try await page.fresh()
+            if isOldChat { try await openForm() }
+            let new = try await page.fresh()   // leaves a new chat as it is
             try stillOn()
             if !new.fields.isEmpty { leftForm() }
             form = new

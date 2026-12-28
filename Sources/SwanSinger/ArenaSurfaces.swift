@@ -1,5 +1,6 @@
 // Author: Claude Opus 5.6 High; what the form held before New by Claude Opus 5.6 Low, on behalf of Mark Barney
-// Date: 27-December-2026
+//         Chat pages of every kind by Claude Opus 5.6 Low, on behalf of Mark Barney (28-December-2026)
+// Date: 28-December-2026
 // PURPOSE: Gets the page's form ready for a text: presses the page's own New when an attempt is showing, waits until the
 //          form is drawn, and adds the surfaces that are missing, again where the page did not take one. Used by everything
 //          that puts text in the page and by everything that brings an attempt back under Write.
@@ -11,26 +12,47 @@ import SwanCore
 extension ArenaModel {
     /// Reads the form, with an empty one in place of an attempt. Pressing New costs nothing, and it is never pressed while a
     /// run is going. True when it was. For use inside `run` or `inLine`.
-    @discardableResult func openForm() async throws -> Bool {
+    /// Which chat a text is for, on a page that is a chat and always has its box. `own` is the one this tab began, while it goes on, and
+    /// otherwise a new one: the page also opens old chats by itself.
+    enum ChatWish { case own, new, same }
+
+    /// The chat on the page is the one that was begun from here, and the next message stays in it.
+    func owns(_ look: ArenaPage.Glance) -> Bool {
+        guard let there = look.chat, there.begun, there.goesOn, chat != nil else { return false }
+        return chatID == nil || there.id.isEmpty || chatID == there.id
+    }
+
+    @discardableResult func openForm(_ wish: ChatWish = .own) async throws -> Bool {
         guard let page else { throw EngineError(message: "Open a challenge on the page first.") }
-        let mine = turn
+        let mine = turn, look = try await page.glance()
+        // A chat has its box while the agent answers too, but what comes next depends on that answer.
+        if look.chat != nil, look.running { throw EngineError(message: "The agent is still answering in this chat, so nothing was put in. Wait until it is done, or use another tab.") }
+        let isOver = look.chat.map { $0.begun && (wish == .new || wish == .own && (!owns(look) || $0.submitted)) } ?? false
         var now = try await page.form(), isNew = false
-        if now.fields.isEmpty {
+        if now.fields.isEmpty || isOver {
             // New would leave a run that is over without a verdict for good. If the page does not take it, the text still goes in.
-            if (try await page.glance()).unjudged ?? 0 > 0 { do { try await submitToJudge() } catch let error as EngineError { note = error.message } }
+            // Not for a page that is only brought back behind you: that needs the screen.
+            if (try await page.glance()).unjudged ?? 0 > 0, arrival?.isQuiet != true { await submitLeft() }
             now = try await page.fresh()
             isNew = true
+            if isOver { (chat, opening, followUps) = (nil, nil, []) }
         }
         guard mine == turn else { throw CancellationError() }   // the page was replaced meanwhile
         if isNew, !now.fields.isEmpty { leftForm() }   // perhaps no look saw the attempt, and the text of the form before it is still yours
         form = now
         guard now.fields.isEmpty else { return isNew }
         if try await page.glance().running { throw EngineError(message: "A run is still going on this page, so nothing was put in. Wait until it ends, or use another tab.") }
-        throw EngineError(message: "The page is showing an attempt, and its New button did not bring an empty form. Press New on the page, then try again.")
+        throw EngineError(message: "The page is showing no form, and there was no New button that brought an empty one. Press New on the page, then try again.")
     }
 
     /// The button beside the empty boxes under Write.
-    func newForm() { run { [self] in try await openForm() } }
+    func newForm() { run { [self] in try await openForm(.new) } }
+
+    /// Hands in what is over on the page. When that does not work it is only said, because what comes after it goes on.
+    func submitLeft() async { do { try await submitToJudge() } catch { if !(error is CancellationError) { note = error.localizedDescription } } }
+
+    /// Another model answers in a chat of its own, so one that has begun is handed in and left first.
+    func leaveChat(on page: ArenaPage) async throws { if try await page.glance().chat?.begun == true { try await openForm(.new) } }
 
     /// Adds what these texts need and the form does not have. When it fails, the error says what is left to do, and what was
     /// added until then is in `form`. For use inside `run` or `inLine`.

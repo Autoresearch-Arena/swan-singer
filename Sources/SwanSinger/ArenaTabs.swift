@@ -1,5 +1,6 @@
 // Author: Claude Opus 5.6 Low; text from before goes back by High; a page loaded again while someone waits for it by Low, on behalf of Mark Barney
-// Date: 27-December-2026
+//         Chat pages of every kind by Claude Opus 5.6 Low, on behalf of Mark Barney (28-December-2026)
+// Date: 28-December-2026
 // PURPOSE: The tabs on the Arena screen, one for each try: their order, which one is in front, making, copying, moving and
 //          closing them, and keeping them between launches. Also whose page is on the screen, because the page's menus take
 //          only real clicks: a tab behind that needs those shows its page for that moment, while you stay in your own tab.
@@ -185,6 +186,8 @@ final class ArenaTabs {
         let scenario = source.pageMatches ? source.scenarioID : source.form?.scenario ?? source.scenarioID
         var text = source.textNow
         if let waiting = source.arrival, waiting.needsForm, waiting.scenario == scenario, text?.boxes.isEmpty != false { text = waiting.kept.flatMap(source.keeping.find) }   // a copy of a copy
+        // The box of a chat that is going on has its next message or nothing. The try is what it began with.
+        if let look = source.glance, source.owns(look), let whole = source.opening { text = whole }
         if let run = source.series, run.isGoing, let whole = run.text { text = whole }   // between two sends the page may show an attempt
         let arrival = Arrival(model: source.modelName ?? "", models: source.batch, scenario: scenario, texts: text?.texts ?? [], isCopy: true)
         let copies = (1...min(max(times, 1), room)).compactMap { number -> ArenaModel? in
@@ -230,7 +233,7 @@ final class ArenaTabs {
             if !model.busy, let problem = model.problem { throw EngineError(message: problem) }
             // Nothing more will come, for example because the Arena shows its sign-in first.
             quiet = !model.busy && model.slug == nil && model.page?.view.isLoading == false ? quiet + 1 : 0
-            if quiet > 30 { throw EngineError(message: "The page of tab \(model.title) does not show its challenge. Ask the user to look at that tab in Swan Singer; it may want a sign-in.") }
+            if quiet > 30 { throw EngineError(message: "The page of tab \(model.title) does not show its challenge. \(AssistantDesk.otherPage(model) ?? "Ask the user to look at that tab in Swan Singer; it may want a sign-in.")") }
             try await Task.sleep(for: .milliseconds(100))
         }
         throw EngineError(message: "The page of tab \(model.title) did not finish loading. Look at it, then try again.")

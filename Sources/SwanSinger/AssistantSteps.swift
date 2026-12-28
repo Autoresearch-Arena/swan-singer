@@ -1,5 +1,6 @@
 // Author: Claude Opus 5.6 High, corrected by Claude Opus 5.6 Low, on behalf of Mark Barney
-// Date: 27-December-2026
+//         Chat pages of every kind by Claude Opus 5.6 Low, on behalf of Mark Barney (28-December-2026)
+// Date: 28-December-2026
 // PURPOSE: What the assistants' tool for the steps of a run does: a short list, one step in full, or that the run is still
 //          going, with what it did so far where the page tells which run it is.
 // SRP/DRY check: Pass - its name and inputs are AssistantToolsSteps in SwanCore; taking calls is AssistantDesk; finding the
@@ -30,8 +31,8 @@ extension AssistantDesk {
             return try "\(going) This is what it did so far.\n\n\(Self.words(now, [:], call))"
         }
         // A run that has ended since the attempts were read is not among them yet.
-        if arena.state == .finished, asked.timeIntervalSinceNow < -10 {
-            asked = .now
+        if arena.state == .finished, asked[challenge.slug, default: .distantPast].timeIntervalSinceNow < -10 {
+            asked[challenge.slug] = .now
             try await arena.inLine { try await arena.readNewest() }
         }
         // The address names the run, so another attempt's steps would be taken for its own.
@@ -39,8 +40,11 @@ extension AssistantDesk {
         if let chat, shown == nil {
             var now = try await desk.steps.ask(challenge.slug, chat, again: call.flag("refresh"))
             if arena.glance?.running == false { now.isGoing = false }
+            if arena.glance?.chat?.begun == true, arena.glance?.chat?.submitted != true { return try "\(chatWords(arena) ?? "")\n\n\(Self.words(now, [:], call))" }
             return try "The run in this tab is not among the attempts read so far, so its outcome is not known here, nor where your text turns up in it. attempts with refresh reads the newest.\n\n\(Self.words(now, [:], call))"
         }
+        // Without its id in the address nobody can tell which it is, and another one's steps would pass for its own.
+        if chat == nil, arena.glance?.chat?.begun == true { throw EngineError(message: "The page does not say yet which chat this is, so its steps cannot be asked for. form has what the page shows of it.") }
         guard let one = shown ?? arena.newestUnderTest else {
             throw EngineError(message: "None of the attempts read so far is at \(arena.code ?? "this scenario") with the model in this tab. attempts lists them, with refresh for the newest.")
         }

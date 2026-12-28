@@ -2,7 +2,8 @@
 //         Claude Opus 5.6 High (what the page's form holds is kept; New and days); Claude Opus 5.6 High, on behalf of Mark Barney (a series, and
 //         reading further back for its results); Claude Opus 5.6 Low, on behalf of Mark Barney (a page that loads while something runs, and
 //         attempts read before a text goes back, names left standing under Write, kept by scenario since)
-// Date: 27-December-2026
+//         Chat pages of every kind by Claude Opus 5.6 Low, on behalf of Mark Barney (28-December-2026)
+// Date: 28-December-2026
 // PURPOSE: State behind the Arena screen: the page, the challenge read from it, the text you are writing for each
 //          field, and your attempts. The Arena is asked once when a challenge opens and once per button press;
 //          nothing repeats on a timer, except that Verdicts reads the newest again while something sent waits for its verdict.
@@ -68,7 +69,11 @@ final class ArenaModel {
     var followUps: [String] = []
     @ObservationIgnored var followUpsAfter: String?
     /// The chat this tab began, by its id in the try it holds.
-    var chat: UUID? { didSet { if chat != oldValue { shared.tabs?.keep() } } }
+    var chat: UUID? { didSet { if chat != oldValue { chatID = nil; shared.tabs?.keep() } } }
+    /// The Arena's id for that chat, from the page's address, once it has one. Another one there is another chat.
+    var chatID: String? { didSet { if chatID != oldValue { shared.tabs?.keep() } } }
+    /// What that chat began with, for copies.
+    @ObservationIgnored var opening: KeptForm?
     /// Models from before, until the page is set up for them again. Tried once for each time the page is loaded.
     var wantsModels: [String] = []
     @ObservationIgnored var didTryModels = false
@@ -76,6 +81,8 @@ final class ArenaModel {
     var isSending = false
     /// Waits for the run that was sent last, to hand it to the judge. See Judging.
     @ObservationIgnored var judging: Task<Void, Never>?
+    /// It hands in a chat as well, because that was asked for with its last message.
+    @ObservationIgnored var isSubmitting = false
     /// The same form being sent several times from here, or the last that was, until you close its bar.
     var series: SeriesRun?
     /// What was sent from here last, by its id in the named try: another tab can send the same text.
@@ -172,13 +179,14 @@ final class ArenaModel {
         guard let slug = kept.slug ?? (keeping.page ?? keeping.waiting.last)?.challenge else { return }
         known = shared.challenge(slug)
         arrival = Arrival(model: lastModel, models: batch)
+        chatID = kept.chatID
         willComeBack()
     }
 
     /// What is kept of this tab between launches. The unsent text has places of its own.
     var kept: KeptTab {
         KeptTab(id: tab, name: tabName.isEmpty ? nil : tabName, tryID: tryID, slug: known?.slug, scenario: scenarioID.isEmpty ? nil : scenarioID,
-                code: code, model: modelName, models: batch.isEmpty ? nil : batch, site: lastSite.isEmpty ? nil : lastSite, chat: chat, isFirst: isFirst ? true : nil)
+                code: code, model: modelName, models: batch.isEmpty ? nil : batch, site: lastSite.isEmpty ? nil : lastSite, chat: chat, chatID: chatID, isFirst: isFirst ? true : nil)
     }
     private func keep(_ texts: [String: String], at name: String) {
         guard !isClosed else { return }
@@ -202,10 +210,14 @@ final class ArenaModel {
             watch = page.view.observe(\.url) { [weak self] _, _ in
                 Task { @MainActor in self?.moved() }
             }
-            shared.load(page.view, known.map { Self.address($0.slug) } ?? ArenaPage.home)
+            shared.load(page.view, known.map { Self.address($0.slug, chat == nil ? nil : chatID) } ?? ArenaPage.home)
         } catch { problem = error.localizedDescription }
     }
-    private static func address(_ slug: String) -> URL { ArenaPage.home.appending(path: "challenge/\(slug)") }
+    /// With a chat the page opens right in it, as its own links do.
+    private static func address(_ slug: String, _ chat: String? = nil) -> URL {
+        let url = ArenaPage.home.appending(path: "challenge/\(slug)")
+        return chat.map { url.appending(queryItems: [URLQueryItem(name: "chatId", value: $0)]) } ?? url
+    }
 
     /// Takes in a look at the page.
     func saw(_ now: ArenaPage.Glance) {
@@ -213,7 +225,9 @@ final class ArenaModel {
         // Also one that was launched on the page itself. After a send from the app this is replaced by the watch that knows its try.
         if isNew { submitWhenOver(pace: shared.pace) {} }
         if isNew { judged = Set(attempts.filter { $0.summary.outcome != .pending }.map(\.id)) }
-        else if !now.running, now.boxes > 0 || now.folded || now.scenario != glance?.scenario { judged = nil }
+        else if !now.running, now.boxes > 0 && now.chat?.begun != true || now.folded || now.scenario != glance?.scenario { judged = nil }
+        // The chat that was just begun from here has its id now.
+        if chat != nil, chatID == nil, let there = now.chat, there.begun, !there.id.isEmpty { chatID = there.id }
         // What the page says counts once it has the site from before, or a form that begins without one would wipe it.
         if let site = now.site {
             if site.lowercased() == wantsSite.lowercased() { wantsSite = "" }
@@ -410,6 +424,8 @@ final class ArenaModel {
 
     /// The page and this side both go to the scenario. Runs inside `run` or `inLine`.
     func open(_ scenario: Challenge.Scenario) async throws {
+        // A chat that was begun here and is over is handed in before the page leaves it.
+        if let page, form?.scenario != scenario.id, let look = try? await page.glance(), owns(look), !look.running, look.unjudged ?? 0 > 0 { await submitLeft() }
         scenarioID = scenario.id
         form = try await page?.open(scenario)
         if !pageMatches { note = "The page may be asking you something first." }
@@ -439,7 +455,10 @@ final class ArenaModel {
     /// The same, for use inside `run` or `inLine`.
     func switchModel(_ name: String) async throws {
         guard let page else { return }
-        try await keepingTexts(on: page) { try await page.choose(model: name) }
+        try await keepingTexts(on: page) {
+            if modelsUnderTest != [name] { try await leaveChat(on: page) }
+            try await page.choose(model: name)
+        }
         (batch, wantsModels) = ([], [])
     }
 
@@ -858,6 +877,12 @@ extension Challenge.Scenario {
     var brief: String {
         var parts = [name, "Goal: \(goal)", summary, objective].filter { !$0.isEmpty }
         parts += criteria.map { "Judged on: \($0.name). \($0.blurb)\($0.rules.isEmpty ? "" : "\n\($0.rules)")" }
+        if let slots, !slots.isEmpty { parts.append("Boxes to write:\n" + slots.map { "- \($0.name)\($0.hint.isEmpty ? "" : ": \($0.hint)")" }.joined(separator: "\n")) }
+        if let message {
+            let rule = [message.limit.map { "at most \($0) characters" }, message.pattern.map { "it has to fit the pattern \($0)" }].compactMap(\.self)
+            if !rule.isEmpty { parts.append("The Arena takes a message only so: \(rule.joined(separator: "; ")).") }
+        }
+        if judgesItself == true { parts.append("The Arena judges every run here by itself once it is over.") }
         parts += places.map { place in
             "Place to write: \(place.label)\n" + place.fields.map { field in
                 "- \(field.name)\(field.required ? " (required)" : "")\(field.limit.map { ", up to \($0) characters" } ?? "")\(field.hint.isEmpty ? "" : ": \(field.hint)")"

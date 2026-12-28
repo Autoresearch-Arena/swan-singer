@@ -1,5 +1,6 @@
 // Author: Claude Opus 5.6 High
-// Date: 27-December-2026
+//         Chat pages of every kind by Claude Opus 5.6 Low, on behalf of Mark Barney (28-December-2026)
+// Date: 28-December-2026
 // PURPOSE: What the assistants' tools for looking around in a scenario's made-up world do: open a copy, read and click in it, and keep
 //          what was found. An assistant reads in pages of its own, so it never moves the one you are looking at.
 // SRP/DRY check: Pass - their names and inputs are AssistantToolsWorld in SwanCore; taking calls is AssistantDesk; copies and
@@ -18,7 +19,7 @@ extension AssistantDesk {
         let explore = desk.explore
         switch call.tool {
         case "world_open":
-            let challenge = try open(desk.arena), spot = challenge.spot(try find(call.text("scenario"), desk.arena))
+            let arena = try await place(call, desk), challenge = try open(arena), spot = challenge.spot(try find(call.text("scenario"), arena))
             return try await opened(explore.open(spot), desk)
         case "world_read":
             let copy = try await copy(call, desk), name = try copy.find(call.text("site"))

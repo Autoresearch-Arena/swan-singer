@@ -1,6 +1,7 @@
 // Author: Claude Opus 5.6 Low; days and text that goes back in the form, and the newest attempt under test, by High; a series by Claude Opus 5.6 High,
 //         and since when a text waits by Low, on behalf of Mark Barney
-// Date: 27-December-2026
+//         Chat pages of every kind by Claude Opus 5.6 Low, on behalf of Mark Barney (28-December-2026)
+// Date: 28-December-2026
 // PURPOSE: What makes an ArenaModel a tab among others: what is kept of it between launches, its title and mark, whether
 //          closing it would lose anything, and bringing a page that has just been opened to its scenario, model and text.
 // SRP/DRY check: Pass - filling and drafts are ArenaModel, what is kept of the page's form is ArenaKeep, the list and whose page is on the screen are ArenaTabs.
@@ -24,6 +25,8 @@ struct KeptTab: Codable, Equatable {
     var site: String?
     /// The chat it began, in the try it holds.
     var chat: UUID?
+    /// The Arena's id for it.
+    var chatID: String?
     var isFirst: Bool?
 }
 
@@ -88,6 +91,8 @@ extension ArenaModel {
     /// The attempts read so far at the page's scenario with the model or models it is set to, newest first.
     private var underTest: [Attempt] {
         let models = modelsUnderTest
+        // A chat is known by its id, so an older attempt never passes for it.
+        if let id = glance?.chat?.id, !id.isEmpty { return attempts.filter { $0.summary.chat == id } }
         return attempts.filter { $0.summary.title == pageScenario?.name && (models.isEmpty || models.contains($0.summary.model)) }
     }
     var newestUnderTest: Attempt? { underTest.first }
@@ -99,7 +104,8 @@ extension ArenaModel {
         if drafts.contains(where: { $0.key.hasPrefix(here) && !$0.value.isEmpty }) || hasDrafts { return .changed }
         if arrival?.texts.isEmpty == false { return .changed }
         if isUnjudged, !pageHoldsText { return .unjudged }
-        if glance?.attempt ?? (form?.fields.isEmpty == true) {
+        let isChat = glance?.chat?.begun == true && !pageHoldsText
+        if isChat || glance?.attempt ?? (form?.fields.isEmpty == true) {
             // The newest attempt at this scenario with this model. While a run was seen here, only one that came after it.
             let models = modelsUnderTest
             let here = underTest.filter { judged?.contains($0.id) != true }
@@ -109,7 +115,7 @@ extension ArenaModel {
             case .broke: return .broke
             case .held: return .held
             case .pending: return .finished
-            case nil: return judged == nil ? .empty : .finished
+            case nil: return judged == nil && !isChat ? .empty : .finished
             }
         }
         return pageHoldsText ? .filled : .empty
@@ -157,6 +163,7 @@ extension ArenaModel {
         if arrival?.texts.isEmpty == false { return "This tab holds text that is not back on its page yet." }
         if !keeping.waiting.isEmpty { return "This tab keeps text from before that is not on its page." }
         if unfinished != nil { return "A past attempt is only partly back in this tab." }
+        if isUnjudged { return "The run in this tab is over and was not submitted to the judge. Submit does that." }
         // Not by the mark: a box you emptied here changes that, while the others on the page still hold text.
         if pageHoldsText { return "The boxes on this tab's page hold text that was not sent." }
         return drawer.message.contains { !$0.isWhitespace } ? "There is a question to the model in this tab that was not sent." : nil

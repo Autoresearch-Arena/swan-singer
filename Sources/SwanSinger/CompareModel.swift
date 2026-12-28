@@ -1,5 +1,6 @@
 // Author: Claude Opus 5.6 Low, High for what the agents did
-// Date: 26-December-2026
+//         Attempts of tabs behind by Claude Opus 5.6 Low, on behalf of Mark Barney (28-December-2026)
+// Date: 28-December-2026
 // PURPOSE: State behind the Compare window: finds two attempts among those on the Arena screen and the past ones, has them
 //          compared off the main thread, and saves and checks evidence files.
 // SRP/DRY check: Pass - comparing is SwanCore's Comparison, the file is Evidence, where attempts are kept is PastModel.
@@ -38,9 +39,15 @@ final class CompareModel {
     /// For the assistants, who name them by their ids. In the order given.
     func comparison(of first: String, and second: String) async throws -> Comparison { try await compare(find(first), find(second)) }
 
+    /// As any open tab has read it, with its challenge.
+    private func here(_ id: String) -> (slug: String, one: Attempt)? {
+        for tab in desk?.tabs.list ?? [] { if let slug = tab.challenge?.slug, let one = tab.attempts.first(where: { $0.id == id }) { return (slug, one) } }
+        return nil
+    }
+
     func find(_ id: String) throws -> PastAttempt {
         let past = desk?.past.attempts.first { $0.id == id }
-        if let arena = desk?.arena, let slug = arena.challenge?.slug, let here = arena.attempts.first(where: { $0.id == id }), !Self.isOutdated(here, past) { return PastAttempt(summary: here.summary, challenge: slug) }
+        if let (slug, here) = here(id), !Self.isOutdated(here, past) { return PastAttempt(summary: here.summary, challenge: slug) }
         if let past { return past }
         throw EngineError(message: "No attempt with the id \(id) is known. Use attempts for the list; with older it reads further back.")
     }
@@ -57,7 +64,7 @@ final class CompareModel {
 
     /// What the Arena screen has read goes first, unless it is still without the result.
     func side(_ attempt: PastAttempt) async throws -> Comparison.Side {
-        if let here = desk?.arena.attempts.first(where: { $0.id == attempt.id }), !Self.isOutdated(here, attempt) { return Comparison.Side(here, of: attempt.challenge) }
+        if let here = here(attempt.id)?.one, !Self.isOutdated(here, attempt) { return Comparison.Side(here, of: attempt.challenge) }
         guard let detail = await desk?.past.detail(of: attempt) else {
             throw EngineError(message: "The text of the attempt at \(attempt.summary.scenario) with \(attempt.summary.model) could not be found.")
         }

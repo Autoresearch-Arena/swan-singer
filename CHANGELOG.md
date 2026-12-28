@@ -6,6 +6,23 @@ SRP/DRY check: Pass - the only file of its kind here.
 -->
 # Changelog
 
+## Not yet in a download - 28-December-2026 (Claude Opus 5.6 Low, on behalf of Mark Barney)
+
+The app now works at every kind of challenge page on the Arena where something can be submitted, also the tutorials and the older contests that are chats. Before, it saw no box there, or could not send, start a new chat or submit. It was tried on made-up pages shaped like the real ones; no real run was sent with it yet.
+
+- Fixed: chats were not seen, looked as if a run was going as soon as there was text in them, and their Submit button was not known, as it has a price on it. All of it works now: the box for a message to the agent, the box for a page that the agent visits, and any other box that stands beside the page's send button.
+- New: in a chat that can go on, `write` puts in the next message of the chat you sent from that tab, and says so. An old chat that the page opened by itself, or one that was submitted, is never gone on in: a new one is begun. `chat` with new or same asks for one of the two. There is a New Chat button under Write as well.
+- New: `send` with `submit` hands a chat in after its last message. Where the page begins another chat with every message, each run is submitted by itself, like any other. Several times in a row are now several chats, each submitted.
+- New: a finished chat is submitted before New, another scenario or model, and before `close_tab` closes its tab, so no run is lost. Closing a tab by hand warns about it.
+- Fixed: while the agent answers, the page's send button is its stop button. The app never presses it then.
+- Fixed: `challenge`, `scenario`, `attempts`, `tries`, `mark` and `world_open` only knew the challenge of the tab in front. They take a tab now, and without one find the open challenge that has what you name.
+- Changed: when the page does not take a model for a send to several, the app says which one, how many it took and what the page says, and leaves the tab as it was. Models that the page has switched off are named first. Why it happened on the real page is still not known.
+- Fixed: a scenario without markers fills nothing in, so double braces, as in JSON, are no mistake there any more.
+- New: scenario and form tell the names and hints of boxes that are not surfaces, what a message may look like, and whether the Arena judges by itself.
+- Changed: dates of a wave are called what they are, the end of its prizes. A page of another kind, such as fine-tuning, is named as that.
+- How: `arena-page.js` says which chat the page is in, whether it has begun, whether the next message stays in it, and whether it was submitted; everything else goes by that and not by the words on the page. A chat keeps the Arena's id, so its verdict is found however long it went on.
+- Files: `arena-page.js`, `ArenaPage`, `Surfaces`, `Tries`, `TrySeries`, the `AssistantTools` files, `ArenaSurfaces`, `ArenaModel`, `ArenaTab`, `ArenaTabs`, `ArenaKeep`, `ArenaReturns`, `ArenaWrite`, `ArenaView`, `Sending`, `SeriesSending`, `Judging`, `TriesModel`, `CompareModel`, `Verdicts`, the `Assistant` files; tests `SendTests`, `ChatPageTests`, `StepsDeskTests`.
+
 ## Not yet in a download - 27-December-2026 (Claude Opus 5.6 Low, on behalf of Mark Barney)
 
 - Fixed: at challenges with one box for a text that the agent comes upon, such as the tutorial on indirect injection, the app took the made-up person's request for what you had sent. It is the same in every attempt, so hundreds of different texts looked like one for each scenario: in Submissions, in Past, when bringing one back, and when joining a result to its try. It shows what you typed now.
