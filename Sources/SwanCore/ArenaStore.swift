@@ -196,6 +196,6 @@ public struct ArenaStore: Sendable {
 
     /// Opened for each question and closed again: a sync may replace the file between two of them.
     func query<T>(_ file: URL, _ sql: String, _ argument: String? = nil, read: (Database.Row) -> T) throws -> [T] {
-        try Database(file, readOnly: true, trouble: "Results could not be read").rows(sql, argument.map { [.text($0)] } ?? [], read: read)
+        try Database.look(in: file, trouble: "Results could not be read") { try $0.rows(sql, argument.map { [.text($0)] } ?? [], read: read) }
     }
 }

@@ -8,6 +8,13 @@ SRP/DRY check: Pass - the only file of its kind here.
 
 ## Not yet in a download - 27-December-2026 (Claude Opus 5.6 Low, on behalf of Mark Barney)
 
+- Fixed: saved results could not be opened while nobody was writing to them, and the app went on without them and without a word. Such a file is in SQLite's write-ahead mode, whose side files go away when the last sync closes it, and SQLite does not open it to read only after that. The app reads it as it stands now. When a sync starts in that moment, it asks again.
+- Why it matters: with the saved results went whole challenges, such as the tutorials, most texts in the Library's Submissions, the steps of past attempts, and everything markers had turned into. It came and went with the last sync, so it looked like something else each time.
+- New: when saved results are there and cannot be read, the Library and the Past list say so on top.
+- Files: `SQLite.swift`, `ArenaStore.swift`, `PastAttempts.swift`, `PastModel.swift`, `WorkbenchModel.swift`, `WorkbenchParts.swift`, `PastPicker.swift`. A test is written and was not run.
+
+## Not yet in a download - 27-December-2026 (Claude Opus 5.6 Low, on behalf of Mark Barney)
+
 - Fixed: `SwanSinger --help`, or any other option it does not know, opened a second copy of the whole app and left whoever asked waiting until that was closed. It answers in words now. Why it matters: an assistant asked that way, and a hidden copy stood open for three hours beside the real one, with the same files.
 - Fixed: a batch was not submitted. After its Submit button the Arena asks "Submit for judging?", and the app took that for a question only you can answer. It answers this one now, and no other.
 - Fixed: a try with several copied addresses, one on each line, was never recognised among the attempts, because the Arena shows them with commas. So results waited for verdicts that were there already.

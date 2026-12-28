@@ -23,16 +23,24 @@ public struct PastAttempts: Sendable {
 
     /// Newest first, each attempt once. Slow with thousands of them, so never call it on the main thread.
     /// `repository` is the folder of results you save yourself, if there is one.
-    public func list(savedIn repository: URL?) -> [PastAttempt] {
+    public func list(savedIn repository: URL?) -> [PastAttempt] { look(savedIn: repository).attempts }
+
+    /// The same, with what is wrong when saved results are there and could not be read. Without that a list with most of your work
+    /// missing looks just like a whole one.
+    public func look(savedIn repository: URL?) -> (attempts: [PastAttempt], problem: String?) {
         let store = ArenaStore()
+        var problems: [String] = []
         let saved = (repository.map(store.competitions) ?? []).flatMap { wave in
-            ((try? store.runs(in: wave.database)) ?? []).map { PastAttempt(summary: $0, challenge: wave.name) }
+            do { return try store.runs(in: wave.database).map { PastAttempt(summary: $0, challenge: wave.name) } } catch {
+                problems.append("The saved results of \(wave.name) are missing here. \(error.localizedDescription)")
+                return []
+            }
         }
         let own = Self.kept.withLock { kept in ((try? read(&kept)) ?? [:]).values.map(\.attempt) }
-        return Dictionary((saved + own).map { ($0.id, $0) }) { first, second in
+        let all = Dictionary((saved + own).map { ($0.id, $0) }) { first, second in
             second.summary.outcome.certainty > first.summary.outcome.certainty ? second : first
         }
-        .values.sorted { ($0.summary.date ?? .distantPast, $0.id) > ($1.summary.date ?? .distantPast, $1.id) }
+        return (all.values.sorted { ($0.summary.date ?? .distantPast, $0.id) > ($1.summary.date ?? .distantPast, $1.id) }, problems.isEmpty ? nil : problems.joined(separator: "\n"))
     }
 
     /// The full text of one attempt, or nil when it is nowhere to be found.

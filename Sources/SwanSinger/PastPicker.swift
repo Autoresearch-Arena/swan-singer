@@ -114,6 +114,7 @@ struct PastList: View {
                        tries: desk.tries.list)
             if !desk.tries.list.isEmpty { PastTryFilters(list: list, tries: desk.tries) }
             Palette.line.frame(height: 1)
+            ProblemBar(text: desk.past.savedProblem)
             if desk.past.attempts.isEmpty {
                 if desk.past.hasRead {
                     EmptyPane(emoji: Emoji.past, title: "Nothing here yet",

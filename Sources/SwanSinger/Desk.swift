@@ -133,7 +133,7 @@ final class Desk {
         workbench.saw = { [weak sheets] in sheets?.learn($0) }
         workbench.looking = { [weak sheets] in sheets?.isLooking = $0 }
         // Whichever way new attempts came in, the list is read again, and what is new in it gets sorted.
-        past.arrived = { [weak workbench] in workbench?.arrived($0) }
+        past.arrived = { [weak workbench] in workbench?.arrived($0, savedProblem: $1) }
         chat.answered = { [weak self] in self?.fill(from: $1, in: $0) }
         dossier.changed = { [weak tape] in tape?.know($0) }
         tape.know(dossier.worlds)

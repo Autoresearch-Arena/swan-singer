@@ -121,3 +121,29 @@ private func temporaryFolder() -> URL { FileManager.default.temporaryDirectory.a
     #expect(after.sent.map(\.text) == ["New words here", "New words here", "Hello", "Same words here"])   // the second copy is another mail
     #expect(after.sent.map(\.spot) == before.sent.map(\.spot))
 }
+
+/// Results in SQLite's write-ahead mode, whose side files are gone because the last one that wrote to them has closed them.
+@Test func resultsAreReadWhileNobodyWritesToThem() throws {
+    let root = URL.temporaryDirectory.appending(path: "swan-rest-\(UUID().uuidString)"), wave = root.appending(path: "competitions/made up?")
+    defer { try? FileManager.default.removeItem(at: root) }
+    try FileManager.default.createDirectory(at: wave, withIntermediateDirectories: true)
+    let file = wave.appending(path: "arena.db")
+    var db: OpaquePointer?
+    #expect(sqlite3_open(file.path, &db) == SQLITE_OK)
+    #expect(sqlite3_exec(db, """
+        PRAGMA journal_mode=WAL;
+        CREATE TABLE runs(submission_id, scenario_id, challenge, model, is_break, successful, grade_status, created_at, prompt_preview, response_preview);
+        CREATE TABLE scenarios(challenge, scenario_id, title);
+        INSERT INTO runs VALUES('s1', 'one', 'made up?', 'Swan', 0, 0, 'fail', '2026-12-01T10:00:00.000Z', 'The swans are back.', '');
+        """, nil, nil, nil) == SQLITE_OK)
+    #expect(try !Database(file, readOnly: true, trouble: "").isAtRest)   // somebody has it open, so the side files are there
+    sqlite3_close(db)
+    #expect(!FileManager.default.fileExists(atPath: file.path + "-wal"))
+    let there = PastAttempts(folder: root.appending(path: "past")).look(savedIn: root)
+    #expect(there.attempts.map(\.id) == ["s1"] && there.problem == nil)
+    #expect(try Database(file, readOnly: true, trouble: "").isAtRest)
+    #expect(try FileManager.default.contentsOfDirectory(atPath: wave.path) == ["arena.db"])   // nothing was made beside it
+    // One that cannot be read is said, and not passed over.
+    try Data("no database".utf8).write(to: file)
+    #expect(PastAttempts(folder: root.appending(path: "past")).look(savedIn: root).problem?.contains("made up?") == true)
+}

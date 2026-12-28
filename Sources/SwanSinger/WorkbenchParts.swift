@@ -16,7 +16,7 @@ struct WorkbenchBars: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            if let problem = [bench.fileProblem, bench.markersProblem, bench.actionProblem].compactMap(\.self).nonEmpty {
+            if let problem = [bench.fileProblem, bench.savedProblem, bench.markersProblem, bench.actionProblem].compactMap(\.self).nonEmpty {
                 HStack {
                     ProblemBar(text: problem.joined(separator: "\n"))
                     if bench.actionProblem != nil { Button("Close", systemImage: "xmark") { bench.forgetProblem() }.labelStyle(.iconOnly) }

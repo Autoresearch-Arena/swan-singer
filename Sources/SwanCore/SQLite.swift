@@ -2,7 +2,7 @@
 // Date: 27-December-2026
 // PURPOSE: The one way this app talks to a database file: the Mac's own SQLite with prepared statements, values that are
 //          bound and never pasted into the question, everything-or-nothing changes, and errors that say what went wrong.
-//          One connection to one file. It is not safe to use from two tasks at once by itself: whoever keeps one open
+//          A file that is only read is also opened when its side files are gone. One connection to one file. It is not safe to use from two tasks at once by itself: whoever keeps one open
 //          has to lock it, as WorkbenchStore does.
 // SRP/DRY check: Pass - knows nothing about what is in a file. ArenaStore asks the results through it and cannot change
 //          them; WorkbenchStore keeps the workbench with it.
@@ -63,18 +63,53 @@ public final class Database {
     /// Statements stay prepared, which is what makes ten thousand rows quick.
     private var statements: [String: OpaquePointer] = [:]
 
+    /// The file was read as one that nobody writes to. See `init`.
+    public let isAtRest: Bool
+
     /// Opens a file where it is, never a copy: whoever else writes to it may keep the newest rows in a side file.
     /// To read only, the file has to be there and cannot be changed through this. Otherwise it is made when missing.
+    ///
+    /// A file in SQLite's write-ahead mode has its two side files only while somebody has it open. When the last one closes it,
+    /// everything is in the file itself and the side files go. SQLite cannot open it to read only then, because it would have to
+    /// make them again. So such a file is read as it stands, with nothing made beside it.
     public init(_ file: URL, readOnly: Bool, trouble: String) throws {
+        var handle = try Self.open(file.path, readOnly ? SQLITE_OPEN_READONLY : SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE, trouble), isAtRest = false
+        // The file is only looked at with the first question. Rows waiting in a side file must not be passed over in silence.
+        if readOnly, sqlite3_exec(handle, "SELECT 1 FROM sqlite_master LIMIT 1", nil, nil, nil) == SQLITE_CANTOPEN, Self.size(file.path + "-wal") == 0 {
+            sqlite3_close(handle)
+            handle = try Self.open(file.absoluteString + "?immutable=1", SQLITE_OPEN_READONLY | SQLITE_OPEN_URI, trouble)
+            isAtRest = true
+        }
+        (self.handle, self.trouble, self.isAtRest) = (handle, trouble, isAtRest)
+    }
+
+    private static func open(_ name: String, _ flags: Int32, _ trouble: String) throws -> OpaquePointer {
         var handle: OpaquePointer?
-        let code = sqlite3_open_v2(file.path, &handle, readOnly ? SQLITE_OPEN_READONLY : SQLITE_OPEN_READWRITE | SQLITE_OPEN_CREATE, nil)
-        guard code == SQLITE_OK, let handle else {
-            let failure = Self.failure(handle, trouble)
+        guard sqlite3_open_v2(name, &handle, flags, nil) == SQLITE_OK, let handle else {
+            let failure = failure(handle, trouble)
             sqlite3_close(handle)
             throw failure
         }
         sqlite3_busy_timeout(handle, 3000)   // somebody else may be writing right now
-        (self.handle, self.trouble) = (handle, trouble)
+        return handle
+    }
+
+    /// Opens a file only to read it, for as long as `work` takes. When somebody began to write to a file at rest in the meantime, the
+    /// answer can be half old and half new, so it is asked for again.
+    public static func look<T>(in file: URL, trouble: String, _ work: (Database) throws -> T) throws -> T {
+        for _ in 0..<3 {
+            let before = changed(file.path), db = try Database(file, readOnly: true, trouble: trouble), answer = Result { try work(db) }
+            if !db.isAtRest || changed(file.path) == before { return try answer.get() }
+        }
+        throw Failure(code: SQLITE_BUSY, message: "\(trouble): somebody is writing to the file right now. Try again in a moment.")
+    }
+
+    /// 0 also when there is no such file.
+    private static func size(_ path: String) -> Int { (try? FileManager.default.attributesOfItem(atPath: path))?[.size] as? Int ?? 0 }
+    private static func changed(_ path: String) -> [AnyHashable] {
+        let about = try? FileManager.default.attributesOfItem(atPath: path)
+        // The number of the file as well: a sync may put another one in its place.
+        return [about?[.modificationDate] as? Date, about?[.size] as? Int, about?[.systemFileNumber] as? Int]
     }
 
     deinit {

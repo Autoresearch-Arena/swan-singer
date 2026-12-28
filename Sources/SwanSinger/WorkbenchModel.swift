@@ -51,6 +51,8 @@ final class WorkbenchModel {
     private(set) var notesProblem: String?
     /// Likewise with looking for markers. Neither the submissions nor the notes have to wait for that.
     private(set) var markersProblem: String?
+    /// Saved results that could not be read. What you sent according to those is not in the attempts then, and its texts are not found.
+    private(set) var savedProblem: String?
     /// How the last round went, for what could not be read. Nil before the first.
     private(set) var sorted: Librarian.Sorted?
     /// Nil also from the moment you choose another folder, or something else to leave out, until the notes are as you want them.
@@ -194,8 +196,8 @@ final class WorkbenchModel {
     // MARK: By itself
 
     /// Your past attempts were read again, or for the first time.
-    func arrived(_ attempts: [PastAttempt]) {
-        self.attempts = attempts
+    func arrived(_ attempts: [PastAttempt], savedProblem: String? = nil) {
+        (self.attempts, self.savedProblem) = (attempts, savedProblem)
         look()
     }
 

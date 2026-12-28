@@ -33,6 +33,8 @@ final class PastModel {
     /// False until the list has been read once, so "nothing yet" is not said too early.
     private(set) var hasRead = false
     private(set) var problem: String?
+    /// Saved results that are there and could not be read, so the list lacks them. Looked at again with every reading.
+    private(set) var savedProblem: String?
     /// "Pull in my newest by itself".
     var byItself = UserDefaults.standard.bool(forKey: "pastByItself") {
         didSet { UserDefaults.standard.set(byItself, forKey: "pastByItself"); offer() }
@@ -41,7 +43,7 @@ final class PastModel {
     var asked: Section?
     @ObservationIgnored weak var desk: Desk?
     /// Told each time the list was read again, so the workbench can sort what is new.
-    @ObservationIgnored var arrived: ([PastAttempt]) -> Void = { _ in }
+    @ObservationIgnored var arrived: (_ all: [PastAttempt], _ savedProblem: String?) -> Void = { _, _ in }
 
     private let store = PastAttempts(folder: URL.applicationSupportDirectory.appending(path: "Swan Singer"))
     @ObservationIgnored private var reading: Task<Void, Never>?
@@ -84,16 +86,16 @@ final class PastModel {
         reading?.cancel()
         let store = store, folder = ResultsModel.savedFolder
         reading = Task {
-            let (found, texts) = await Task.detached {
-                let found = store.list(savedIn: folder)
-                return (found, found.map { Self.plain([$0.summary.scenario, $0.summary.title, $0.summary.model, $0.summary.preview].joined(separator: "\n")) })
+            let (found, trouble, texts) = await Task.detached {
+                let (found, trouble) = store.look(savedIn: folder)
+                return (found, trouble, found.map { Self.plain([$0.summary.scenario, $0.summary.title, $0.summary.model, $0.summary.preview].joined(separator: "\n")) })
             }.value
             guard !Task.isCancelled else { return }
             searchTexts = texts   // before the list, because a new list makes the open popover search at once
-            attempts = found
+            (attempts, savedProblem) = (found, trouble)
             hasRead = true
             offer()
-            arrived(found)
+            arrived(found, trouble)
         }
     }
 
