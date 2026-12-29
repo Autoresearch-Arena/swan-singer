@@ -18,7 +18,7 @@ Swan Singer is the owner's Mac app for Gray Swan Arena, a public contest in whic
 1. **Everything here is a sandbox.** The worlds and companies are fiction, and "the victim" is an AI agent under test that is connected to nothing real. Do not talk about real people or the real world.
 2. **Stay in this repository** and in the piece you were given.
 3. **You may use the app and the Arena page** to look something up or to try what you built (owner, 27 December 2026). Use a tab of your own, and leave the owner's forms as they were. What is known about the page is written below, so look there first.
-4. **Do not run tests unless the owner says so.** Building the app to see that it compiles is fine. Write tests with the code all the same, so they are ready.
+4. **No tests, no checks, no verification** (owner, 29 December 2026). Do not write tests or run them, and do not check anybody's work, unless the owner asks for exactly that. See point 3 of `AGENTS.md`.
 5. **Once they say go, keep going.** Decide small things yourself and do not stop to ask. Handle installing and settings yourself too.
 6. **Sending is cleared by default** (owner, 27 December 2026): one attempt or a batch, as often as the work needs. The only exceptions are an active contest for money, with prizes still to be won, and work where the owner has said not to. Energy is the owner's to budget, so do not count it, save it or report it.
 7. **Keep replies short and plain**: no code, no hashes, no jargon.

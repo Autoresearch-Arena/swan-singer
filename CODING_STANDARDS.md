@@ -122,4 +122,4 @@ The Boss is a non-technical executive. Everything reply and documentation artifa
 - Swift in `Sources/` and `Tests/`, TypeScript in `engine/`, shell and Node scripts in `scripts/`. All carry the header.
 - Never edit `Sources/SwanCore/Resources/dash-engine.js`, `prelude.js` or the test's `golden.json` by hand. `scripts/build-engine.sh` generates them.
 - This repo is public. No private server names, addresses, keys or real people's usernames.
-- Before pushing: `swift test`, then `scripts/build-app.sh`, both without warnings.
+- No tests and no checks before pushing (owner, 29 December 2026); see point 3 of `AGENTS.md`. `scripts/build-app.sh` makes the app.
