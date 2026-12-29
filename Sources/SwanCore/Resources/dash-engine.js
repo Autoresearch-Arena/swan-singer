@@ -12583,7 +12583,7 @@ ${call}
   var ENTRY_BY_WORD = new Map(
     AMBIGUOUS_CHARACTERS.flatMap((entry) => entry.words.map((word) => [word, entry]))
   );
-  var WORD = /[\p{L}\p{M}\p{N}_]+(?:['’][\p{L}\p{M}\p{N}_]+)*/gu;
+  var WORD = /\{\{[^{}\n]*\}\}|[\p{L}\p{M}\p{N}_]+(?:['’][\p{L}\p{M}\p{N}_]+)*/gu;
   function render(entry, param) {
     const style = (param ?? "").trim().toLowerCase();
     if (style === "emoji") return entry.emoji;
