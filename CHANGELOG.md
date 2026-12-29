@@ -6,6 +6,21 @@ SRP/DRY check: Pass - the only file of its kind here.
 -->
 # Changelog
 
+## Not yet in a download - 28-December-2026 (Claude Opus 5.6, on behalf of Mark Barney)
+
+Tags now writes each format the way its own published template or reference does. It was written on a computer without Swift: nothing here has been compiled and no test has been run. Do both before a release. The same change in MrGoose is tested, and its expected texts came along as tests.
+
+- Fixed: every tool call has an id of its own and its result carries the same one. A result belongs to an open call of its name, else to one left over; of several, to the latest round, so a call that was given up stays without an answer. Typed blocks are never matched with real ones.
+- Fixed: a tool input in JSON is written in the family's own form for Qwen 3.5, GLM 4.5, MiniMax M2 and Gemma 4, with every digit of a long number. Anything else stays as you typed it. A call without any input has an empty object.
+- Fixed: several calls or results in a row are grouped as each family does it, and a Tool turn without a Result block gets the result markers too.
+- Fixed: DeepSeek no longer opens the assistant again after a tool result and has all system text at the start. Gemma 4 keeps calls, results and answer in one turn. Gemma 3 puts system text into the user turn. OpenAI's open models have words before a call on a channel of their own.
+- Fixed: the Claude request has its keys in the usual order, and results stand before words.
+- New: the OpenAI Responses API, which Codex uses, and the Gemini API beside Claude.
+- New: blocks for what Codex, OpenCode and Antigravity add to a user turn, and three examples. Hover over a block's name to see where it is from. Of Antigravity's ephemeral message only the first sentence is confirmed.
+- Changed: a new system reminder gives only the date. The Tags menu on Transform gives a whole call, and no longer leaves a placeholder in a tool turn.
+- How: `token-families.json` also says how a family groups calls and writes inputs. It is the same file as in MrGoose and has to stay so. Blocks saved before open as they were.
+- Files: `TagBlocks.swift`, `TagExamples.swift`, `TagsView.swift`, `Emoji.swift`, `Package.swift`; new `JSONText.swift`, `TagCalls.swift`, `TagTurns.swift`, `TagInputs.swift`, `TagRequests.swift`; tests `TagTests`, `TagCallTests`, `TagTemplateTests` with `tag-templates.json`.
+
 ## Not yet in a download - 28-December-2026 (Claude Opus 5.6 Low, on behalf of Mark Barney)
 
 - Fixed: sending to several models said "The page does not let this be sent yet" and sent nothing. When the same models were sent to together before in that scenario, the page first loads that whole earlier run and keeps Send off meanwhile. That took 77 seconds for a big one on the real page. `send`, a series and the Send button wait for it now, up to three minutes, and the other tabs can go on meanwhile. If it takes longer, the app says so and keeps everything set up.

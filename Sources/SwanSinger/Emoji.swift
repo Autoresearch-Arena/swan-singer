@@ -1,5 +1,5 @@
 // Author: Claude Opus 5.6 (Max, later High, also for steps and worlds); Tone, the Library and its workbench wired in by Claude Opus 5.6 Low, on behalf of Mark Barney
-// Date: 27-December-2026
+// Date: 28-December-2026
 // PURPOSE: One emoji for each thing the app names. Labels only: an emoji never goes into text that is copied, sent,
 //          saved or filled in, and never into an id.
 // SRP/DRY check: Pass - the table in the version 0.4 plan, and nowhere else. The screens' own are in Section.
@@ -167,6 +167,13 @@ enum Emoji {
         case .truncated: "✂️"
         case .numbered: "📏"
         case .custom: "🖍️"
+        case .codexContext: "🏠"
+        case .backgroundResult: "📬"
+        case .agyRequest: "🙋"
+        case .agyMetadata: "🕰️"
+        case .agySettings: "🔩"
+        case .agySystem: "🪂"
+        case .agyEphemeral: "🫧"
         case .text: "🅰️"
         case .json: "🧱"
         case .html: "📰"

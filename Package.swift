@@ -1,6 +1,6 @@
 // swift-tools-version: 6.2
 // Author: Claude Opus 5.6 Low, on behalf of Mark Barney
-// Date: 22-December-2026, changed 27-December-2026
+// Date: 22-December-2026, changed 28-December-2026
 // PURPOSE: Swift package for Swan Singer: SwanCore (engine and results reading, testable without a
 //          window) and SwanSinger (the SwiftUI app). scripts/build-app.sh wraps the result into Swan Singer.app.
 // SRP/DRY check: Pass - build definition only; no outside packages.
@@ -14,7 +14,7 @@ let package = Package(
                                                 .copy("Resources/token-families.json"), .copy("Resources/glossary.json"),
                                                 .copy("Resources/world-page.js")]),
         .executableTarget(name: "SwanSinger", dependencies: ["SwanCore"]),
-        .testTarget(name: "SwanCoreTests", dependencies: ["SwanCore"], resources: [.copy("Resources/golden.json")]),
+        .testTarget(name: "SwanCoreTests", dependencies: ["SwanCore"], resources: [.copy("Resources/golden.json"), .copy("Resources/tag-templates.json")]),
         .testTarget(name: "SwanSingerTests", dependencies: ["SwanSinger", "SwanCore"]),
     ]
 )

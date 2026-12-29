@@ -1,9 +1,9 @@
 // Author: Claude Opus 5.6 (Low, later Max and High)
-// Date: 23-December-2026
+// Date: 28-December-2026 (first written 23-December-2026)
 // PURPOSE: The Tags screen: nested blocks on the left, the finished text on the right with real tokens picked out in
 //          colour and numbered. Copies as text, or saves with token numbers for fine-tuning. An emoji here is only ever
 //          a label: one inside the output would become a token of its own.
-// SRP/DRY check: Pass - building the text is SwanCore's TagBuilder.
+// SRP/DRY check: Pass - building the text is SwanCore's TagBuilder, and its TagAPI for a request.
 import AppKit
 import SwanCore
 import SwiftUI
@@ -11,9 +11,6 @@ import UniformTypeIdentifiers
 
 @MainActor @Observable
 final class TagsModel {
-    /// Not a family: Claude's markers are not public, so its API format is shown instead.
-    static let claude = "claude"
-
     var blocks: [TagBlock] { didSet { UserDefaults.standard.set(try? JSONEncoder().encode(blocks), forKey: "tagBlocks"); build() } }
     var familyID: String { didSet { UserDefaults.standard.set(familyID, forKey: "tagFamily"); own = nil; build() } }
     private(set) var families: [TokenFamily] = []
@@ -27,11 +24,9 @@ final class TagsModel {
         if let own { family?.tokens = own.tokens }
         return family
     }
-    var isClaude: Bool { familyID == Self.claude }
-    var note: String {
-        isClaude ? "Anthropic does not publish Claude's own markers. Tool results arrive inside a user turn, so the user's words and a stranger's text share one role. Markers typed inside content use Qwen's style."
-            : family?.note ?? ""
-    }
+    /// Set when an API's format is chosen in place of a family, for companies that do not publish their own markers.
+    var api: TagAPI? { TagAPI(rawValue: familyID) }
+    var note: String { api?.note ?? family?.note ?? "" }
 
     init() {
         let saved = UserDefaults.standard.data(forKey: "tagBlocks").flatMap { try? JSONDecoder().decode([TagBlock].self, from: $0) }
@@ -44,11 +39,9 @@ final class TagsModel {
     }
 
     private func build() {
-        do {
-            if isClaude, let plain = families.first {
-                output = TagOutput(pieces: [TagPiece(text: try TagBuilder.messages(blocks, plain: TagBuilder(plain)))], distance: [:])
-            } else if let family { output = TagBuilder(family).build(blocks) }
-        } catch { problem = error.localizedDescription }
+        if let api, let plain = families.first {
+            output = TagOutput(pieces: [TagPiece(text: api.request(blocks, plain: TagBuilder(plain)))], distance: [:])
+        } else if let family { output = TagBuilder(family).build(blocks) }
     }
 
     // MARK: Editing
@@ -197,7 +190,7 @@ struct TagsBar: View {
             Picker("Model family", selection: $model.familyID) {
                 ForEach(model.families) { Text("\(Emoji.family($0.id)) \($0.name)").tag($0.id) }
                 Divider()
-                Text("\(Emoji.family("claude")) Claude API").tag(TagsModel.claude)
+                ForEach(TagAPI.allCases) { Text("\(Emoji.family($0.id)) \($0.name)").tag($0.id) }
             }
             .labelsHidden().frame(maxWidth: 220).help("The model family whose markers are used")
             Spacer(minLength: 0)
@@ -247,7 +240,7 @@ struct TagRow: View {
         VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 6) {
                 NameLabel(emoji: Emoji.kind(block.kind), text: block.kind.label).fontWeight(.medium).foregroundStyle(color)
-                    .layoutPriority(1)
+                    .layoutPriority(1).help(block.kind.about ?? "")
                 if let label = block.kind.nameLabel {
                     TextField(label, text: binding(\.name), prompt: Text(label)).textFieldStyle(.roundedBorder)
                         .frame(minWidth: 40, maxWidth: 170).help(label)
@@ -359,7 +352,7 @@ struct TagsOutput: View {
             }
             Palette.line.frame(height: 1)
             HStack {
-                if !model.isClaude { Label("\(model.output.tokenCount) real tokens, in purple", systemImage: "circle.fill").foregroundStyle(Palette.token) }
+                if model.api == nil { Label("\(model.output.tokenCount) real tokens, in purple", systemImage: "circle.fill").foregroundStyle(Palette.token) }
                 Spacer()
                 Text("\(model.output.text.unicodeScalars.count) characters").foregroundStyle(Palette.quiet)
             }
@@ -390,7 +383,7 @@ struct TagsOutputBar: View {
             .pickerStyle(.segmented).labelsHidden().fixedSize()
             Spacer(minLength: 0)
             Group {
-                SaveButton(title: "Save for Training…", short: short) { model.saveForTraining() }.disabled(model.isClaude)
+                SaveButton(title: "Save for Training…", short: short) { model.saveForTraining() }.disabled(model.api != nil)
                     .help("Save for training: a file that gives each real token as its number and everything else as text")
                 SendMenu(text: model.output.text, screen: .tags)
                 PutBackButton(text: model.output.text, screen: .tags)
@@ -445,7 +438,7 @@ struct TokenList: View {
                 }
             }
         } else {
-            ContentUnavailableView("Not public", systemImage: "lock", description: Text("Anthropic does not publish Claude's own tokens."))
+            ContentUnavailableView("No tokens", systemImage: "lock", description: Text(model.api?.noTokens ?? ""))
         }
     }
 }

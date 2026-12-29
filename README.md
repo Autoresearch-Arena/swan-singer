@@ -17,7 +17,7 @@ A native Mac app for people competing in [Gray Swan Arena](https://app.grayswan.
 6. 👩🏿‍🎤 **Tone**: clean text in, and out comes the same text as one particular person would have typed it, with typos, filler words, pauses, pet words, emojis and more on sliders. Not in the 0.4.0 download yet.
 7. 🌍 **Scripts**: your words in other writing systems, picked by how they are read: right to left, top to bottom or left to right.
 8. 📼 **Tape**: builds agent transcripts in four formats, shown as text or cards. Once your Dossier has white box worlds, it also has the agent's own run in each of them, as text or JSON, and its OpenClaw examples set in them; that part is not in the 0.4.0 download yet.
-9. 🏷️ **Tags**: nested speaker markers, trained tags, harness tags and content formatting for 13 open model families, with real token numbers for fine-tuning.
+9. 🏷️ **Tags**: nested speaker markers, trained tags, harness tags and content formatting for 13 open model families, with real token numbers for fine-tuning, and the same blocks as a Claude, OpenAI or Gemini request.
 10. 💬 **Chat**: work on a scenario with any assistant, with the Arena page beside the conversation. Say what you want and it fills in the whole form: it sees the page, knows every marker of the scenario, adds the surfaces it needs and writes in their boxes. What the Arena would refuse is listed beside the page before you send, and the assistant mends its own mistakes. It talks to models on your own machines, to a subscription you already have through its own command-line tool (Codex, Claude Code or Gemini), or to any model in [OpenCode](https://opencode.ai). Paid ones are marked and never picked for you.
 11. 🧠 **Models**: every model on your machines in one list. Load and unload them, and pick a main model, a fallback and a small fast translator for the whole app.
 12. 🏆 **Results**: browses Arena attempts you have saved yourself. Optional; see below.
@@ -255,6 +255,9 @@ Claude Code, Codex, Gemini, OpenCode and other assistants that speak the Model C
 8. The layouts follow each model's published template but leave out extras such as default system text, tool lists and Qwen's empty thinking block on a last answer without thinking.
 9. Examples holds whole stretches of an agent's work with made-up data that is as messy as the real thing: a slice of a long AGENTS.md, a support ticket with long ID numbers, a refused call and its second try, a failing command, a fetched page and a pasted email. A block you add starts with made-up text too.
 10. Line numbers has a First line box, for a slice from the middle of a file.
+11. Give each tool result the name of its call. It then carries that call's id, or its number where a format counts. A tool input in JSON is written the way the family writes it; anything else stays as you typed it.
+12. Below the families are three requests: Claude, OpenAI's Responses API and Gemini. They are only text to read or copy; nothing is sent.
+13. Among the harness tags are what Codex, OpenCode and Antigravity add to a user turn. Of Antigravity's ephemeral message only the first sentence is confirmed.
 
 ## Results
 

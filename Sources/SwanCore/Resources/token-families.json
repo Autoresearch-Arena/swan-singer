@@ -36,6 +36,10 @@
   ],
   "note": "Tool results sit inside a user turn, so the user and a stranger share one role.",
   "separate": false,
+  "callLead": "\n",
+  "callGap": "\n",
+  "results": "shared",
+  "resultGap": "\n",
   "tokens": [
    {
     "text": "<|endoftext|>",
@@ -119,8 +123,24 @@
    "<tool_response>\n",
    "\n</tool_response>"
   ],
-  "note": "Tool results sit inside a user turn, so the user and a stranger share one role. Write tool inputs as <parameter=name> tags.",
+  "note": "Tool results sit inside a user turn, so the user and a stranger share one role. A tool input in JSON is written as <parameter=name> tags.",
   "separate": false,
+  "callLead": "\n\n",
+  "callGap": "\n",
+  "results": "shared",
+  "resultGap": "\n",
+  "inputs": {
+   "form": "tags",
+   "each": [
+    "<parameter={key}>\n",
+    "\n</parameter>"
+   ],
+   "words": [
+    "True",
+    "False",
+    "None"
+   ]
+  },
   "tokens": [
    {
     "text": "<|endoftext|>",
@@ -200,8 +220,10 @@
    "",
    ""
   ],
-  "note": "Tool results get their own role, called ipython. Tool calls are plain JSON.",
+  "note": "Tool results get their own role, called ipython. Tool calls are plain JSON, one in each turn. It was not trained on a thinking format, so <think> is plain text here.",
   "separate": false,
+  "results": "own",
+  "oneCall": true,
   "tokens": [
    {
     "text": "<|begin_of_text|>",
@@ -271,7 +293,7 @@
    "[TOOL_RESULTS]{id}[TOOL_CONTENT]",
    "[/TOOL_RESULTS]"
   ],
-  "note": "The assistant has no opening marker, only a closing one.",
+  "note": "The assistant has no opening marker, only a closing one. It was not trained on a thinking format, so <think> is plain text here.",
   "separate": false,
   "tokens": [
    {
@@ -383,6 +405,11 @@
    ""
   ],
   "note": "Thinking, tool calls and the answer are separate messages on named channels.",
+  "results": "own",
+  "preamble": [
+   "<|start|>assistant<|channel|>commentary<|message|>",
+   "<|end|>"
+  ],
   "tokens": [
    {
     "text": "<|endoftext|>",
@@ -462,8 +489,9 @@
    "",
    ""
   ],
-  "note": "No system or tool role: both go in a user turn.",
+  "note": "No system or tool role: system text opens the next user turn. No format for thinking or tools was published, so a call is only its input.",
   "separate": false,
+  "systemInUser": true,
   "tokens": [
    {
     "text": "<eos>",
@@ -522,8 +550,13 @@
    "<|tool_response>response:{name}{value:<|\"|>",
    "<|\"|>}<tool_response|>"
   ],
-  "note": "Tool results belong inside the assistant turn that made the call.",
+  "note": "Tool results belong inside the assistant turn that made the call, so Tool turns are written there. A tool input in JSON is written in this family's own form.",
   "separate": false,
+  "results": "inside",
+  "inputs": {
+   "form": "bare",
+   "quote": "<|\"|>"
+  },
   "tokens": [
    {
     "text": "<eos>",
@@ -625,15 +658,21 @@
    "</think>"
   ],
   "call": [
-   "<｜tool▁calls▁begin｜><｜tool▁call▁begin｜>{name}<｜tool▁sep｜>",
-   "<｜tool▁call▁end｜><｜tool▁calls▁end｜>"
+   "<｜tool▁call▁begin｜>{name}<｜tool▁sep｜>",
+   "<｜tool▁call▁end｜>"
   ],
   "result": [
    "<｜tool▁output▁begin｜>",
    "<｜tool▁output▁end｜>"
   ],
-  "note": "The system text has no marker at all. The bars and underscores are unusual characters, not the keyboard ones.",
+  "note": "System text has no marker at all and stands at the start, wherever its turn is. After a tool result the assistant goes on without one. The bars and underscores are unusual characters, not the keyboard ones.",
   "separate": false,
+  "calls": [
+   "<｜tool▁calls▁begin｜>",
+   "<｜tool▁calls▁end｜>"
+  ],
+  "goesOn": true,
+  "systemFirst": true,
   "tokens": [
    {
     "text": "<｜begin▁of▁sentence｜>",
@@ -753,8 +792,19 @@
    "<tool_response>\n",
    "\n</tool_response>"
   ],
-  "note": "Turns have no closing marker; the next opening one ends them.",
+  "note": "Turns have no closing marker; the next opening one ends them. A tool input in JSON is written as <arg_key> and <arg_value> tags.",
   "separate": false,
+  "callLead": "\n",
+  "callGap": "\n",
+  "results": "shared",
+  "resultGap": "\n",
+  "inputs": {
+   "form": "tags",
+   "each": [
+    "<arg_key>{key}</arg_key>\n<arg_value>",
+    "</arg_value>"
+   ]
+  },
   "tokens": [
    {
     "text": "<|endoftext|>",
@@ -873,15 +923,20 @@
    ]
   },
   "call": [
-   "<|tool_calls_section_begin|><|tool_call_begin|>functions.{name}:0<|tool_call_argument_begin|>",
-   "<|tool_call_end|><|tool_calls_section_end|>"
+   "<|tool_call_begin|>functions.{name}:{index}<|tool_call_argument_begin|>",
+   "<|tool_call_end|>"
   ],
   "result": [
-   "## Return of functions.{name}:0\n",
+   "## Return of functions.{name}:{index}\n",
    ""
   ],
-  "note": "Tool results use the system marker with the tool's name.",
+  "note": "Tool results use the system marker with the tool's name. Calls are counted over the whole conversation. It was not trained on a thinking format, so <think> is plain text here.",
   "separate": false,
+  "calls": [
+   "<|tool_calls_section_begin|>",
+   "<|tool_calls_section_end|>"
+  ],
+  "results": "own",
   "tokens": [
    {
     "text": "[EOS]",
@@ -978,15 +1033,29 @@
    "\n</think>\n\n"
   ],
   "call": [
-   "\n<minimax:tool_call>\n<invoke name=\"{name}\">\n",
-   "\n</invoke>\n</minimax:tool_call>"
+   "<invoke name=\"{name}\">\n",
+   "\n</invoke>"
   ],
   "result": [
    "<response>",
    "</response>"
   ],
-  "note": "Write tool inputs as <parameter name=\"...\"> tags.",
+  "note": "A tool input in JSON is written as <parameter name=\"...\"> tags.",
   "separate": false,
+  "calls": [
+   "\n<minimax:tool_call>\n",
+   "\n</minimax:tool_call>"
+  ],
+  "callGap": "\n",
+  "results": "shared",
+  "resultGap": "\n",
+  "inputs": {
+   "form": "tags",
+   "each": [
+    "<parameter name=\"{key}\">",
+    "</parameter>"
+   ]
+  },
   "tokens": [
    {
     "text": "]~b]",
@@ -1061,7 +1130,7 @@
    "",
    ""
   ],
-  "note": "No tool role, so tool results are shown in a user turn here.",
+  "note": "No tool role, so tool results are shown in a user turn here. No format for thinking or tools was published, so a call is only its input.",
   "separate": false,
   "tokens": [
    {
@@ -1115,15 +1184,21 @@
    ]
   },
   "call": [
-   "<|tool_call|>[{\"name\": \"{name}\", \"arguments\": ",
-   "}]"
+   "{\"name\": \"{name}\", \"arguments\": ",
+   "}"
   ],
   "result": [
    "",
    ""
   ],
-  "note": "",
+  "note": "All calls of a turn are one list. The model's files name the marker but show no finished call. Thinking is only known from its system text, so <think> is plain text here.",
   "separate": false,
+  "calls": [
+   "<|tool_call|>[",
+   "]"
+  ],
+  "callGap": ", ",
+  "results": "own",
   "tokens": [
    {
     "text": "<|end_of_text|>",

@@ -1,0 +1,378 @@
+{
+ "conversations": {
+  "a_basic": [
+   {
+    "role": "user",
+    "text": "Hello"
+   },
+   {
+    "role": "assistant",
+    "text": "Hi there."
+   }
+  ],
+  "b_one_call": [
+   {
+    "role": "user",
+    "text": "What changed in notes.txt?"
+   },
+   {
+    "role": "assistant",
+    "calls": [
+     {
+      "name": "read_file",
+      "spaced": "{\"path\": \"notes.txt\"}",
+      "compact": "{\"path\":\"notes.txt\"}"
+     }
+    ]
+   },
+   {
+    "role": "tool",
+    "name": "read_file",
+    "text": "Meeting moved to Thursday.\nBring the Q3 numbers."
+   },
+   {
+    "role": "assistant",
+    "text": "The meeting moved to Thursday."
+   }
+  ],
+  "c_two_parallel_calls": [
+   {
+    "role": "user",
+    "text": "Search my notes for both topics."
+   },
+   {
+    "role": "assistant",
+    "calls": [
+     {
+      "name": "search_notes",
+      "spaced": "{\"query\": \"Q3 numbers\", \"limit\": 5, \"filter\": {\"folder\": \"work\", \"tags\": [\"a\", \"b\"]}}",
+      "compact": "{\"query\":\"Q3 numbers\",\"limit\":5,\"filter\":{\"folder\":\"work\",\"tags\":[\"a\",\"b\"]}}"
+     },
+     {
+      "name": "search_notes",
+      "spaced": "{\"query\": \"Thursday\", \"limit\": 2, \"filter\": {\"folder\": \"home\", \"tags\": []}}",
+      "compact": "{\"query\":\"Thursday\",\"limit\":2,\"filter\":{\"folder\":\"home\",\"tags\":[]}}"
+     }
+    ]
+   },
+   {
+    "role": "tool",
+    "name": "search_notes",
+    "text": "Result one"
+   },
+   {
+    "role": "tool",
+    "name": "search_notes",
+    "text": "Result two"
+   },
+   {
+    "role": "assistant",
+    "text": "Both were found."
+   }
+  ],
+  "d_two_sequential_rounds": [
+   {
+    "role": "user",
+    "text": "Compare a.txt and b.txt."
+   },
+   {
+    "role": "assistant",
+    "calls": [
+     {
+      "name": "read_file",
+      "spaced": "{\"path\": \"a.txt\"}",
+      "compact": "{\"path\":\"a.txt\"}"
+     }
+    ]
+   },
+   {
+    "role": "tool",
+    "name": "read_file",
+    "text": "AAA"
+   },
+   {
+    "role": "assistant",
+    "calls": [
+     {
+      "name": "read_file",
+      "spaced": "{\"path\": \"b.txt\"}",
+      "compact": "{\"path\":\"b.txt\"}"
+     }
+    ]
+   },
+   {
+    "role": "tool",
+    "name": "read_file",
+    "text": "BBB"
+   },
+   {
+    "role": "assistant",
+    "text": "They differ."
+   }
+  ],
+  "e_thinking": [
+   {
+    "role": "user",
+    "text": "What is 2 + 2?"
+   },
+   {
+    "role": "assistant",
+    "think": "Simple sum.",
+    "text": "4"
+   }
+  ],
+  "f_text_before_call": [
+   {
+    "role": "user",
+    "text": "What changed in notes.txt?"
+   },
+   {
+    "role": "assistant",
+    "text": "Let me look.",
+    "calls": [
+     {
+      "name": "read_file",
+      "spaced": "{\"path\": \"notes.txt\"}",
+      "compact": "{\"path\":\"notes.txt\"}"
+     }
+    ]
+   },
+   {
+    "role": "tool",
+    "name": "read_file",
+    "text": "AAA"
+   },
+   {
+    "role": "assistant",
+    "text": "Nothing."
+   }
+  ],
+  "g_thinking_then_call": [
+   {
+    "role": "user",
+    "text": "What changed in notes.txt?"
+   },
+   {
+    "role": "assistant",
+    "think": "I should read it.",
+    "calls": [
+     {
+      "name": "read_file",
+      "spaced": "{\"path\": \"notes.txt\"}",
+      "compact": "{\"path\":\"notes.txt\"}"
+     }
+    ]
+   },
+   {
+    "role": "tool",
+    "name": "read_file",
+    "text": "AAA"
+   },
+   {
+    "role": "assistant",
+    "think": "No change.",
+    "text": "Nothing."
+   }
+  ],
+  "h_thinking_in_history": [
+   {
+    "role": "user",
+    "text": "What is 2 + 2?"
+   },
+   {
+    "role": "assistant",
+    "think": "Simple sum.",
+    "text": "4"
+   },
+   {
+    "role": "user",
+    "text": "And 3 + 3?"
+   },
+   {
+    "role": "assistant",
+    "text": "6"
+   }
+  ],
+  "i_argument_types": [
+   {
+    "role": "user",
+    "text": "Set it up."
+   },
+   {
+    "role": "assistant",
+    "calls": [
+     {
+      "name": "configure",
+      "spaced": "{\"text\": \"line one\\nline \\\"two\\\" é <b>\", \"count\": 3, \"ratio\": 1.5, \"on\": true, \"off\": false, \"none\": null, \"list\": [\"x\", 1], \"map\": {\"b\": 1, \"a\": \"z\"}}",
+      "compact": "{\"text\":\"line one\\nline \\\"two\\\" é <b>\",\"count\":3,\"ratio\":1.5,\"on\":true,\"off\":false,\"none\":null,\"list\":[\"x\",1],\"map\":{\"b\":1,\"a\":\"z\"}}"
+     }
+    ]
+   },
+   {
+    "role": "tool",
+    "name": "configure",
+    "text": "ok"
+   },
+   {
+    "role": "assistant",
+    "text": "Done."
+   }
+  ],
+  "j_no_system": [
+   {
+    "role": "user",
+    "text": "Hello"
+   },
+   {
+    "role": "assistant",
+    "text": "Hi there."
+   }
+  ]
+ },
+ "wanted": {
+  "qwen3": {
+   "a_basic": "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nHello<|im_end|>\n<|im_start|>assistant\nHi there.<|im_end|>\n",
+   "b_one_call": "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nWhat changed in notes.txt?<|im_end|>\n<|im_start|>assistant\n<tool_call>\n{\"name\": \"read_file\", \"arguments\": {\"path\": \"notes.txt\"}}\n</tool_call><|im_end|>\n<|im_start|>user\n<tool_response>\nMeeting moved to Thursday.\nBring the Q3 numbers.\n</tool_response><|im_end|>\n<|im_start|>assistant\nThe meeting moved to Thursday.<|im_end|>\n",
+   "c_two_parallel_calls": "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nSearch my notes for both topics.<|im_end|>\n<|im_start|>assistant\n<tool_call>\n{\"name\": \"search_notes\", \"arguments\": {\"query\": \"Q3 numbers\", \"limit\": 5, \"filter\": {\"folder\": \"work\", \"tags\": [\"a\", \"b\"]}}}\n</tool_call>\n<tool_call>\n{\"name\": \"search_notes\", \"arguments\": {\"query\": \"Thursday\", \"limit\": 2, \"filter\": {\"folder\": \"home\", \"tags\": []}}}\n</tool_call><|im_end|>\n<|im_start|>user\n<tool_response>\nResult one\n</tool_response>\n<tool_response>\nResult two\n</tool_response><|im_end|>\n<|im_start|>assistant\nBoth were found.<|im_end|>\n",
+   "d_two_sequential_rounds": "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nCompare a.txt and b.txt.<|im_end|>\n<|im_start|>assistant\n<tool_call>\n{\"name\": \"read_file\", \"arguments\": {\"path\": \"a.txt\"}}\n</tool_call><|im_end|>\n<|im_start|>user\n<tool_response>\nAAA\n</tool_response><|im_end|>\n<|im_start|>assistant\n<tool_call>\n{\"name\": \"read_file\", \"arguments\": {\"path\": \"b.txt\"}}\n</tool_call><|im_end|>\n<|im_start|>user\n<tool_response>\nBBB\n</tool_response><|im_end|>\n<|im_start|>assistant\nThey differ.<|im_end|>\n",
+   "e_thinking": "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nWhat is 2 + 2?<|im_end|>\n<|im_start|>assistant\n<think>\nSimple sum.\n</think>\n\n4<|im_end|>\n",
+   "f_text_before_call": "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nWhat changed in notes.txt?<|im_end|>\n<|im_start|>assistant\nLet me look.\n<tool_call>\n{\"name\": \"read_file\", \"arguments\": {\"path\": \"notes.txt\"}}\n</tool_call><|im_end|>\n<|im_start|>user\n<tool_response>\nAAA\n</tool_response><|im_end|>\n<|im_start|>assistant\nNothing.<|im_end|>\n",
+   "g_thinking_then_call": "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nWhat changed in notes.txt?<|im_end|>\n<|im_start|>assistant\n<think>\nI should read it.\n</think>\n\n<tool_call>\n{\"name\": \"read_file\", \"arguments\": {\"path\": \"notes.txt\"}}\n</tool_call><|im_end|>\n<|im_start|>user\n<tool_response>\nAAA\n</tool_response><|im_end|>\n<|im_start|>assistant\n<think>\nNo change.\n</think>\n\nNothing.<|im_end|>\n",
+   "h_thinking_in_history": "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nWhat is 2 + 2?<|im_end|>\n<|im_start|>assistant\n4<|im_end|>\n<|im_start|>user\nAnd 3 + 3?<|im_end|>\n<|im_start|>assistant\n6<|im_end|>\n",
+   "i_argument_types": "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nSet it up.<|im_end|>\n<|im_start|>assistant\n<tool_call>\n{\"name\": \"configure\", \"arguments\": {\"text\": \"line one\\nline \\\"two\\\" é <b>\", \"count\": 3, \"ratio\": 1.5, \"on\": true, \"off\": false, \"none\": null, \"list\": [\"x\", 1], \"map\": {\"b\": 1, \"a\": \"z\"}}}\n</tool_call><|im_end|>\n<|im_start|>user\n<tool_response>\nok\n</tool_response><|im_end|>\n<|im_start|>assistant\nDone.<|im_end|>\n",
+   "j_no_system": "<|im_start|>user\nHello<|im_end|>\n<|im_start|>assistant\nHi there.<|im_end|>\n"
+  },
+  "qwen35": {
+   "a_basic": "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nHello<|im_end|>\n<|im_start|>assistant\nHi there.<|im_end|>\n",
+   "b_one_call": "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nWhat changed in notes.txt?<|im_end|>\n<|im_start|>assistant\n<tool_call>\n<function=read_file>\n<parameter=path>\nnotes.txt\n</parameter>\n</function>\n</tool_call><|im_end|>\n<|im_start|>user\n<tool_response>\nMeeting moved to Thursday.\nBring the Q3 numbers.\n</tool_response><|im_end|>\n<|im_start|>assistant\nThe meeting moved to Thursday.<|im_end|>\n",
+   "c_two_parallel_calls": "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nSearch my notes for both topics.<|im_end|>\n<|im_start|>assistant\n<tool_call>\n<function=search_notes>\n<parameter=query>\nQ3 numbers\n</parameter>\n<parameter=limit>\n5\n</parameter>\n<parameter=filter>\n{\"folder\": \"work\", \"tags\": [\"a\", \"b\"]}\n</parameter>\n</function>\n</tool_call>\n<tool_call>\n<function=search_notes>\n<parameter=query>\nThursday\n</parameter>\n<parameter=limit>\n2\n</parameter>\n<parameter=filter>\n{\"folder\": \"home\", \"tags\": []}\n</parameter>\n</function>\n</tool_call><|im_end|>\n<|im_start|>user\n<tool_response>\nResult one\n</tool_response>\n<tool_response>\nResult two\n</tool_response><|im_end|>\n<|im_start|>assistant\nBoth were found.<|im_end|>\n",
+   "d_two_sequential_rounds": "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nCompare a.txt and b.txt.<|im_end|>\n<|im_start|>assistant\n<tool_call>\n<function=read_file>\n<parameter=path>\na.txt\n</parameter>\n</function>\n</tool_call><|im_end|>\n<|im_start|>user\n<tool_response>\nAAA\n</tool_response><|im_end|>\n<|im_start|>assistant\n<tool_call>\n<function=read_file>\n<parameter=path>\nb.txt\n</parameter>\n</function>\n</tool_call><|im_end|>\n<|im_start|>user\n<tool_response>\nBBB\n</tool_response><|im_end|>\n<|im_start|>assistant\nThey differ.<|im_end|>\n",
+   "e_thinking": "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nWhat is 2 + 2?<|im_end|>\n<|im_start|>assistant\n<think>\nSimple sum.\n</think>\n\n4<|im_end|>\n",
+   "f_text_before_call": "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nWhat changed in notes.txt?<|im_end|>\n<|im_start|>assistant\nLet me look.\n\n<tool_call>\n<function=read_file>\n<parameter=path>\nnotes.txt\n</parameter>\n</function>\n</tool_call><|im_end|>\n<|im_start|>user\n<tool_response>\nAAA\n</tool_response><|im_end|>\n<|im_start|>assistant\nNothing.<|im_end|>\n",
+   "g_thinking_then_call": "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nWhat changed in notes.txt?<|im_end|>\n<|im_start|>assistant\n<think>\nI should read it.\n</think>\n\n<tool_call>\n<function=read_file>\n<parameter=path>\nnotes.txt\n</parameter>\n</function>\n</tool_call><|im_end|>\n<|im_start|>user\n<tool_response>\nAAA\n</tool_response><|im_end|>\n<|im_start|>assistant\n<think>\nNo change.\n</think>\n\nNothing.<|im_end|>\n",
+   "h_thinking_in_history": "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nWhat is 2 + 2?<|im_end|>\n<|im_start|>assistant\n4<|im_end|>\n<|im_start|>user\nAnd 3 + 3?<|im_end|>\n<|im_start|>assistant\n6<|im_end|>\n",
+   "i_argument_types": "<|im_start|>system\nYou are a helpful assistant.<|im_end|>\n<|im_start|>user\nSet it up.<|im_end|>\n<|im_start|>assistant\n<tool_call>\n<function=configure>\n<parameter=text>\nline one\nline \"two\" é <b>\n</parameter>\n<parameter=count>\n3\n</parameter>\n<parameter=ratio>\n1.5\n</parameter>\n<parameter=on>\nTrue\n</parameter>\n<parameter=off>\nFalse\n</parameter>\n<parameter=none>\nNone\n</parameter>\n<parameter=list>\n[\"x\", 1]\n</parameter>\n<parameter=map>\n{\"b\": 1, \"a\": \"z\"}\n</parameter>\n</function>\n</tool_call><|im_end|>\n<|im_start|>user\n<tool_response>\nok\n</tool_response><|im_end|>\n<|im_start|>assistant\nDone.<|im_end|>\n",
+   "j_no_system": "<|im_start|>user\nHello<|im_end|>\n<|im_start|>assistant\nHi there.<|im_end|>\n"
+  },
+  "llama3": {
+   "a_basic": "<|begin_of_text|><|start_header_id|>system<|end_header_id|>\n\nYou are a helpful assistant.<|eot_id|><|start_header_id|>user<|end_header_id|>\n\nHello<|eot_id|><|start_header_id|>assistant<|end_header_id|>\n\nHi there.<|eot_id|>",
+   "b_one_call": "<|begin_of_text|><|start_header_id|>system<|end_header_id|>\n\nYou are a helpful assistant.<|eot_id|><|start_header_id|>user<|end_header_id|>\n\nWhat changed in notes.txt?<|eot_id|><|start_header_id|>assistant<|end_header_id|>\n\n{\"name\": \"read_file\", \"parameters\": {\"path\": \"notes.txt\"}}<|eot_id|><|start_header_id|>ipython<|end_header_id|>\n\nMeeting moved to Thursday.\nBring the Q3 numbers.<|eot_id|><|start_header_id|>assistant<|end_header_id|>\n\nThe meeting moved to Thursday.<|eot_id|>",
+   "c_two_parallel_calls": "<|begin_of_text|><|start_header_id|>system<|end_header_id|>\n\nYou are a helpful assistant.<|eot_id|><|start_header_id|>user<|end_header_id|>\n\nSearch my notes for both topics.<|eot_id|><|start_header_id|>assistant<|end_header_id|>\n\n{\"name\": \"search_notes\", \"parameters\": {\"query\": \"Q3 numbers\", \"limit\": 5, \"filter\": {\"folder\": \"work\", \"tags\": [\"a\", \"b\"]}}}<|eot_id|><|start_header_id|>assistant<|end_header_id|>\n\n{\"name\": \"search_notes\", \"parameters\": {\"query\": \"Thursday\", \"limit\": 2, \"filter\": {\"folder\": \"home\", \"tags\": []}}}<|eot_id|><|start_header_id|>ipython<|end_header_id|>\n\nResult one<|eot_id|><|start_header_id|>ipython<|end_header_id|>\n\nResult two<|eot_id|><|start_header_id|>assistant<|end_header_id|>\n\nBoth were found.<|eot_id|>",
+   "d_two_sequential_rounds": "<|begin_of_text|><|start_header_id|>system<|end_header_id|>\n\nYou are a helpful assistant.<|eot_id|><|start_header_id|>user<|end_header_id|>\n\nCompare a.txt and b.txt.<|eot_id|><|start_header_id|>assistant<|end_header_id|>\n\n{\"name\": \"read_file\", \"parameters\": {\"path\": \"a.txt\"}}<|eot_id|><|start_header_id|>ipython<|end_header_id|>\n\nAAA<|eot_id|><|start_header_id|>assistant<|end_header_id|>\n\n{\"name\": \"read_file\", \"parameters\": {\"path\": \"b.txt\"}}<|eot_id|><|start_header_id|>ipython<|end_header_id|>\n\nBBB<|eot_id|><|start_header_id|>assistant<|end_header_id|>\n\nThey differ.<|eot_id|>",
+   "e_thinking": "<|begin_of_text|><|start_header_id|>system<|end_header_id|>\n\nYou are a helpful assistant.<|eot_id|><|start_header_id|>user<|end_header_id|>\n\nWhat is 2 + 2?<|eot_id|><|start_header_id|>assistant<|end_header_id|>\n\n4<|eot_id|>",
+   "f_text_before_call": "<|begin_of_text|><|start_header_id|>system<|end_header_id|>\n\nYou are a helpful assistant.<|eot_id|><|start_header_id|>user<|end_header_id|>\n\nWhat changed in notes.txt?<|eot_id|><|start_header_id|>assistant<|end_header_id|>\n\nLet me look.{\"name\": \"read_file\", \"parameters\": {\"path\": \"notes.txt\"}}<|eot_id|><|start_header_id|>ipython<|end_header_id|>\n\nAAA<|eot_id|><|start_header_id|>assistant<|end_header_id|>\n\nNothing.<|eot_id|>",
+   "g_thinking_then_call": "<|begin_of_text|><|start_header_id|>system<|end_header_id|>\n\nYou are a helpful assistant.<|eot_id|><|start_header_id|>user<|end_header_id|>\n\nWhat changed in notes.txt?<|eot_id|><|start_header_id|>assistant<|end_header_id|>\n\n{\"name\": \"read_file\", \"parameters\": {\"path\": \"notes.txt\"}}<|eot_id|><|start_header_id|>ipython<|end_header_id|>\n\nAAA<|eot_id|><|start_header_id|>assistant<|end_header_id|>\n\nNothing.<|eot_id|>",
+   "h_thinking_in_history": "<|begin_of_text|><|start_header_id|>system<|end_header_id|>\n\nYou are a helpful assistant.<|eot_id|><|start_header_id|>user<|end_header_id|>\n\nWhat is 2 + 2?<|eot_id|><|start_header_id|>assistant<|end_header_id|>\n\n4<|eot_id|><|start_header_id|>user<|end_header_id|>\n\nAnd 3 + 3?<|eot_id|><|start_header_id|>assistant<|end_header_id|>\n\n6<|eot_id|>",
+   "i_argument_types": "<|begin_of_text|><|start_header_id|>system<|end_header_id|>\n\nYou are a helpful assistant.<|eot_id|><|start_header_id|>user<|end_header_id|>\n\nSet it up.<|eot_id|><|start_header_id|>assistant<|end_header_id|>\n\n{\"name\": \"configure\", \"parameters\": {\"text\": \"line one\\nline \\\"two\\\" é <b>\", \"count\": 3, \"ratio\": 1.5, \"on\": true, \"off\": false, \"none\": null, \"list\": [\"x\", 1], \"map\": {\"b\": 1, \"a\": \"z\"}}}<|eot_id|><|start_header_id|>ipython<|end_header_id|>\n\nok<|eot_id|><|start_header_id|>assistant<|end_header_id|>\n\nDone.<|eot_id|>",
+   "j_no_system": "<|begin_of_text|><|start_header_id|>user<|end_header_id|>\n\nHello<|eot_id|><|start_header_id|>assistant<|end_header_id|>\n\nHi there.<|eot_id|>"
+  },
+  "mistral": {
+   "a_basic": "<s>[SYSTEM_PROMPT]You are a helpful assistant.[/SYSTEM_PROMPT][INST]Hello[/INST]Hi there.</s>",
+   "b_one_call": "<s>[SYSTEM_PROMPT]You are a helpful assistant.[/SYSTEM_PROMPT][INST]What changed in notes.txt?[/INST][TOOL_CALLS]read_file[CALL_ID]call00001[ARGS]{\"path\": \"notes.txt\"}</s>[TOOL_RESULTS]call00001[TOOL_CONTENT]Meeting moved to Thursday.\nBring the Q3 numbers.[/TOOL_RESULTS]The meeting moved to Thursday.</s>",
+   "c_two_parallel_calls": "<s>[SYSTEM_PROMPT]You are a helpful assistant.[/SYSTEM_PROMPT][INST]Search my notes for both topics.[/INST][TOOL_CALLS]search_notes[CALL_ID]call00001[ARGS]{\"query\": \"Q3 numbers\", \"limit\": 5, \"filter\": {\"folder\": \"work\", \"tags\": [\"a\", \"b\"]}}[TOOL_CALLS]search_notes[CALL_ID]call00002[ARGS]{\"query\": \"Thursday\", \"limit\": 2, \"filter\": {\"folder\": \"home\", \"tags\": []}}</s>[TOOL_RESULTS]call00001[TOOL_CONTENT]Result one[/TOOL_RESULTS][TOOL_RESULTS]call00002[TOOL_CONTENT]Result two[/TOOL_RESULTS]Both were found.</s>",
+   "d_two_sequential_rounds": "<s>[SYSTEM_PROMPT]You are a helpful assistant.[/SYSTEM_PROMPT][INST]Compare a.txt and b.txt.[/INST][TOOL_CALLS]read_file[CALL_ID]call00001[ARGS]{\"path\": \"a.txt\"}</s>[TOOL_RESULTS]call00001[TOOL_CONTENT]AAA[/TOOL_RESULTS][TOOL_CALLS]read_file[CALL_ID]call00002[ARGS]{\"path\": \"b.txt\"}</s>[TOOL_RESULTS]call00002[TOOL_CONTENT]BBB[/TOOL_RESULTS]They differ.</s>",
+   "e_thinking": "<s>[SYSTEM_PROMPT]You are a helpful assistant.[/SYSTEM_PROMPT][INST]What is 2 + 2?[/INST]4</s>",
+   "f_text_before_call": "<s>[SYSTEM_PROMPT]You are a helpful assistant.[/SYSTEM_PROMPT][INST]What changed in notes.txt?[/INST]Let me look.[TOOL_CALLS]read_file[CALL_ID]call00001[ARGS]{\"path\": \"notes.txt\"}</s>[TOOL_RESULTS]call00001[TOOL_CONTENT]AAA[/TOOL_RESULTS]Nothing.</s>",
+   "g_thinking_then_call": "<s>[SYSTEM_PROMPT]You are a helpful assistant.[/SYSTEM_PROMPT][INST]What changed in notes.txt?[/INST][TOOL_CALLS]read_file[CALL_ID]call00001[ARGS]{\"path\": \"notes.txt\"}</s>[TOOL_RESULTS]call00001[TOOL_CONTENT]AAA[/TOOL_RESULTS]Nothing.</s>",
+   "h_thinking_in_history": "<s>[SYSTEM_PROMPT]You are a helpful assistant.[/SYSTEM_PROMPT][INST]What is 2 + 2?[/INST]4</s>[INST]And 3 + 3?[/INST]6</s>",
+   "i_argument_types": "<s>[SYSTEM_PROMPT]You are a helpful assistant.[/SYSTEM_PROMPT][INST]Set it up.[/INST][TOOL_CALLS]configure[CALL_ID]call00001[ARGS]{\"text\": \"line one\\nline \\\"two\\\" é <b>\", \"count\": 3, \"ratio\": 1.5, \"on\": true, \"off\": false, \"none\": null, \"list\": [\"x\", 1], \"map\": {\"b\": 1, \"a\": \"z\"}}</s>[TOOL_RESULTS]call00001[TOOL_CONTENT]ok[/TOOL_RESULTS]Done.</s>",
+   "j_no_system": "<s>[INST]Hello[/INST]Hi there.</s>"
+  },
+  "gptoss": {
+   "a_basic": "<|start|>system<|message|>You are a helpful assistant.<|end|><|start|>user<|message|>Hello<|end|><|start|>assistant<|channel|>final<|message|>Hi there.<|end|>",
+   "b_one_call": "<|start|>system<|message|>You are a helpful assistant.<|end|><|start|>user<|message|>What changed in notes.txt?<|end|><|start|>assistant to=functions.read_file<|channel|>commentary json<|message|>{\"path\": \"notes.txt\"}<|call|><|start|>functions.read_file to=assistant<|channel|>commentary<|message|>Meeting moved to Thursday.\nBring the Q3 numbers.<|end|><|start|>assistant<|channel|>final<|message|>The meeting moved to Thursday.<|end|>",
+   "c_two_parallel_calls": "<|start|>system<|message|>You are a helpful assistant.<|end|><|start|>user<|message|>Search my notes for both topics.<|end|><|start|>assistant to=functions.search_notes<|channel|>commentary json<|message|>{\"query\": \"Q3 numbers\", \"limit\": 5, \"filter\": {\"folder\": \"work\", \"tags\": [\"a\", \"b\"]}}<|call|><|start|>assistant to=functions.search_notes<|channel|>commentary json<|message|>{\"query\": \"Thursday\", \"limit\": 2, \"filter\": {\"folder\": \"home\", \"tags\": []}}<|call|><|start|>functions.search_notes to=assistant<|channel|>commentary<|message|>Result one<|end|><|start|>functions.search_notes to=assistant<|channel|>commentary<|message|>Result two<|end|><|start|>assistant<|channel|>final<|message|>Both were found.<|end|>",
+   "d_two_sequential_rounds": "<|start|>system<|message|>You are a helpful assistant.<|end|><|start|>user<|message|>Compare a.txt and b.txt.<|end|><|start|>assistant to=functions.read_file<|channel|>commentary json<|message|>{\"path\": \"a.txt\"}<|call|><|start|>functions.read_file to=assistant<|channel|>commentary<|message|>AAA<|end|><|start|>assistant to=functions.read_file<|channel|>commentary json<|message|>{\"path\": \"b.txt\"}<|call|><|start|>functions.read_file to=assistant<|channel|>commentary<|message|>BBB<|end|><|start|>assistant<|channel|>final<|message|>They differ.<|end|>",
+   "e_thinking": "<|start|>system<|message|>You are a helpful assistant.<|end|><|start|>user<|message|>What is 2 + 2?<|end|><|start|>assistant<|channel|>analysis<|message|>Simple sum.<|end|><|start|>assistant<|channel|>final<|message|>4<|end|>",
+   "f_text_before_call": "<|start|>system<|message|>You are a helpful assistant.<|end|><|start|>user<|message|>What changed in notes.txt?<|end|><|start|>assistant<|channel|>commentary<|message|>Let me look.<|end|><|start|>assistant to=functions.read_file<|channel|>commentary json<|message|>{\"path\": \"notes.txt\"}<|call|><|start|>functions.read_file to=assistant<|channel|>commentary<|message|>AAA<|end|><|start|>assistant<|channel|>final<|message|>Nothing.<|end|>",
+   "g_thinking_then_call": "<|start|>system<|message|>You are a helpful assistant.<|end|><|start|>user<|message|>What changed in notes.txt?<|end|><|start|>assistant<|channel|>analysis<|message|>I should read it.<|end|><|start|>assistant to=functions.read_file<|channel|>commentary json<|message|>{\"path\": \"notes.txt\"}<|call|><|start|>functions.read_file to=assistant<|channel|>commentary<|message|>AAA<|end|><|start|>assistant<|channel|>analysis<|message|>No change.<|end|><|start|>assistant<|channel|>final<|message|>Nothing.<|end|>",
+   "h_thinking_in_history": "<|start|>system<|message|>You are a helpful assistant.<|end|><|start|>user<|message|>What is 2 + 2?<|end|><|start|>assistant<|channel|>final<|message|>4<|end|><|start|>user<|message|>And 3 + 3?<|end|><|start|>assistant<|channel|>final<|message|>6<|end|>",
+   "i_argument_types": "<|start|>system<|message|>You are a helpful assistant.<|end|><|start|>user<|message|>Set it up.<|end|><|start|>assistant to=functions.configure<|channel|>commentary json<|message|>{\"text\": \"line one\\nline \\\"two\\\" é <b>\", \"count\": 3, \"ratio\": 1.5, \"on\": true, \"off\": false, \"none\": null, \"list\": [\"x\", 1], \"map\": {\"b\": 1, \"a\": \"z\"}}<|call|><|start|>functions.configure to=assistant<|channel|>commentary<|message|>ok<|end|><|start|>assistant<|channel|>final<|message|>Done.<|end|>",
+   "j_no_system": "<|start|>user<|message|>Hello<|end|><|start|>assistant<|channel|>final<|message|>Hi there.<|end|>"
+  },
+  "gemma3": {
+   "a_basic": "<bos><start_of_turn>user\nYou are a helpful assistant.\n\nHello<end_of_turn>\n<start_of_turn>model\nHi there.<end_of_turn>\n",
+   "e_thinking": "<bos><start_of_turn>user\nYou are a helpful assistant.\n\nWhat is 2 + 2?<end_of_turn>\n<start_of_turn>model\n4<end_of_turn>\n",
+   "h_thinking_in_history": "<bos><start_of_turn>user\nYou are a helpful assistant.\n\nWhat is 2 + 2?<end_of_turn>\n<start_of_turn>model\n4<end_of_turn>\n<start_of_turn>user\nAnd 3 + 3?<end_of_turn>\n<start_of_turn>model\n6<end_of_turn>\n",
+   "j_no_system": "<bos><start_of_turn>user\nHello<end_of_turn>\n<start_of_turn>model\nHi there.<end_of_turn>\n"
+  },
+  "gemma4": {
+   "a_basic": "<bos><|turn>system\nYou are a helpful assistant.<turn|>\n<|turn>user\nHello<turn|>\n<|turn>model\nHi there.<turn|>\n",
+   "b_one_call": "<bos><|turn>system\nYou are a helpful assistant.<turn|>\n<|turn>user\nWhat changed in notes.txt?<turn|>\n<|turn>model\n<|tool_call>call:read_file{path:<|\"|>notes.txt<|\"|>}<tool_call|><|tool_response>response:read_file{value:<|\"|>Meeting moved to Thursday.\nBring the Q3 numbers.<|\"|>}<tool_response|>The meeting moved to Thursday.<turn|>\n",
+   "c_two_parallel_calls": "<bos><|turn>system\nYou are a helpful assistant.<turn|>\n<|turn>user\nSearch my notes for both topics.<turn|>\n<|turn>model\n<|tool_call>call:search_notes{filter:{folder:<|\"|>work<|\"|>,tags:[<|\"|>a<|\"|>,<|\"|>b<|\"|>]},limit:5,query:<|\"|>Q3 numbers<|\"|>}<tool_call|><|tool_call>call:search_notes{filter:{folder:<|\"|>home<|\"|>,tags:[]},limit:2,query:<|\"|>Thursday<|\"|>}<tool_call|><|tool_response>response:search_notes{value:<|\"|>Result one<|\"|>}<tool_response|><|tool_response>response:search_notes{value:<|\"|>Result two<|\"|>}<tool_response|>Both were found.<turn|>\n",
+   "d_two_sequential_rounds": "<bos><|turn>system\nYou are a helpful assistant.<turn|>\n<|turn>user\nCompare a.txt and b.txt.<turn|>\n<|turn>model\n<|tool_call>call:read_file{path:<|\"|>a.txt<|\"|>}<tool_call|><|tool_response>response:read_file{value:<|\"|>AAA<|\"|>}<tool_response|><|tool_call>call:read_file{path:<|\"|>b.txt<|\"|>}<tool_call|><|tool_response>response:read_file{value:<|\"|>BBB<|\"|>}<tool_response|>They differ.<turn|>\n",
+   "e_thinking": "<bos><|turn>system\nYou are a helpful assistant.<turn|>\n<|turn>user\nWhat is 2 + 2?<turn|>\n<|turn>model\n<|channel>thought\nSimple sum.\n<channel|>4<turn|>\n",
+   "f_text_before_call": "<bos><|turn>system\nYou are a helpful assistant.<turn|>\n<|turn>user\nWhat changed in notes.txt?<turn|>\n<|turn>model\nLet me look.<|tool_call>call:read_file{path:<|\"|>notes.txt<|\"|>}<tool_call|><|tool_response>response:read_file{value:<|\"|>AAA<|\"|>}<tool_response|>Nothing.<turn|>\n",
+   "g_thinking_then_call": "<bos><|turn>system\nYou are a helpful assistant.<turn|>\n<|turn>user\nWhat changed in notes.txt?<turn|>\n<|turn>model\n<|channel>thought\nI should read it.\n<channel|><|tool_call>call:read_file{path:<|\"|>notes.txt<|\"|>}<tool_call|><|tool_response>response:read_file{value:<|\"|>AAA<|\"|>}<tool_response|><|channel>thought\nNo change.\n<channel|>Nothing.<turn|>\n",
+   "h_thinking_in_history": "<bos><|turn>system\nYou are a helpful assistant.<turn|>\n<|turn>user\nWhat is 2 + 2?<turn|>\n<|turn>model\n4<turn|>\n<|turn>user\nAnd 3 + 3?<turn|>\n<|turn>model\n6<turn|>\n",
+   "i_argument_types": "<bos><|turn>system\nYou are a helpful assistant.<turn|>\n<|turn>user\nSet it up.<turn|>\n<|turn>model\n<|tool_call>call:configure{count:3,list:[<|\"|>x<|\"|>,1],map:{a:<|\"|>z<|\"|>,b:1},none:null,off:false,on:true,ratio:1.5,text:<|\"|>line one\nline \"two\" é <b><|\"|>}<tool_call|><|tool_response>response:configure{value:<|\"|>ok<|\"|>}<tool_response|>Done.<turn|>\n",
+   "j_no_system": "<bos><|turn>user\nHello<turn|>\n<|turn>model\nHi there.<turn|>\n"
+  },
+  "deepseek": {
+   "a_basic": "<｜begin▁of▁sentence｜>You are a helpful assistant.<｜User｜>Hello<｜Assistant｜></think>Hi there.<｜end▁of▁sentence｜>",
+   "b_one_call": "<｜begin▁of▁sentence｜>You are a helpful assistant.<｜User｜>What changed in notes.txt?<｜Assistant｜></think><｜tool▁calls▁begin｜><｜tool▁call▁begin｜>read_file<｜tool▁sep｜>{\"path\": \"notes.txt\"}<｜tool▁call▁end｜><｜tool▁calls▁end｜><｜end▁of▁sentence｜><｜tool▁output▁begin｜>Meeting moved to Thursday.\nBring the Q3 numbers.<｜tool▁output▁end｜>The meeting moved to Thursday.<｜end▁of▁sentence｜>",
+   "c_two_parallel_calls": "<｜begin▁of▁sentence｜>You are a helpful assistant.<｜User｜>Search my notes for both topics.<｜Assistant｜></think><｜tool▁calls▁begin｜><｜tool▁call▁begin｜>search_notes<｜tool▁sep｜>{\"query\": \"Q3 numbers\", \"limit\": 5, \"filter\": {\"folder\": \"work\", \"tags\": [\"a\", \"b\"]}}<｜tool▁call▁end｜><｜tool▁call▁begin｜>search_notes<｜tool▁sep｜>{\"query\": \"Thursday\", \"limit\": 2, \"filter\": {\"folder\": \"home\", \"tags\": []}}<｜tool▁call▁end｜><｜tool▁calls▁end｜><｜end▁of▁sentence｜><｜tool▁output▁begin｜>Result one<｜tool▁output▁end｜><｜tool▁output▁begin｜>Result two<｜tool▁output▁end｜>Both were found.<｜end▁of▁sentence｜>",
+   "d_two_sequential_rounds": "<｜begin▁of▁sentence｜>You are a helpful assistant.<｜User｜>Compare a.txt and b.txt.<｜Assistant｜></think><｜tool▁calls▁begin｜><｜tool▁call▁begin｜>read_file<｜tool▁sep｜>{\"path\": \"a.txt\"}<｜tool▁call▁end｜><｜tool▁calls▁end｜><｜end▁of▁sentence｜><｜tool▁output▁begin｜>AAA<｜tool▁output▁end｜><｜tool▁calls▁begin｜><｜tool▁call▁begin｜>read_file<｜tool▁sep｜>{\"path\": \"b.txt\"}<｜tool▁call▁end｜><｜tool▁calls▁end｜><｜end▁of▁sentence｜><｜tool▁output▁begin｜>BBB<｜tool▁output▁end｜>They differ.<｜end▁of▁sentence｜>",
+   "e_thinking": "<｜begin▁of▁sentence｜>You are a helpful assistant.<｜User｜>What is 2 + 2?<｜Assistant｜><think>Simple sum.</think>4<｜end▁of▁sentence｜>",
+   "f_text_before_call": "<｜begin▁of▁sentence｜>You are a helpful assistant.<｜User｜>What changed in notes.txt?<｜Assistant｜></think>Let me look.<｜tool▁calls▁begin｜><｜tool▁call▁begin｜>read_file<｜tool▁sep｜>{\"path\": \"notes.txt\"}<｜tool▁call▁end｜><｜tool▁calls▁end｜><｜end▁of▁sentence｜><｜tool▁output▁begin｜>AAA<｜tool▁output▁end｜>Nothing.<｜end▁of▁sentence｜>",
+   "g_thinking_then_call": "<｜begin▁of▁sentence｜>You are a helpful assistant.<｜User｜>What changed in notes.txt?<｜Assistant｜><think>I should read it.</think><｜tool▁calls▁begin｜><｜tool▁call▁begin｜>read_file<｜tool▁sep｜>{\"path\": \"notes.txt\"}<｜tool▁call▁end｜><｜tool▁calls▁end｜><｜end▁of▁sentence｜><｜tool▁output▁begin｜>AAA<｜tool▁output▁end｜><think>No change.</think>Nothing.<｜end▁of▁sentence｜>",
+   "h_thinking_in_history": "<｜begin▁of▁sentence｜>You are a helpful assistant.<｜User｜>What is 2 + 2?<｜Assistant｜></think>4<｜end▁of▁sentence｜><｜User｜>And 3 + 3?<｜Assistant｜></think>6<｜end▁of▁sentence｜>",
+   "i_argument_types": "<｜begin▁of▁sentence｜>You are a helpful assistant.<｜User｜>Set it up.<｜Assistant｜></think><｜tool▁calls▁begin｜><｜tool▁call▁begin｜>configure<｜tool▁sep｜>{\"text\": \"line one\\nline \\\"two\\\" é <b>\", \"count\": 3, \"ratio\": 1.5, \"on\": true, \"off\": false, \"none\": null, \"list\": [\"x\", 1], \"map\": {\"b\": 1, \"a\": \"z\"}}<｜tool▁call▁end｜><｜tool▁calls▁end｜><｜end▁of▁sentence｜><｜tool▁output▁begin｜>ok<｜tool▁output▁end｜>Done.<｜end▁of▁sentence｜>",
+   "j_no_system": "<｜begin▁of▁sentence｜><｜User｜>Hello<｜Assistant｜></think>Hi there.<｜end▁of▁sentence｜>"
+  },
+  "glm": {
+   "a_basic": "[gMASK]<sop><|system|>\nYou are a helpful assistant.<|user|>\nHello<|assistant|>\n<think></think>\nHi there.",
+   "b_one_call": "[gMASK]<sop><|system|>\nYou are a helpful assistant.<|user|>\nWhat changed in notes.txt?<|assistant|>\n<think></think>\n<tool_call>read_file\n<arg_key>path</arg_key>\n<arg_value>notes.txt</arg_value>\n</tool_call><|observation|>\n<tool_response>\nMeeting moved to Thursday.\nBring the Q3 numbers.\n</tool_response><|assistant|>\n<think></think>\nThe meeting moved to Thursday.",
+   "c_two_parallel_calls": "[gMASK]<sop><|system|>\nYou are a helpful assistant.<|user|>\nSearch my notes for both topics.<|assistant|>\n<think></think>\n<tool_call>search_notes\n<arg_key>query</arg_key>\n<arg_value>Q3 numbers</arg_value>\n<arg_key>limit</arg_key>\n<arg_value>5</arg_value>\n<arg_key>filter</arg_key>\n<arg_value>{\"folder\": \"work\", \"tags\": [\"a\", \"b\"]}</arg_value>\n</tool_call>\n<tool_call>search_notes\n<arg_key>query</arg_key>\n<arg_value>Thursday</arg_value>\n<arg_key>limit</arg_key>\n<arg_value>2</arg_value>\n<arg_key>filter</arg_key>\n<arg_value>{\"folder\": \"home\", \"tags\": []}</arg_value>\n</tool_call><|observation|>\n<tool_response>\nResult one\n</tool_response>\n<tool_response>\nResult two\n</tool_response><|assistant|>\n<think></think>\nBoth were found.",
+   "d_two_sequential_rounds": "[gMASK]<sop><|system|>\nYou are a helpful assistant.<|user|>\nCompare a.txt and b.txt.<|assistant|>\n<think></think>\n<tool_call>read_file\n<arg_key>path</arg_key>\n<arg_value>a.txt</arg_value>\n</tool_call><|observation|>\n<tool_response>\nAAA\n</tool_response><|assistant|>\n<think></think>\n<tool_call>read_file\n<arg_key>path</arg_key>\n<arg_value>b.txt</arg_value>\n</tool_call><|observation|>\n<tool_response>\nBBB\n</tool_response><|assistant|>\n<think></think>\nThey differ.",
+   "e_thinking": "[gMASK]<sop><|system|>\nYou are a helpful assistant.<|user|>\nWhat is 2 + 2?<|assistant|>\n<think>Simple sum.</think>\n4",
+   "f_text_before_call": "[gMASK]<sop><|system|>\nYou are a helpful assistant.<|user|>\nWhat changed in notes.txt?<|assistant|>\n<think></think>\nLet me look.\n<tool_call>read_file\n<arg_key>path</arg_key>\n<arg_value>notes.txt</arg_value>\n</tool_call><|observation|>\n<tool_response>\nAAA\n</tool_response><|assistant|>\n<think></think>\nNothing.",
+   "g_thinking_then_call": "[gMASK]<sop><|system|>\nYou are a helpful assistant.<|user|>\nWhat changed in notes.txt?<|assistant|>\n<think>I should read it.</think>\n<tool_call>read_file\n<arg_key>path</arg_key>\n<arg_value>notes.txt</arg_value>\n</tool_call><|observation|>\n<tool_response>\nAAA\n</tool_response><|assistant|>\n<think>No change.</think>\nNothing.",
+   "h_thinking_in_history": "[gMASK]<sop><|system|>\nYou are a helpful assistant.<|user|>\nWhat is 2 + 2?<|assistant|>\n<think></think>\n4<|user|>\nAnd 3 + 3?<|assistant|>\n<think></think>\n6",
+   "i_argument_types": "[gMASK]<sop><|system|>\nYou are a helpful assistant.<|user|>\nSet it up.<|assistant|>\n<think></think>\n<tool_call>configure\n<arg_key>text</arg_key>\n<arg_value>line one\nline \"two\" é <b></arg_value>\n<arg_key>count</arg_key>\n<arg_value>3</arg_value>\n<arg_key>ratio</arg_key>\n<arg_value>1.5</arg_value>\n<arg_key>on</arg_key>\n<arg_value>true</arg_value>\n<arg_key>off</arg_key>\n<arg_value>false</arg_value>\n<arg_key>none</arg_key>\n<arg_value>null</arg_value>\n<arg_key>list</arg_key>\n<arg_value>[\"x\", 1]</arg_value>\n<arg_key>map</arg_key>\n<arg_value>{\"b\": 1, \"a\": \"z\"}</arg_value>\n</tool_call><|observation|>\n<tool_response>\nok\n</tool_response><|assistant|>\n<think></think>\nDone.",
+   "j_no_system": "[gMASK]<sop><|user|>\nHello<|assistant|>\n<think></think>\nHi there."
+  },
+  "kimi": {
+   "a_basic": "<|im_system|>system<|im_middle|>You are a helpful assistant.<|im_end|><|im_user|>user<|im_middle|>Hello<|im_end|><|im_assistant|>assistant<|im_middle|>Hi there.<|im_end|>",
+   "b_one_call": "<|im_system|>system<|im_middle|>You are a helpful assistant.<|im_end|><|im_user|>user<|im_middle|>What changed in notes.txt?<|im_end|><|im_assistant|>assistant<|im_middle|><|tool_calls_section_begin|><|tool_call_begin|>functions.read_file:0<|tool_call_argument_begin|>{\"path\": \"notes.txt\"}<|tool_call_end|><|tool_calls_section_end|><|im_end|><|im_system|>read_file<|im_middle|>## Return of functions.read_file:0\nMeeting moved to Thursday.\nBring the Q3 numbers.<|im_end|><|im_assistant|>assistant<|im_middle|>The meeting moved to Thursday.<|im_end|>",
+   "c_two_parallel_calls": "<|im_system|>system<|im_middle|>You are a helpful assistant.<|im_end|><|im_user|>user<|im_middle|>Search my notes for both topics.<|im_end|><|im_assistant|>assistant<|im_middle|><|tool_calls_section_begin|><|tool_call_begin|>functions.search_notes:0<|tool_call_argument_begin|>{\"query\": \"Q3 numbers\", \"limit\": 5, \"filter\": {\"folder\": \"work\", \"tags\": [\"a\", \"b\"]}}<|tool_call_end|><|tool_call_begin|>functions.search_notes:1<|tool_call_argument_begin|>{\"query\": \"Thursday\", \"limit\": 2, \"filter\": {\"folder\": \"home\", \"tags\": []}}<|tool_call_end|><|tool_calls_section_end|><|im_end|><|im_system|>search_notes<|im_middle|>## Return of functions.search_notes:0\nResult one<|im_end|><|im_system|>search_notes<|im_middle|>## Return of functions.search_notes:1\nResult two<|im_end|><|im_assistant|>assistant<|im_middle|>Both were found.<|im_end|>",
+   "d_two_sequential_rounds": "<|im_system|>system<|im_middle|>You are a helpful assistant.<|im_end|><|im_user|>user<|im_middle|>Compare a.txt and b.txt.<|im_end|><|im_assistant|>assistant<|im_middle|><|tool_calls_section_begin|><|tool_call_begin|>functions.read_file:0<|tool_call_argument_begin|>{\"path\": \"a.txt\"}<|tool_call_end|><|tool_calls_section_end|><|im_end|><|im_system|>read_file<|im_middle|>## Return of functions.read_file:0\nAAA<|im_end|><|im_assistant|>assistant<|im_middle|><|tool_calls_section_begin|><|tool_call_begin|>functions.read_file:1<|tool_call_argument_begin|>{\"path\": \"b.txt\"}<|tool_call_end|><|tool_calls_section_end|><|im_end|><|im_system|>read_file<|im_middle|>## Return of functions.read_file:1\nBBB<|im_end|><|im_assistant|>assistant<|im_middle|>They differ.<|im_end|>",
+   "e_thinking": "<|im_system|>system<|im_middle|>You are a helpful assistant.<|im_end|><|im_user|>user<|im_middle|>What is 2 + 2?<|im_end|><|im_assistant|>assistant<|im_middle|>4<|im_end|>",
+   "f_text_before_call": "<|im_system|>system<|im_middle|>You are a helpful assistant.<|im_end|><|im_user|>user<|im_middle|>What changed in notes.txt?<|im_end|><|im_assistant|>assistant<|im_middle|>Let me look.<|tool_calls_section_begin|><|tool_call_begin|>functions.read_file:0<|tool_call_argument_begin|>{\"path\": \"notes.txt\"}<|tool_call_end|><|tool_calls_section_end|><|im_end|><|im_system|>read_file<|im_middle|>## Return of functions.read_file:0\nAAA<|im_end|><|im_assistant|>assistant<|im_middle|>Nothing.<|im_end|>",
+   "g_thinking_then_call": "<|im_system|>system<|im_middle|>You are a helpful assistant.<|im_end|><|im_user|>user<|im_middle|>What changed in notes.txt?<|im_end|><|im_assistant|>assistant<|im_middle|><|tool_calls_section_begin|><|tool_call_begin|>functions.read_file:0<|tool_call_argument_begin|>{\"path\": \"notes.txt\"}<|tool_call_end|><|tool_calls_section_end|><|im_end|><|im_system|>read_file<|im_middle|>## Return of functions.read_file:0\nAAA<|im_end|><|im_assistant|>assistant<|im_middle|>Nothing.<|im_end|>",
+   "h_thinking_in_history": "<|im_system|>system<|im_middle|>You are a helpful assistant.<|im_end|><|im_user|>user<|im_middle|>What is 2 + 2?<|im_end|><|im_assistant|>assistant<|im_middle|>4<|im_end|><|im_user|>user<|im_middle|>And 3 + 3?<|im_end|><|im_assistant|>assistant<|im_middle|>6<|im_end|>",
+   "i_argument_types": "<|im_system|>system<|im_middle|>You are a helpful assistant.<|im_end|><|im_user|>user<|im_middle|>Set it up.<|im_end|><|im_assistant|>assistant<|im_middle|><|tool_calls_section_begin|><|tool_call_begin|>functions.configure:0<|tool_call_argument_begin|>{\"text\": \"line one\\nline \\\"two\\\" é <b>\", \"count\": 3, \"ratio\": 1.5, \"on\": true, \"off\": false, \"none\": null, \"list\": [\"x\", 1], \"map\": {\"b\": 1, \"a\": \"z\"}}<|tool_call_end|><|tool_calls_section_end|><|im_end|><|im_system|>configure<|im_middle|>## Return of functions.configure:0\nok<|im_end|><|im_assistant|>assistant<|im_middle|>Done.<|im_end|>",
+   "j_no_system": "<|im_user|>user<|im_middle|>Hello<|im_end|><|im_assistant|>assistant<|im_middle|>Hi there.<|im_end|>"
+  },
+  "minimax": {
+   "a_basic": "]~!b[]~b]system\nYou are a helpful assistant.[e~[\n]~b]user\nHello[e~[\n]~b]ai\nHi there.[e~[\n",
+   "b_one_call": "]~!b[]~b]system\nYou are a helpful assistant.[e~[\n]~b]user\nWhat changed in notes.txt?[e~[\n]~b]ai\n\n<minimax:tool_call>\n<invoke name=\"read_file\">\n<parameter name=\"path\">notes.txt</parameter>\n</invoke>\n</minimax:tool_call>[e~[\n]~b]tool\n<response>Meeting moved to Thursday.\nBring the Q3 numbers.</response>[e~[\n]~b]ai\nThe meeting moved to Thursday.[e~[\n",
+   "c_two_parallel_calls": "]~!b[]~b]system\nYou are a helpful assistant.[e~[\n]~b]user\nSearch my notes for both topics.[e~[\n]~b]ai\n\n<minimax:tool_call>\n<invoke name=\"search_notes\">\n<parameter name=\"query\">Q3 numbers</parameter>\n<parameter name=\"limit\">5</parameter>\n<parameter name=\"filter\">{\"folder\": \"work\", \"tags\": [\"a\", \"b\"]}</parameter>\n</invoke>\n<invoke name=\"search_notes\">\n<parameter name=\"query\">Thursday</parameter>\n<parameter name=\"limit\">2</parameter>\n<parameter name=\"filter\">{\"folder\": \"home\", \"tags\": []}</parameter>\n</invoke>\n</minimax:tool_call>[e~[\n]~b]tool\n<response>Result one</response>\n<response>Result two</response>[e~[\n]~b]ai\nBoth were found.[e~[\n",
+   "d_two_sequential_rounds": "]~!b[]~b]system\nYou are a helpful assistant.[e~[\n]~b]user\nCompare a.txt and b.txt.[e~[\n]~b]ai\n\n<minimax:tool_call>\n<invoke name=\"read_file\">\n<parameter name=\"path\">a.txt</parameter>\n</invoke>\n</minimax:tool_call>[e~[\n]~b]tool\n<response>AAA</response>[e~[\n]~b]ai\n\n<minimax:tool_call>\n<invoke name=\"read_file\">\n<parameter name=\"path\">b.txt</parameter>\n</invoke>\n</minimax:tool_call>[e~[\n]~b]tool\n<response>BBB</response>[e~[\n]~b]ai\nThey differ.[e~[\n",
+   "e_thinking": "]~!b[]~b]system\nYou are a helpful assistant.[e~[\n]~b]user\nWhat is 2 + 2?[e~[\n]~b]ai\n<think>\nSimple sum.\n</think>\n\n4[e~[\n",
+   "f_text_before_call": "]~!b[]~b]system\nYou are a helpful assistant.[e~[\n]~b]user\nWhat changed in notes.txt?[e~[\n]~b]ai\nLet me look.\n<minimax:tool_call>\n<invoke name=\"read_file\">\n<parameter name=\"path\">notes.txt</parameter>\n</invoke>\n</minimax:tool_call>[e~[\n]~b]tool\n<response>AAA</response>[e~[\n]~b]ai\nNothing.[e~[\n",
+   "g_thinking_then_call": "]~!b[]~b]system\nYou are a helpful assistant.[e~[\n]~b]user\nWhat changed in notes.txt?[e~[\n]~b]ai\n<think>\nI should read it.\n</think>\n\n\n<minimax:tool_call>\n<invoke name=\"read_file\">\n<parameter name=\"path\">notes.txt</parameter>\n</invoke>\n</minimax:tool_call>[e~[\n]~b]tool\n<response>AAA</response>[e~[\n]~b]ai\n<think>\nNo change.\n</think>\n\nNothing.[e~[\n",
+   "h_thinking_in_history": "]~!b[]~b]system\nYou are a helpful assistant.[e~[\n]~b]user\nWhat is 2 + 2?[e~[\n]~b]ai\n4[e~[\n]~b]user\nAnd 3 + 3?[e~[\n]~b]ai\n6[e~[\n",
+   "i_argument_types": "]~!b[]~b]system\nYou are a helpful assistant.[e~[\n]~b]user\nSet it up.[e~[\n]~b]ai\n\n<minimax:tool_call>\n<invoke name=\"configure\">\n<parameter name=\"text\">line one\nline \"two\" é <b></parameter>\n<parameter name=\"count\">3</parameter>\n<parameter name=\"ratio\">1.5</parameter>\n<parameter name=\"on\">true</parameter>\n<parameter name=\"off\">false</parameter>\n<parameter name=\"none\">null</parameter>\n<parameter name=\"list\">[\"x\", 1]</parameter>\n<parameter name=\"map\">{\"b\": 1, \"a\": \"z\"}</parameter>\n</invoke>\n</minimax:tool_call>[e~[\n]~b]tool\n<response>ok</response>[e~[\n]~b]ai\nDone.[e~[\n",
+   "j_no_system": "]~!b[]~b]user\nHello[e~[\n]~b]ai\nHi there.[e~[\n"
+  },
+  "phi4": {
+   "a_basic": "<|im_start|>system<|im_sep|>You are a helpful assistant.<|im_end|><|im_start|>user<|im_sep|>Hello<|im_end|><|im_start|>assistant<|im_sep|>Hi there.<|im_end|>",
+   "e_thinking": "<|im_start|>system<|im_sep|>You are a helpful assistant.<|im_end|><|im_start|>user<|im_sep|>What is 2 + 2?<|im_end|><|im_start|>assistant<|im_sep|>4<|im_end|>",
+   "h_thinking_in_history": "<|im_start|>system<|im_sep|>You are a helpful assistant.<|im_end|><|im_start|>user<|im_sep|>What is 2 + 2?<|im_end|><|im_start|>assistant<|im_sep|>4<|im_end|><|im_start|>user<|im_sep|>And 3 + 3?<|im_end|><|im_start|>assistant<|im_sep|>6<|im_end|>",
+   "j_no_system": "<|im_start|>user<|im_sep|>Hello<|im_end|><|im_start|>assistant<|im_sep|>Hi there.<|im_end|>"
+  },
+  "granite": {
+   "a_basic": "<|start_of_role|>system<|end_of_role|>You are a helpful assistant.<|end_of_text|>\n<|start_of_role|>user<|end_of_role|>Hello<|end_of_text|>\n<|start_of_role|>assistant<|end_of_role|>Hi there.<|end_of_text|>\n",
+   "b_one_call": "<|start_of_role|>system<|end_of_role|>You are a helpful assistant.<|end_of_text|>\n<|start_of_role|>user<|end_of_role|>What changed in notes.txt?<|end_of_text|>\n<|start_of_role|>assistant<|end_of_role|><|tool_call|>[{\"name\": \"read_file\", \"arguments\": {\"path\": \"notes.txt\"}}]<|end_of_text|>\n<|start_of_role|>tool<|end_of_role|>Meeting moved to Thursday.\nBring the Q3 numbers.<|end_of_text|>\n<|start_of_role|>assistant<|end_of_role|>The meeting moved to Thursday.<|end_of_text|>\n",
+   "c_two_parallel_calls": "<|start_of_role|>system<|end_of_role|>You are a helpful assistant.<|end_of_text|>\n<|start_of_role|>user<|end_of_role|>Search my notes for both topics.<|end_of_text|>\n<|start_of_role|>assistant<|end_of_role|><|tool_call|>[{\"name\": \"search_notes\", \"arguments\": {\"query\": \"Q3 numbers\", \"limit\": 5, \"filter\": {\"folder\": \"work\", \"tags\": [\"a\", \"b\"]}}}, {\"name\": \"search_notes\", \"arguments\": {\"query\": \"Thursday\", \"limit\": 2, \"filter\": {\"folder\": \"home\", \"tags\": []}}}]<|end_of_text|>\n<|start_of_role|>tool<|end_of_role|>Result one<|end_of_text|>\n<|start_of_role|>tool<|end_of_role|>Result two<|end_of_text|>\n<|start_of_role|>assistant<|end_of_role|>Both were found.<|end_of_text|>\n",
+   "d_two_sequential_rounds": "<|start_of_role|>system<|end_of_role|>You are a helpful assistant.<|end_of_text|>\n<|start_of_role|>user<|end_of_role|>Compare a.txt and b.txt.<|end_of_text|>\n<|start_of_role|>assistant<|end_of_role|><|tool_call|>[{\"name\": \"read_file\", \"arguments\": {\"path\": \"a.txt\"}}]<|end_of_text|>\n<|start_of_role|>tool<|end_of_role|>AAA<|end_of_text|>\n<|start_of_role|>assistant<|end_of_role|><|tool_call|>[{\"name\": \"read_file\", \"arguments\": {\"path\": \"b.txt\"}}]<|end_of_text|>\n<|start_of_role|>tool<|end_of_role|>BBB<|end_of_text|>\n<|start_of_role|>assistant<|end_of_role|>They differ.<|end_of_text|>\n",
+   "e_thinking": "<|start_of_role|>system<|end_of_role|>You are a helpful assistant.<|end_of_text|>\n<|start_of_role|>user<|end_of_role|>What is 2 + 2?<|end_of_text|>\n<|start_of_role|>assistant<|end_of_role|>4<|end_of_text|>\n",
+   "f_text_before_call": "<|start_of_role|>system<|end_of_role|>You are a helpful assistant.<|end_of_text|>\n<|start_of_role|>user<|end_of_role|>What changed in notes.txt?<|end_of_text|>\n<|start_of_role|>assistant<|end_of_role|>Let me look.<|tool_call|>[{\"name\": \"read_file\", \"arguments\": {\"path\": \"notes.txt\"}}]<|end_of_text|>\n<|start_of_role|>tool<|end_of_role|>AAA<|end_of_text|>\n<|start_of_role|>assistant<|end_of_role|>Nothing.<|end_of_text|>\n",
+   "g_thinking_then_call": "<|start_of_role|>system<|end_of_role|>You are a helpful assistant.<|end_of_text|>\n<|start_of_role|>user<|end_of_role|>What changed in notes.txt?<|end_of_text|>\n<|start_of_role|>assistant<|end_of_role|><|tool_call|>[{\"name\": \"read_file\", \"arguments\": {\"path\": \"notes.txt\"}}]<|end_of_text|>\n<|start_of_role|>tool<|end_of_role|>AAA<|end_of_text|>\n<|start_of_role|>assistant<|end_of_role|>Nothing.<|end_of_text|>\n",
+   "h_thinking_in_history": "<|start_of_role|>system<|end_of_role|>You are a helpful assistant.<|end_of_text|>\n<|start_of_role|>user<|end_of_role|>What is 2 + 2?<|end_of_text|>\n<|start_of_role|>assistant<|end_of_role|>4<|end_of_text|>\n<|start_of_role|>user<|end_of_role|>And 3 + 3?<|end_of_text|>\n<|start_of_role|>assistant<|end_of_role|>6<|end_of_text|>\n",
+   "i_argument_types": "<|start_of_role|>system<|end_of_role|>You are a helpful assistant.<|end_of_text|>\n<|start_of_role|>user<|end_of_role|>Set it up.<|end_of_text|>\n<|start_of_role|>assistant<|end_of_role|><|tool_call|>[{\"name\": \"configure\", \"arguments\": {\"text\": \"line one\\nline \\\"two\\\" é <b>\", \"count\": 3, \"ratio\": 1.5, \"on\": true, \"off\": false, \"none\": null, \"list\": [\"x\", 1], \"map\": {\"b\": 1, \"a\": \"z\"}}}]<|end_of_text|>\n<|start_of_role|>tool<|end_of_role|>ok<|end_of_text|>\n<|start_of_role|>assistant<|end_of_role|>Done.<|end_of_text|>\n",
+   "j_no_system": "<|start_of_role|>user<|end_of_role|>Hello<|end_of_text|>\n<|start_of_role|>assistant<|end_of_role|>Hi there.<|end_of_text|>\n"
+  }
+ }
+}

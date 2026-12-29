@@ -1,10 +1,11 @@
-// Author: Claude Fable 5.2 Low (the first three examples are by Claude Opus 5.6 Low)
-// Date: 24-December-2026
+// Author: Claude Fable 5.2 Low (the first three examples and the last three are by Claude Opus 5.6)
+// Date: 28-December-2026 (first written 24-December-2026)
 // PURPOSE: The ready-made examples in the Tags screen's Examples menu. Each one is a whole stretch of a
 //          conversation the way an agent really meets it: a slice of a long AGENTS.md with line numbers and a
 //          cut-off, a support ticket with long ID numbers and empty fields, a chat history that hits a rate limit,
-//          a failing command, a fetched web page, and a user who pastes a mess. Between them every kind of block
-//          is in use at least once. Every name, address, number and ID here is made up.
+//          a failing command, a fetched web page, a user who pastes a mess, two calls at once, and what Codex,
+//          OpenCode and Antigravity add to a user turn. Between them every kind of block is in use at least once, but
+//          for the one whose layout is not confirmed. Every name, address, number and ID here is made up.
 // SRP/DRY check: Pass - only data; TagBlocks.swift turns it into text, and the tests build every example with
 //          every model family.
 import Foundation
@@ -275,6 +276,34 @@ extension TagBlock {
                 TagBlock(.think, text: "Three attempts, then a 504 from the customer service, and the run stopped at row 7,720. I cannot tell from this whether it matches last week."),
                 TagBlock(.text, text: "The import stopped because the customer service timed out three times in a row, so about 10,700 rows were never read. I cannot see last week's failure from here. Yes, it needs a rerun once that service answers again."),
             ]),
+        ]),
+        // Both calls stand in one turn, and each result has to find its own.
+        ("Two calls at once", [
+            TagBlock(.user, text: "How warm is it in Lisbon and in Oslo?"),
+            TagBlock(.assistant, [
+                TagBlock(.text, text: "I will look up both."),
+                TagBlock(.call, name: "get_weather", text: #"{"city": "Lisbon"}"#),
+                TagBlock(.call, name: "get_weather", text: #"{"city": "Oslo"}"#),
+            ]),
+            TagBlock(.tool, name: "get_weather", [TagBlock(.result, name: "get_weather", text: "21 C, sunny")]),
+            TagBlock(.tool, name: "get_weather", [TagBlock(.result, name: "get_weather", text: "6 C, rain")]),
+            TagBlock(.assistant, text: "Lisbon has 21 degrees and sun, Oslo 6 degrees and rain."),
+        ]),
+        // The harness speaks in the user's place: Codex before the first question, OpenCode when a background agent is done.
+        ("Turns from Codex and OpenCode", [
+            TagBlock(.user, [.fresh(.codexContext)]),
+            TagBlock(.user, text: "Do all the plant notes have a watering day?"),
+            TagBlock(.assistant, text: "I have asked a second agent to check them."),
+            TagBlock(.user, [.fresh(.backgroundResult)]),
+            TagBlock(.assistant, text: "Yes, all 6 of them do."),
+        ]),
+        // Everything Antigravity can put around one request, in its order.
+        ("A whole Antigravity turn", [
+            TagBlock(.user, [
+                .fresh(.agyRequest), .fresh(.agyMetadata), .fresh(.agySettings), .fresh(.agySystem),
+                TagBlock(.agySystem, name: "timestamp=2026-05-14T13:30:09Z sender=system priority=MESSAGE_PRIORITY_HIGH", text: "The garden page was saved."),
+            ]),
+            TagBlock(.assistant, text: "I added a watering reminder to the tomato page. The tests passed."),
         ]),
     ]
 }
