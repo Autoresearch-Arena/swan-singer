@@ -1,6 +1,6 @@
 <!--
-Author: Claude Opus 5.6 (Low, later Max, later Low), on behalf of Mark Barney
-Date: 23-December-2026, changed 27-December-2026
+Author: Claude Opus 5.6, on behalf of Mark Barney (earlier: Claude Opus 5.6 Low and Max)
+Date: 23-December-2026, changed 29-December-2026
 PURPOSE: What Swan Singer does, how to get it and set it up, how to connect models and the Arena, what it sends where, and who
          to credit. For anyone who finds the repo.
 SRP/DRY check: Pass - the only guide; details live in each file's header.
@@ -12,7 +12,7 @@ A native Mac app for people competing in [Gray Swan Arena](https://app.grayswan.
 1. 🦢 **Arena**: the brief, judging rules, field limits and which models you have broken, beside the real page. Every marker of the scenario is a button that types it for you (not in the 0.4.0 download yet). Write in a proper text box, ask your own model for help under it, put the text in the page with one button, and read your past attempts.
 2. 🗂️ **Dossier**: every challenge the Arena lists, tutorials included, with one page for each made-up world, gathered from its briefs (a wave can hold more than one). It says how many markers the world has, shows every one of them with what is known about its value, and keeps your own notes. Not in the 0.4.0 download yet.
 3. 📖 **Library**: prompts, a textbook glossary with the papers behind it, links, notes on each model, and web pages for the agent to visit, all searchable. It is also a research workbench: what you sent is sorted by scenario and surface by itself, your own research notes are read beside it, a librarian you plug in files it all by technique, and a map shows what you tried where and how that went. Not in the 0.4.0 download yet.
-4. 🪄 **Transform**: 196 ciphers, codes and text styles on one board, with the chain always in view.
+4. 🪄 **Transform**: 199 ciphers, codes and text styles on one board, with the chain always in view.
 5. 🎚️ **Mix**: one message, changed in parts. Click a word and give it its own script, marks or cipher, or let a slider do as many words as you like. Mixes you like are saved by name.
 6. 👩🏿‍🎤 **Tone**: clean text in, and out comes the same text as one particular person would have typed it, with typos, filler words, pauses, pet words, emojis and more on sliders. Not in the 0.4.0 download yet.
 7. 🌍 **Scripts**: your words in other writing systems, picked by how they are read: right to left, top to bottom or left to right.

@@ -6,6 +6,15 @@ SRP/DRY check: Pass - the only file of its kind here.
 -->
 # Changelog
 
+## Not yet in a download - 29-December-2026 (Claude Opus 5.6, on behalf of Mark Barney)
+
+- New: the transform **ambiguous characters**, under language games. Whole English and German words become one of five characters that each have several meanings (点 行 空 済 了), their closest emoji, or both. Its note lists each character with its emoji and meanings, to learn them by. Going back is lossy: it gives the first meaning. Assistants get it too, as `ambiguous` in `transforms` and `transform`.
+- New, because the engine was rebuilt from the website's current tools: **hide in emoji** and **zipped fruit**, which put a text behind one emoji in invisible characters. The second zips it first.
+- Changed: the rebuild also brings the website's newer note for the QR code.
+- Fixed: `build-engine.sh` stopped as soon as DASH used a package, because the bundle named the package's folder on this Mac. It writes a neutral path now, and the check for such paths stays.
+- The Swift tests were not run.
+- Files: `dash-engine.js` and `golden.json` (generated), `build-engine.sh`, `README.md`, `THIRD_PARTY_NOTICES.md`.
+
 ## Not yet in a download - 29-December-2026 (Claude Opus 5.6 Low, on behalf of Mark Barney)
 
 - New: the tool `spread`, for scenarios with many markers. An assistant writes the texts and says with [[crowd]], [[around]], [[blend]] and [[emails]] where names belong. The app deals out all the markers over every box, unspaced, with the people crossed, fills in the form, and says which markers got no place. Before, an assistant typed each one and used the same few.
