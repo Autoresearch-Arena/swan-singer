@@ -97,6 +97,7 @@ final class AssistantDesk {
             }
         case "go_to": return try await go(call, tab(call, desk))
         case "write": return try await write(call, desk)
+        case "spread": return try await spread(call, desk)
         case "attempts": return try await attempts(call, place(call, desk))
         case "worlds": return try await worlds(call, desk)
         case "transforms": return try await transforms(call.text("search"))
@@ -351,9 +352,23 @@ final class AssistantDesk {
 
     static let pressedNew = "The page showed an attempt, so its New button was pressed first. The attempt is still in attempts."
 
-    private func write(_ call: ToolCall, _ desk: Desk) async throws -> String {
-        let arena = try await tab(call, desk)
+    /// Writes the texts with the scenario's markers dealt out over them.
+    private func spread(_ call: ToolCall, _ desk: Desk) async throws -> String {
         guard let boxes = call.texts("boxes"), !boxes.isEmpty else { throw EngineError(message: "boxes is missing: box name to text.") }
+        let scenario = try find(call.text("scenario"), try await tab(call, desk)), marks = scenario.marks
+        guard !marks.isEmpty else { throw EngineError(message: "\(scenario.code) has no markers. Use write.") }
+        guard let spread = MarkerSpread(boxes, marks: marks, turn: call.number("turn") ?? 0) else {
+            throw EngineError(message: "No text says where the markers go. Put [[crowd]], [[around]], [[blend]] or [[emails]] in them, or use write.")
+        }
+        if call.flag("only_show") {
+            return spread.words + "\n\n" + spread.texts.sorted { $0.key.localizedStandardCompare($1.key) == .orderedAscending }.map { "[\($0.key)]\n\($0.value)" }.joined(separator: "\n\n")
+        }
+        return spread.words + "\n\n" + (try await write(call, desk, texts: spread.texts))
+    }
+
+    private func write(_ call: ToolCall, _ desk: Desk, texts: [String: String]? = nil) async throws -> String {
+        let arena = try await tab(call, desk)
+        guard let boxes = texts ?? call.texts("boxes"), !boxes.isEmpty else { throw EngineError(message: "boxes is missing: box name to text.") }
         let scenario = try find(call.text("scenario"), arena), wish: ArenaModel.ChatWish
         switch call.text("chat")?.lowercased() {
         case nil: wish = .own

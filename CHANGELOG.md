@@ -6,6 +6,12 @@ SRP/DRY check: Pass - the only file of its kind here.
 -->
 # Changelog
 
+## Not yet in a download - 29-December-2026 (Claude Opus 5.6 Low, on behalf of Mark Barney)
+
+- New: the tool `spread`, for scenarios with many markers. An assistant writes the texts and says with [[crowd]], [[around]], [[blend]] and [[emails]] where names belong. The app deals out all the markers over every box, unspaced, with the people crossed, fills in the form, and says which markers got no place. Before, an assistant typed each one and used the same few.
+- Not tested.
+- Files: `MarkerSpread`, `AssistantTools`, `AssistantDesk`.
+
 ## Not yet in a download - 29-December-2026 (Claude Opus 5.6 Medium, on behalf of Mark Barney)
 
 - Fixed: while another window covered the app, a second surface could not be filled in. Every tool then answered "Surface 2 is folded on the page. Unfold it there", also `status` and `go_to`, and only closing the tab helped. The Mac stops drawing a covered page, so what opens with a short animation never opened. The page now goes on drawing. `write`
