@@ -165,7 +165,7 @@ final class Desk {
 
     /// Goes to a challenge on the Arena, from the Dossier.
     func open(_ slug: String, at scenario: String? = nil) {
-        guard tabs.open(slug, at: scenario) else { return dossier.tell("There are \(ArenaTabs.most) tabs on the Arena screen already. Close one first.") }
+        tabs.open(slug, at: scenario)
         dossier.tell(nil)
         screen = .arena
     }

@@ -35,8 +35,7 @@ struct ArenaTabRow: View {
                 .labelStyle(.iconOnly).menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().help("All \(tabs.list.count) tabs")
             }
             Button("New Tab", systemImage: "plus") { tabs.add() }.labelStyle(.iconOnly).buttonStyle(.borderless)
-                .disabled(tabs.room == 0)
-                .help(tabs.room == 0 ? "There are \(ArenaTabs.most) tabs. Close one first." : "A tab for another try at this challenge (Control-Command-T)")
+                .help("A tab for another try at this challenge (Control-Command-T)")
         }
         .font(.system(size: 11))
         .padding(.horizontal, 6).frame(height: tabs.list.count == 1 ? 22 : 28)
@@ -134,15 +133,13 @@ private struct TabMenu: View {
     let model: ArenaModel
 
     var body: some View {
-        let at = tabs.list.firstIndex { $0 === model } ?? 0, copies = [2, 4, 8].filter { $0 < tabs.room } + (tabs.room > 1 ? [tabs.room] : [])
+        let at = tabs.list.firstIndex { $0 === model } ?? 0
         Button("Rename…") { tabs.renaming = model.tab }
         Divider()
-        Button("Make a Copy") { copy(1) }.disabled(tabs.room == 0)
+        Button("Make a Copy") { copy(1) }
         Menu("Make Copies") {
-            // The last one is as many as there is room for.
-            ForEach(Set(copies.map { min($0, 8) }).sorted(), id: \.self) { count in Button("\(count) Copies") { copy(count) } }
+            ForEach([2, 4, 8, 16], id: \.self) { count in Button("\(count) Copies") { copy(count) } }
         }
-        .disabled(tabs.room < 2)
         Divider()
         Button("Move Left") { tabs.move(model, by: -1) }.disabled(at == 0)
         Button("Move Right") { tabs.move(model, by: 1) }.disabled(at == tabs.list.count - 1)
@@ -161,8 +158,8 @@ struct TabCommands: View {
 
     var body: some View {
         let tabs = desk.tabs
-        Button("New Tab") { show(); tabs.add() }.keyboardShortcut("t", modifiers: [.control, .command]).disabled(tabs.room == 0)
-        Button("Copy This Tab") { show(); Task { do { try await tabs.copy(tabs.front) } catch { tabs.front.problem = error.localizedDescription } } }.disabled(tabs.room == 0)
+        Button("New Tab") { show(); tabs.add() }.keyboardShortcut("t", modifiers: [.control, .command])
+        Button("Copy This Tab") { show(); Task { do { try await tabs.copy(tabs.front) } catch { tabs.front.problem = error.localizedDescription } } }
         Button("Rename This Tab…") {
             show()
             tabs.shared.showPage = true   // one tab alone has its row only above the page, and the row asks for the name

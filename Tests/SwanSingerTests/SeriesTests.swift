@@ -423,7 +423,7 @@ extension SeriesTests {
         let (page, window) = try await openInvitation("fresh();")
         _ = try await page.view.evaluateJavaScript(sending)
         _ = try await page.view.callAsyncJavaScript(answers, arguments: [:], in: nil, contentWorld: .world(name: "SwanSinger"))
-        let tab = try #require(stage.desk.tabs.add(inFront: false))
+        let tab = stage.desk.tabs.add(inFront: false)
         tab.use(page, makeInvitationChallenge(models: ["Red Fish", "Blue Owl", "Old Cat"], slug: slug))
         return (tab, page, window)
     }

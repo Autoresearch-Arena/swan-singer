@@ -37,15 +37,14 @@ extension AssistantDesk {
         switch call.tool {
         case "tabs":
             for look in tabs.list.map({ tab in Task { await tab.lookNow() } }) { await look.value }
-            return tabs.list.map { line($0, desk) }.joined(separator: "\n") + (tabs.room == 0 ? "\n\nNo more can be opened." : "")
+            return tabs.list.map { line($0, desk) }.joined(separator: "\n")
         case "new_tab":
-            let name = call.text("name") ?? "", wantsScenario = call.text("scenario") != nil, new: ArenaModel?
+            let name = call.text("name") ?? "", wantsScenario = call.text("scenario") != nil, new: ArenaModel
             if let other = try otherChallenge(call, desk) { new = tabs.add(named: name, in: other, inFront: false) } else {
                 let scenario = try find(call.text("scenario"), desk.arena)
                 _ = try model(call, open(desk.arena))   // before a tab is opened for nothing
                 new = tabs.add(named: name, at: scenario.id, inFront: false)
             }
-            guard let new else { throw EngineError(message: "There are \(ArenaTabs.most) tabs already. Close one with close_tab first.") }
             let number = number(of: new, desk)
             do {
                 try await tabs.ready(new)
@@ -55,12 +54,12 @@ extension AssistantDesk {
             return "Opened \(line(new, desk))\nUse tab \(number) with write, form and the others."
         case "copy_tab":
             let source = try named(call, desk) ?? desk.arena
-            let wanted = max(1, call.number("copies") ?? 1), made = try await tabs.copy(source, times: wanted)
+            let made = try await tabs.copy(source, times: call.number("copies") ?? 1)
             let lines = made.map { copy in
                 let left = copy.problem ?? (copy.arrival?.needsForm == true ? copy.note : nil)
                 return line(copy, desk) + (left.map { ". \($0)" } ?? "")
             }
-            return "\(lines.joined(separator: "\n"))" + (made.count < wanted ? "\n\nOnly \(made.count) of \(wanted): there can be \(ArenaTabs.most) tabs." : "")
+            return lines.joined(separator: "\n")
         case "show_tab":
             guard let model = try named(call, desk) else { throw EngineError(message: "Say which tab, by number or name.") }
             if desk.screen == .chat { desk.chat.showsPage = true } else { desk.screen = .arena }

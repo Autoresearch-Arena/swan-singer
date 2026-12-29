@@ -32,7 +32,7 @@ private let odd = "e\u{301} é 🧑🏽‍🎤\n{{org.name}} `x`"
     let bench = bench()
     defer { end(bench) }
     try await bench.start()
-    let first = bench.tabs.front, second = try #require(bench.tabs.add(named: "Behind", at: "t2", inFront: false)), third = try #require(bench.tabs.add(at: "t2", inFront: false))
+    let first = bench.tabs.front, second = bench.tabs.add(named: "Behind", at: "t2", inFront: false), third = bench.tabs.add(at: "t2", inFront: false)
     try await bench.tabs.ready(second)
     second.start()
     try await quiet(second)

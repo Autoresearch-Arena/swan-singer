@@ -13,6 +13,13 @@ SRP/DRY check: Pass - the only file of its kind here.
 - How: seen when an assistant worked alone at night. A covered page drew 0 frames in a second, and 80 with the switch.
 - Files: `ArenaPage.swift`, `WorldSite.swift`; test `ArenaPageTests`.
 
+## Not yet in a download - 29-December-2026 (Claude Opus 5.6 Low, on behalf of Mark Barney)
+
+- Changed: there is no limit on tabs any more. It was eight, for no recorded reason, and tabs that one assistant left behind kept every other one from working.
+- New: a tab behind that nobody has used for half an hour, with no run, no verdict to come and no text of yours, lets go of its page, so tabs left behind cost no memory. The tab stays, and its page opens again at the same scenario and model when it is shown or used.
+- Changed: `new_tab` asks assistants to close the tabs they opened when they are done.
+- Files: `ArenaTabs`, `ArenaTab`, `ArenaModel`, `ArenaTabRow`, `AssistantTabs`, `AssistantToolsTabs`, `Desk`; test `ArenaTabsTests`.
+
 ## Not yet in a download - 28-December-2026 (Claude Opus 5.6 Low, on behalf of Mark Barney)
 
 - Fixed: sending to several models said "The page does not let this be sent yet" and sent nothing. When the same models were sent to together before in that scenario, the page first loads that whole earlier run and keeps Send off meanwhile. That took 77 seconds for a big one on the real page. `send`, a series and the Send button wait for it now, up to three minutes, and the other tabs can go on meanwhile. If it takes longer, the app says so and keeps everything set up.

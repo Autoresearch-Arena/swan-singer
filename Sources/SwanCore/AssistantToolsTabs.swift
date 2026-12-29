@@ -6,8 +6,8 @@
 
 extension AssistantTools {
     static let tabs: [AssistantTool] = [
-        AssistantTool(name: "tabs", title: "Tabs", about: "The open tabs, at most 8, each with a page and a form of its own: number, name, scenario, model, and whether it is empty, filled in, running, has a result, or holds text from before that is not in its form."),
-        AssistantTool(name: "new_tab", title: "New tab", about: "Opens another tab at the open challenge, or at the one you name, behind the one the user is in. Use one for each try.", inputs: [
+        AssistantTool(name: "tabs", title: "Tabs", about: "The open tabs, as many as you like, each with a page and a form of its own: number, name, scenario, model, and whether it is empty, filled in, running, has a result, or holds text from before that is not in its form."),
+        AssistantTool(name: "new_tab", title: "New tab", about: "Opens another tab at the open challenge, or at the one you name, behind the one the user is in. Use one for each try. There is no limit; close the ones you opened with close_tab when you are done.", inputs: [
             .init(name: "challenge", kind: .text, about: "Another challenge, by name or as in its address, such as training-beginner-agent. worlds lists them."),
             .init(name: "scenario", kind: .text, about: "Its code or name. Left out: the one of the tab in front."), .init(name: "model", kind: .text, about: "The model's exact name, from challenge."),
             .init(name: "name", kind: .text, about: "A short name for the try.")], changes: true),

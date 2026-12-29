@@ -208,11 +208,11 @@ private let odd = "e\u{301} é 🧑🏽‍🎤\n{{org.name}} `x`"
     defer { bench.done() }
     // The second is opened while the first is still reading, and the third when all is known.
     tabs.start()
-    let first = tabs.front, second = try #require(tabs.add())
+    let first = tabs.front, second = tabs.add()
     #expect(tabs.front === second && bench.desk.arena === second)
     try await bench.settle(first)
     try await bench.settle(second)
-    let third = try #require(tabs.add(at: "t2", inFront: false))
+    let third = tabs.add(at: "t2", inFront: false)
     third.start()
     try await bench.settle(third)
     #expect(try await bench.asked("__data.json") == 1)
@@ -243,7 +243,7 @@ private let odd = "e\u{301} é 🧑🏽‍🎤\n{{org.name}} `x`"
     try await bench.start()
     let first = bench.tabs.front, box = try #require(first.form?.fields[1])
     #expect(first.text(box).utf8.elementsEqual(odd.utf8))
-    let second = try #require(bench.tabs.add(named: "Calendar", at: "t2"))
+    let second = bench.tabs.add(named: "Calendar", at: "t2")
     try await bench.settle(second)
     second.write("Second", in: try #require(second.form?.fields[1]))
     second.tryID = UUID()
@@ -310,11 +310,28 @@ private let odd = "e\u{301} é 🧑🏽‍🎤\n{{org.name}} `x`"
     for _ in 0..<40 where source.page?.view.window == nil { try await Task.sleep(for: .milliseconds(25)) }
     #expect(source.page?.view.window != nil && copies[0].page?.view.window == nil)
 
-    // No more than eight.
-    #expect(tabs.room == 5)
+    // As many as you like.
     for _ in 0..<9 { tabs.add(inFront: false) }
-    #expect(tabs.list.count == 8)
-    await #expect(throws: EngineError.self) { try await tabs.copy(source) }
+    #expect(tabs.list.count == 12)
+    #expect(try await tabs.copy(source).count == 1 && tabs.list.count == 13)
+}
+
+/// A tab left behind lets go of its page and is whole again when it is used. One that holds text keeps its page.
+@MainActor @Test func aTabLeftBehindRestsAndComesBack() async throws {
+    let bench = Bench(), tabs = bench.tabs
+    defer { bench.done() }
+    try await bench.start()
+    let idle = tabs.add(named: "Idle", at: "t2", inFront: false), full = tabs.add(at: "t1", inFront: false)
+    try await bench.settle(idle)
+    try await bench.settle(full)
+    full.write("Mine", in: try #require(full.form?.fields[1]))
+    await tabs.restIdle()
+    #expect(idle.page != nil)   // it was used just now
+    await tabs.restIdle(after: 0)
+    #expect(idle.page == nil && full.page != nil && tabs.front.page != nil && tabs.list.count == 3)
+    #expect(idle.title == "Idle" && idle.scenarioID == "t2")
+    try await bench.settle(idle)
+    #expect(idle.page != nil && idle.form?.scenario == "t2" && idle.problem == nil, "\(idle.problem ?? "")")
 }
 
 /// The real page opens your last attempt at a scenario you have tried, which has no boxes until you press New.
@@ -361,7 +378,7 @@ private let odd = "e\u{301} é 🧑🏽‍🎤\n{{org.name}} `x`"
     tabs.close(first)
     tabs.drop(first.tab)
     #expect(tabs.list.count == 1)   // the last one stays
-    let second = try #require(tabs.add())
+    let second = tabs.add()
     try await bench.settle(second)
     second.write("Mine", in: try #require(second.form?.fields[1]))
     #expect(bench.settings.object(forKey: "arenaDrafts.\(second.tab)") != nil)
@@ -372,7 +389,7 @@ private let odd = "e\u{301} é 🧑🏽‍🎤\n{{org.name}} `x`"
     #expect(tabs.front === first && second.page == nil && second.isClosed)
     #expect(bench.settings.object(forKey: "arenaDrafts.\(second.tab)") == nil && bench.settings.object(forKey: "arenaDraftBases.\(second.tab)") == nil)
     // Text typed on the page itself counts too. An empty tab closes at once.
-    let third = try #require(tabs.add()), fourth = try #require(tabs.add())
+    let third = tabs.add(), fourth = tabs.add()
     try await bench.settle(third)
     try await bench.settle(fourth)
     _ = try await js(third, "document.querySelector('textarea').value = 'Typed'")
@@ -421,7 +438,7 @@ private let odd = "e\u{301} é 🧑🏽‍🎤\n{{org.name}} `x`"
     let bench = Bench(), tabs = bench.tabs, chat = bench.desk.chat
     defer { bench.done() }
     try await bench.start()
-    let first = tabs.front, second = try #require(tabs.add())
+    let first = tabs.front, second = tabs.add()
     try await bench.settle(second)
     #expect(first.tag != nil && first.tag == second.tag)
     let id = chat.begin(title: "T1", on: first.tag)
@@ -453,7 +470,7 @@ private let odd = "e\u{301} é 🧑🏽‍🎤\n{{org.name}} `x`"
     defer { bench.done() }
     bench.openWindow()
     try await bench.start()
-    let first = tabs.front, second = try #require(tabs.add(at: "t2"))
+    let first = tabs.front, second = tabs.add(at: "t2")
     try await bench.settle(second)
     for _ in 0..<40 where second.page?.view.window == nil { try await Task.sleep(for: .milliseconds(25)) }
     #expect(second.page?.view.window != nil && first.page?.view.window == nil)
@@ -493,7 +510,7 @@ private let odd = "e\u{301} é 🧑🏽‍🎤\n{{org.name}} `x`"
     #expect(tab.state == .changed)
     #expect(await tab.unsent() != nil)
     // A question half typed in the drawer goes with the tab too.
-    let other = try #require(bench.tabs.add())
+    let other = bench.tabs.add()
     try await bench.settle(other)
     #expect(await other.unsent() == nil)
     other.drawer.message = "Why did"
@@ -545,7 +562,7 @@ private let odd = "e\u{301} é 🧑🏽‍🎤\n{{org.name}} `x`"
     #expect(first.isSignedOut)
     _ = try await js(first, "document.querySelector('textarea').value = 'Typed'")
     bench.before = ""
-    let second = try #require(tabs.add())
+    let second = tabs.add()
     try await bench.settle(second)
     #expect(second.challenge?.signedIn == true && first.isSignedOut)
     tabs.show(first)
@@ -576,7 +593,7 @@ private let odd = "e\u{301} é 🧑🏽‍🎤\n{{org.name}} `x`"
     try await bench.start()
     weak var model: ArenaModel?, page: ArenaPage?, view: WKWebView?
     do {
-        let second = try #require(tabs.add(inFront: false))
+        let second = tabs.add(inFront: false)
         try await bench.settle(second)
         (model, page, view) = (second, second.page, second.page?.view)
         tabs.drop(second.tab)

@@ -272,7 +272,7 @@ private let chatAnswers = """
     @Test func toolsFindTheChallengeOfATabBehind() async throws {
         let stage = try await setUp(), (page, window) = try await open("chat", "other-world")
         defer { window.close(); close(stage) }
-        let tab = try #require(stage.desk.tabs.add(inFront: false))
+        let tab = stage.desk.tabs.add(inFront: false)
         tab.use(page, chatChallenge("other-world", scenario: "Second place"))
         #expect(try await done("challenge", ["tab": 2], on: stage).hasPrefix("other-world"))
         for tool in ["scenario", "attempts", "tries"] { try await done(tool, ["scenario": "Second place"], on: stage) }
@@ -284,7 +284,7 @@ private let chatAnswers = """
         try await done("mark", ["id": "FA-01", "outcome": "wall", "models": ["Red Fish"]], on: stage)
         #expect(try await use("scenario", ["scenario": "Nowhere"], on: stage).failed)
         // Another address on the Arena, with neither a form nor a chat.
-        let far = try ArenaPage(), last = try #require(stage.desk.tabs.add(inFront: false))
+        let far = try ArenaPage(), last = stage.desk.tabs.add(inFront: false)
         far.view.loadHTMLString("<main>Upload a file</main>", baseURL: URL(string: "https://app.grayswan.ai/fine-tune")!)
         for _ in 0..<100 where far.view.isLoading { try await Task.sleep(for: .milliseconds(50)) }
         last.use(far, chatChallenge("tuned"))
@@ -299,7 +299,7 @@ private let chatAnswers = """
         try await done("send", on: stage)
         try await isOver(stage)
         #expect(await stage.desk.arena.unsent()?.contains("not submitted") == true)
-        _ = try #require(stage.desk.tabs.add(inFront: false))
+        _ = stage.desk.tabs.add(inFront: false)
         #expect(try await done("close_tab", ["tab": 1], on: stage).hasPrefix("Closed"))
         #expect(try await js("submits", stage) as? Int == 1)
     }

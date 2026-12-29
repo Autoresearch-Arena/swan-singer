@@ -3,7 +3,8 @@
 //         reading further back for its results); Claude Opus 5.6 Low, on behalf of Mark Barney (a page that loads while something runs, and
 //         attempts read before a text goes back, names left standing under Write, kept by scenario since)
 //         Chat pages of every kind by Claude Opus 5.6 Low, on behalf of Mark Barney (28-December-2026)
-// Date: 28-December-2026
+//         A page that rests by Claude Opus 5.6 Low, on behalf of Mark Barney (29-December-2026)
+// Date: 29-December-2026
 // PURPOSE: State behind the Arena screen: the page, the challenge read from it, the text you are writing for each
 //          field, and your attempts. The Arena is asked once when a challenge opens and once per button press;
 //          nothing repeats on a timer, except that Verdicts reads the newest again while something sent waits for its verdict.
@@ -144,6 +145,8 @@ final class ArenaModel {
     /// The page was opened before you signed in, so it does not know that you have since.
     @ObservationIgnored private(set) var isSignedOut = false
     private(set) var isClosed = false
+    /// When you or an assistant last did something in this tab.
+    @ObservationIgnored var lastUsed = Date.now
 
     var learned: ([Attempt], String) -> Void { get { shared.learned } set { shared.learned = newValue } }
     @ObservationIgnored private var windows: ArenaWindows?
@@ -195,6 +198,7 @@ final class ArenaModel {
 
     /// Opens this tab's page, at the challenge it had open last. Does nothing when it is open already.
     func start() {
+        lastUsed = .now
         guard page == nil, !isClosed else { return }
         do {
             let page = try ArenaPage()
@@ -265,6 +269,20 @@ final class ArenaModel {
             notice(now)
             open(url)
         }
+    }
+
+    /// Lets go of the page and keeps the tab. The next time it is shown or used its page opens again, at the same scenario and model.
+    /// Only for a tab that `canRest`, as a run or text on the page would be lost.
+    func rest() {
+        arrival = Arrival(model: modelName ?? "", models: batch)
+        abandon()
+        judging?.cancel()
+        watch = nil
+        windows?.closeAll()
+        page?.view.stopLoading()
+        page?.view.removeFromSuperview()
+        (page, windows, slug, form) = (nil, nil, nil, nil)
+        shared.tabs?.keep()
     }
 
     /// Ends this tab for good: its page, and the unsent text it kept.
@@ -806,6 +824,7 @@ final class ArenaModel {
             return
         }
         (busy, problem, note, isSendInDoubt, hasRead) = (true, nil, nil, false, false)
+        lastUsed = .now
         turn += 1
         let (mine, asked) = (turn, slug)
         Task {

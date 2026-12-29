@@ -1,7 +1,8 @@
 // Author: Claude Opus 5.6 Low; days and text that goes back in the form, and the newest attempt under test, by High; a series by Claude Opus 5.6 High,
 //         and since when a text waits by Low, on behalf of Mark Barney
 //         Chat pages of every kind by Claude Opus 5.6 Low, on behalf of Mark Barney (28-December-2026)
-// Date: 28-December-2026
+//         Which page may rest by Claude Opus 5.6 Low, on behalf of Mark Barney (29-December-2026)
+// Date: 29-December-2026
 // PURPOSE: What makes an ArenaModel a tab among others: what is kept of it between launches, its title and mark, whether
 //          closing it would lose anything, and bringing a page that has just been opened to its scenario, model and text.
 // SRP/DRY check: Pass - filling and drafts are ArenaModel, what is kept of the page's form is ArenaKeep, the list and whose page is on the screen are ArenaTabs.
@@ -119,6 +120,13 @@ extension ArenaModel {
             }
         }
         return pageHoldsText ? .filled : .empty
+    }
+
+    /// Whether its page can be let go of for now: a tab behind, at a challenge, with nothing going on and no verdict to come.
+    /// Text that was not sent is asked for with `unsent`.
+    var canRest: Bool {
+        page != nil && challengeSlug != nil && !isInFront && shared.tabs?.clicking !== self && !busy && !isClosed && arrival == nil && series?.isGoing != true
+            && [.empty, .broke, .held].contains(state) && !underTest.contains { $0.summary.outcome == .pending }
     }
 
     /// Text in a folded surface is not in the page, so then what was read before counts too.

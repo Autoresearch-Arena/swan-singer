@@ -1,19 +1,19 @@
 // Author: Claude Opus 5.6 Low; text from before goes back by High; a page loaded again while someone waits for it by Low, on behalf of Mark Barney
 //         Chat pages of every kind by Claude Opus 5.6 Low, on behalf of Mark Barney (28-December-2026)
-// Date: 28-December-2026
+//         No limit on tabs, and pages that rest, by Claude Opus 5.6 Low, on behalf of Mark Barney (29-December-2026)
+// Date: 29-December-2026
 // PURPOSE: The tabs on the Arena screen, one for each try: their order, which one is in front, making, copying, moving and
 //          closing them, and keeping them between launches. Also whose page is on the screen, because the page's menus take
 //          only real clicks: a tab behind that needs those shows its page for that moment, while you stay in your own tab.
 //          A page is opened when its tab is first shown or used, never all of them at the start. Only the tabs that hold text from
-//          before are opened after a start, one after the other and without taking the screen.
+//          before are opened after a start, one after the other and without taking the screen. There can be as many tabs as you
+//          like: a page that nobody has used for half an hour and that holds nothing is let go of, and opens again when it is needed.
 // SRP/DRY check: Pass - one tab is ArenaModel and ArenaTab, what tabs share is ArenaShared, the row of tabs is ArenaTabRow.
 import AppKit
 import SwanCore
 
 @MainActor @Observable
 final class ArenaTabs {
-    static let most = 8
-
     /// Closing a tab that still holds something of yours.
     struct Question: Identifiable { let id: UUID; let title, reason: String }
 
@@ -22,7 +22,6 @@ final class ArenaTabs {
     private(set) var list: [ArenaModel]
     private(set) var frontTab: UUID
     var front: ArenaModel { list.first { $0.tab == frontTab } ?? list[0] }
-    var room: Int { max(0, Self.most - list.count) }
     var question: Question?
     /// The tab whose name is being changed.
     var renaming: UUID?
@@ -77,6 +76,23 @@ final class ArenaTabs {
         front.start()
         keep()
         Task { await openKept() }
+        Task { [weak self] in
+            while true {
+                try? await Task.sleep(for: .seconds(60))
+                guard let self else { return }
+                await restIdle()
+            }
+        }
+    }
+
+    /// Tabs left behind stay in the row, but their pages do not stay in memory. Only a page that would lose nothing by it.
+    func restIdle(after idle: TimeInterval = 1800) async {
+        for model in list where model.canRest && -model.lastUsed.timeIntervalSinceNow >= idle {
+            let used = model.lastUsed
+            // Looking at the page takes a moment, in which someone may have begun to use the tab.
+            guard await model.unsent() == nil, model.lastUsed == used, model.canRest else { continue }
+            model.rest()
+        }
     }
 
     /// After a start: the other tabs that hold text from before get it back too, without a visit. One page at a time, and none of them
@@ -117,6 +133,7 @@ final class ArenaTabs {
     func show(_ model: ArenaModel) {
         guard list.contains(where: { $0 === model }) else { return }
         let isNew = frontTab != model.tab
+        front.lastUsed = .now   // it was in use until now
         frontTab = model.tab
         if hasStarted { model.start() }
         model.goOn()
@@ -138,32 +155,32 @@ final class ArenaTabs {
         keep()
     }
 
-    /// Another tab at the end, at the same challenge as the one in front. Nil when there are eight already.
+    /// Another tab at the end, at the same challenge as the one in front.
     @discardableResult
-    func add(named name: String = "", at scenario: String? = nil, inFront: Bool = true) -> ArenaModel? {
+    func add(named name: String = "", at scenario: String? = nil, inFront: Bool = true) -> ArenaModel {
         let now = front
         return add(KeptTab(name: name.isEmpty ? nil : name, slug: now.challengeSlug, scenario: scenario ?? (now.scenarioID.isEmpty ? nil : now.scenarioID), model: now.modelName),
                    pane: now.pane, at: list.count, inFront: inFront)
     }
 
     /// A challenge that was picked elsewhere, at one of its scenarios. A tab that is there already comes to the front, and otherwise it
-    /// gets one of its own, so no text of yours is left behind on a page. False when there are eight.
-    func open(_ slug: String, at scenario: String? = nil) -> Bool {
+    /// gets one of its own, so no text of yours is left behind on a page.
+    func open(_ slug: String, at scenario: String? = nil) {
         // The one in front goes before others at the same place.
         if let there = ([front] + list).first(where: { $0.challengeSlug == slug && (scenario == nil || $0.scenarioID == scenario) }) {
             show(there)
             there.comeBack()
-            return true
+            return
         }
-        return add(in: slug, at: scenario) != nil
+        add(in: slug, at: scenario)
     }
     /// Another tab at the end, at a challenge that need not be open anywhere.
-    func add(named name: String = "", in slug: String, at scenario: String? = nil, inFront: Bool = true) -> ArenaModel? {
+    @discardableResult
+    func add(named name: String = "", in slug: String, at scenario: String? = nil, inFront: Bool = true) -> ArenaModel {
         add(KeptTab(name: name.isEmpty ? nil : name, slug: slug, scenario: scenario), pane: .brief, at: list.count, inFront: inFront)
     }
 
-    private func add(_ kept: KeptTab, pane: ArenaModel.Tab, at place: Int, inFront: Bool) -> ArenaModel? {
-        guard room > 0 else { return nil }
+    private func add(_ kept: KeptTab, pane: ArenaModel.Tab, at place: Int, inFront: Bool) -> ArenaModel {
         let model = ArenaModel(shared: shared, kept: kept)
         model.pane = pane
         list.insert(model, at: min(place, list.count))
@@ -177,7 +194,6 @@ final class ArenaTabs {
     /// the other. Gives the new tabs; what went wrong in one is its own `problem`.
     @discardableResult
     func copy(_ source: ArenaModel, times: Int = 1) async throws -> [ArenaModel] {
-        guard room > 0 else { throw EngineError(message: "There are \(Self.most) tabs already. Close one first.") }
         try await ready(source)
         // You may have typed on the page itself since it was read.
         if source.page != nil { try await source.inLine { source.form = try await source.page?.form() } }
@@ -190,13 +206,13 @@ final class ArenaTabs {
         if let look = source.glance, source.owns(look), let whole = source.opening { text = whole }
         if let run = source.series, run.isGoing, let whole = run.text { text = whole }   // between two sends the page may show an attempt
         let arrival = Arrival(model: source.modelName ?? "", models: source.batch, scenario: scenario, texts: text?.texts ?? [], isCopy: true)
-        let copies = (1...min(max(times, 1), room)).compactMap { number -> ArenaModel? in
+        let copies = (1...max(times, 1)).map { number -> ArenaModel in
             let name = source.tabName.isEmpty ? nil : unused(source.tabName)
             let copy = add(KeptTab(name: name, slug: source.challengeSlug, scenario: scenario.isEmpty ? nil : scenario, model: source.modelName,
                                    models: source.batch.isEmpty ? nil : source.batch, site: source.lastSite.isEmpty ? nil : source.lastSite), pane: source.pane, at: start + number, inFront: false)
-            copy?.arrival = source.challengeSlug == nil ? nil : arrival
+            copy.arrival = source.challengeSlug == nil ? nil : arrival
             // Kept from now on, so it is not lost if the app closes before this copy is filled.
-            if let copy, copy.arrival != nil, let text, !text.filled.isEmpty { copy.arrival?.kept = copy.keeping.expect(text).id }
+            if copy.arrival != nil, let text, !text.filled.isEmpty { copy.arrival?.kept = copy.keeping.expect(text).id }
             return copy
         }
         while isCopying { try await Task.sleep(for: .milliseconds(50)) }

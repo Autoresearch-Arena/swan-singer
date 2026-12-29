@@ -103,7 +103,7 @@ The list on the left has every challenge the Arena lists: those that are open no
 
 Not in the 0.4.0 download yet.
 
-1. Each tab above the page is a page of its own, with its own form, scenario, model and unsent text. There can be eight. The mark on a tab says whether it is empty, filled in, running, or how it ended. Text for one tab never lands in another.
+1. Each tab above the page is a page of its own, with its own form, scenario, model and unsent text. There can be as many as you like; a page behind that holds nothing and was not used for half an hour is let go of, and opens again when you go to it. The mark on a tab says whether it is empty, filled in, running, or how it ended. Text for one tab never lands in another.
 2. New Tab is Control-Command-T, Close Tab is Control-Command-W, and Shift-Command-] and [ go to the next and the one before. Right-click a tab to rename it or to copy its try into more tabs.
 3. Tabs come back after a restart, and so does text in the page's own form that was not sent. The one in front loads first, then those that hold such text, one after the other; any other loads when you go to it. Text that needs real clicks, such as an added surface, goes in when you come to that tab. If the page already has other text, that stays. What could not go back is kept under Write, with a button to put it back.
 4. Name This Try, under Write, gives what you wrote a short name such as AU-01, with tags and the idea behind it. Changed text becomes its next version. When the Arena has judged an attempt with exactly that text, its result joins the try by itself. You can give an outcome of your own, which goes first.

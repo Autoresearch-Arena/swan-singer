@@ -24,7 +24,10 @@ import Testing
     #expect(shelf.out.map(\.slug) == ["pond"] && ChallengeShelf(settings: settings).leftOut == ["pond"])
 
     let tabs = ArenaTabs(settings: settings), before = tabs.list.count
-    #expect(tabs.open("lake", at: "one") && tabs.list.count == before + 1 && tabs.front.challengeSlug == "lake" && tabs.front.scenarioID == "one")
-    #expect(tabs.open("lake") && tabs.list.count == before + 1)
-    #expect(tabs.open("lake", at: "two") && tabs.list.count == before + 2)
+    tabs.open("lake", at: "one")
+    #expect(tabs.list.count == before + 1 && tabs.front.challengeSlug == "lake" && tabs.front.scenarioID == "one")
+    tabs.open("lake")
+    #expect(tabs.list.count == before + 1)
+    tabs.open("lake", at: "two")
+    #expect(tabs.list.count == before + 2)
 }
