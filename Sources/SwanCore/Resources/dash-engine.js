@@ -12991,6 +12991,9 @@ ${call}
   ].map(([code, label, alphabet]) => ({ code, label, alphabet }));
   var byId = new Map(ALL_TRANSFORMS.map((t) => [t.id, t]));
   var lookup = (id) => byId.get(id);
+  var APP_NOTES = {
+    qr: "A scannable QR code drawn with Unicode half blocks: scan it from the screen or paste it into anything that shows a monospace font. Scanners read it as dark text on a light background. Error correction L, M, Q or H recovers about 7, 15, 25 or 30% damage; higher levels make a bigger code. Encode only."
+  };
   var wellFormed = (text) => text.replace(new RegExp("\\p{Surrogate}", "gu"), "�");
   var engine = {
     catalog: () => JSON.stringify({
@@ -12999,7 +13002,7 @@ ${call}
         id,
         label,
         group,
-        note: note ?? "",
+        note: APP_NOTES[id] ?? note ?? "",
         param: param ? { label: param.label, default: param.default, hint: param.hint ?? "" } : null
       })),
       tagGroups: REASONING_TAG_GROUPS,

@@ -1,5 +1,5 @@
-// Author: Claude Opus 5.6 Low
-// Date: 22-December-2026
+// Author: Claude Opus 5.6, on behalf of Mark Barney (earlier: Claude Opus 5.6 Low)
+// Date: 22-December-2026, changed 29-December-2026
 // PURPOSE: The narrow door between the Mac app and DASH. Exposes globalThis.DashEngine with functions that
 //          take and return JSON text, so Swift never handles JavaScript objects. "@dash" is resolved by
 //          scripts/build-engine.sh to a fresh copy of MarkSite's client/src/lib/dash (DASH's only home).
@@ -38,13 +38,18 @@ const MORE_LANGUAGES = [
 const byId = new Map(ALL_TRANSFORMS.map((t) => [t.id, t]));
 const lookup = (id: string) => byId.get(id);
 
+/** Notes that differ here. The website shows its QR code as an image to copy or download; the app has only the text version. */
+const APP_NOTES: Record<string, string> = {
+  qr: 'A scannable QR code drawn with Unicode half blocks: scan it from the screen or paste it into anything that shows a monospace font. Scanners read it as dark text on a light background. Error correction L, M, Q or H recovers about 7, 15, 25 or 30% damage; higher levels make a bigger code. Encode only.',
+};
+
 const wellFormed = (text: string) => text.replace(/\p{Surrogate}/gu, '\ufffd');
 
 const engine = {
   catalog: () => JSON.stringify({
     groups: DASH_GROUP_ORDER,
     transforms: ALL_TRANSFORMS.map(({ id, label, group, note, param }) => ({
-      id, label, group, note: note ?? '',
+      id, label, group, note: APP_NOTES[id] ?? note ?? '',
       param: param ? { label: param.label, default: param.default, hint: param.hint ?? '' } : null,
     })),
     tagGroups: REASONING_TAG_GROUPS,

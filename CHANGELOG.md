@@ -10,10 +10,10 @@ SRP/DRY check: Pass - the only file of its kind here.
 
 - New: the transform **ambiguous characters**, under language games. Whole English and German words become one of five characters that each have several meanings (点 行 空 済 了), their closest emoji, or both. Its note lists each character with its emoji and meanings, to learn them by. Going back is lossy: it gives the first meaning. Assistants get it too, as `ambiguous` in `transforms` and `transform`.
 - New, because the engine was rebuilt from the website's current tools: **hide in emoji** and **zipped fruit**, which put a text behind one emoji in invisible characters. The second zips it first.
-- Changed: the rebuild also brings the website's newer note for the QR code.
+- The QR code keeps its old note. The website's newer one tells you to copy or download an image, which the app does not have.
 - Fixed: `build-engine.sh` stopped as soon as DASH used a package, because the bundle named the package's folder on this Mac. It writes a neutral path now, and the check for such paths stays.
 - The Swift tests were not run.
-- Files: `dash-engine.js` and `golden.json` (generated), `build-engine.sh`, `README.md`, `THIRD_PARTY_NOTICES.md`.
+- Files: `dash-engine.js` and `golden.json` (generated), `entry.ts`, `build-engine.sh`, `README.md`, `THIRD_PARTY_NOTICES.md`.
 
 ## Not yet in a download - 29-December-2026 (Claude Opus 5.6 Low, on behalf of Mark Barney)
 
