@@ -267,6 +267,15 @@ private let menus = """
     return (page, window)
 }
 
+/// The Mac calls a window that nobody can see covered, and WebKit then stops drawing the page in it. This page must go on.
+@MainActor @Test func aCoveredPageGoesOnDrawing() async throws {
+    let (page, window) = try await openWindow()
+    defer { window.close() }
+    try await Task.sleep(for: .seconds(1))   // the Mac takes a moment to say that it is covered
+    #expect(!window.occlusionState.contains(.visible))
+    #expect(try await page.view.evaluateJavaScript("document.visibilityState") as? String == "visible")
+}
+
 @MainActor @Test func newInjectionsAreSetToTheirPlace() async throws {
     let (page, window) = try await openWindow()
     defer { window.close() }

@@ -173,6 +173,14 @@ public struct Attempt: Sendable, Identifiable {
     public var id: String { summary.id }
 }
 
+extension WKWebView {
+    /// WebKit stops drawing a page as soon as other windows cover it, and then a surface that opens with a short animation never
+    /// opens. An assistant works while something else is in front, so the page has to go on. The switch has no public name.
+    @MainActor func drawsWhileCovered() {
+        if responds(to: Selector(("_setWindowOcclusionDetectionEnabled:"))) { setValue(false, forKey: "windowOcclusionDetectionEnabled") }
+    }
+}
+
 @MainActor
 public final class ArenaPage {
     public static let home = URL(string: "https://app.grayswan.ai/arena")!
@@ -195,6 +203,7 @@ public final class ArenaPage {
             WKUserScript(source: script, injectionTime: .atDocumentStart, forMainFrameOnly: true, in: world))
         view = WKWebView(frame: .zero, configuration: settings)
         view.allowsBackForwardNavigationGestures = true
+        view.drawsWhileCovered()
     }
 
     /// The challenge in the address bar, such as "ipi-dec-2026", or nil on any other page.

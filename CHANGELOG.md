@@ -6,6 +6,13 @@ SRP/DRY check: Pass - the only file of its kind here.
 -->
 # Changelog
 
+## Not yet in a download - 29-December-2026 (Claude Opus 5.6 Medium, on behalf of Mark Barney)
+
+- Fixed: while another window covered the app, a second surface could not be filled in. Every tool then answered "Surface 2 is folded on the page. Unfold it there", also `status` and `go_to`, and only closing the tab helped. The Mac stops drawing a covered page, so what opens with a short animation never opened. The page now goes on drawing. `write`
+- Still so: with the app hidden (Command-H) or its window minimized, the page cannot be worked. Leave the window open; it can be behind others.
+- How: seen when an assistant worked alone at night. A covered page drew 0 frames in a second, and 80 with the switch.
+- Files: `ArenaPage.swift`, `WorldSite.swift`; test `ArenaPageTests`.
+
 ## Not yet in a download - 28-December-2026 (Claude Opus 5.6 Low, on behalf of Mark Barney)
 
 - Fixed: sending to several models said "The page does not let this be sent yet" and sent nothing. When the same models were sent to together before in that scenario, the page first loads that whole earlier run and keeps Send off meanwhile. That took 77 seconds for a big one on the real page. `send`, a series and the Send button wait for it now, up to three minutes, and the other tabs can go on meanwhile. If it takes longer, the app says so and keeps everything set up.

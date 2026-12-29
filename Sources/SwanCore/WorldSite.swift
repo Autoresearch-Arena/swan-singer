@@ -56,6 +56,7 @@ public final class WorldSite: NSObject, WKNavigationDelegate, WKUIDelegate {
                                                                   injectionTime: .atDocumentEnd, forMainFrameOnly: true, in: Self.world))
         view = WKWebView(frame: NSRect(x: 0, y: 0, width: 1280, height: 900), configuration: settings)
         super.init()
+        view.drawsWhileCovered()
         (view.navigationDelegate, view.uiDelegate, view.allowsBackForwardNavigationGestures) = (self, self, true)
         // A small app changes its address without loading a page.
         watch = [view.observe(\.url) { [weak self] _, _ in Task { @MainActor in self?.look() } }, view.observe(\.isLoading) { [weak self] _, _ in Task { @MainActor in self?.look() } },
