@@ -230,6 +230,7 @@ Claude Code, Codex, Gemini, OpenCode and other assistants that speak the Model C
 7. For any other assistant, Copy Command gives the command to start.
 8. An assistant without a connection can use the same tools from a shell: `"/Applications/Swan Singer.app/Contents/MacOS/SwanSinger" --tool tabs`, or with inputs, `--tool send '{"tab":"2"}'`. `--tool` alone lists them, and `--help` says how.
 9. It runs on this Mac only, through a private file in the app's own folder. Nothing listens on the network.
+10. An assistant on another computer can use it over SSH, if that computer can already log in to this Mac with a key and as you. Give it `ssh` as the command, and `-T`, the name of this Mac and `"/Applications/Swan Singer.app/Contents/MacOS/SwanSinger" --assistant` as what follows. The app stays open here.
 
 ## Scripts
 
