@@ -73,23 +73,47 @@ extension Desk {
         }
     }
 
-    /// One press on the page's Send, for use inside `run` or `inLine`. `series` is the one it belongs to: then the form has to be
-    /// the same as the first time.
+    /// One send, for use inside `run` or `inLine`. When it is certain that no click got through to Send, the whole of it is done once
+    /// more, with all its checks. In any doubt it is not.
     func sendNow(from tab: ArenaModel, for series: SeriesRun? = nil) async throws -> SendNews {
+        let mine = tab.turn
+        do { return try await sendOnce(from: tab, for: series) } catch let stop as SendStop where stop.canAgain {
+            guard mine == tab.turn else { throw stop }
+            return try await sendOnce(from: tab, for: series)
+        }
+    }
+
+    /// Whether a send in doubt shows up after all. Only looks, and never presses.
+    private func showsUp(on page: ArenaPage, of tab: ArenaModel, since before: ArenaPage.Glance, within limit: Duration) async -> Bool {
+        let mine = tab.turn, end = ContinuousClock.now + limit
+        var gone = 0
+        while mine == tab.turn, ContinuousClock.now < end {
+            if let now = try? await page.glance(), mine == tab.turn {
+                if now.running || now.chat?.begun == true && before.chat?.begun == false { return true }
+                gone = now.attempt ? gone + 1 : 0   // a page that is drawn anew has no form for a moment either
+                if gone >= 3 { return true }
+            }
+            try? await Task.sleep(for: .milliseconds(500))
+        }
+        return false
+    }
+
+    /// One press on the page's Send. `series` is the one it belongs to: then the form has to be the same as the first time.
+    private func sendOnce(from tab: ArenaModel, for series: SeriesRun?) async throws -> SendNews {
         guard let page = tab.page, let challenge = tab.challenge else { throw EngineError(message: "Open a challenge on the page first.") }
         // Where the page begins another chat by itself with the next message, the last one is handed in before.
         if let look = try? await page.glance(), let chat = look.chat, chat.begun, !chat.goesOn, !look.running, look.unjudged ?? 0 > 0 { await tab.submitLeft() }
         let mine = tab.turn
+        let patience = ContinuousClock.now + .seconds(180)
+        let tooSlow = SendStop(kind: .notSent, before: "Nothing was sent. The page has kept its Send button off for three minutes. When these models were sent to together before, it loads that whole run first, and a big one is slow. The text and the models stay set up: send again in a while, or pick another set of models.")
         // Waited for before the page gets the screen, so that the other tabs can go on meanwhile.
         if tab.isBatch, let look = try? await page.glance(), look.filled, look.send?.off == true, !look.running {
             let now = try await page.untilSendable(within: .seconds(180))
             if mine != tab.turn { throw CancellationError() }
             tab.saw(now)
-            if now.send?.off == true, !now.running {
-                throw SendStop(kind: .notSent, before: "Nothing was sent. The page has kept its Send button off for three minutes. When these models were sent to together before, it loads that whole run first, and a big one is slow. The text and the models stay set up: send again in a while, or pick another set of models.", said: "")
-            }
+            if now.send?.off == true, !now.running { throw tooSlow }
         }
-        let loan = await tab.takeScreen(page)
+        var loan = await tab.takeScreen(page)
         defer { tab.giveBack(loan) }
         if mine != tab.turn { throw CancellationError() }
         // What the tab had before the page was loaded, and could not be brought back yet.
@@ -106,10 +130,24 @@ extension Desk {
             }
         }
         // The page itself, because you may have typed there since it was last read.
-        let form = try await page.form(), before = try await page.glance()
+        var form = try await page.form(), before = try await page.glance()
         guard mine == tab.turn else { throw CancellationError() }
         tab.form = form
         tab.saw(before)
+        // Send can go off again once the page begins to load the earlier run of these models. Nothing was pressed yet, so it is waited for
+        // here as well, without the screen, unless something in the form itself keeps it off.
+        while tab.isBatch, before.send?.off == true, !before.running, form.todo.isEmpty, let place = tab.formScenario, form.problems(in: place).isEmpty {
+            guard ContinuousClock.now < patience else { throw tooSlow }
+            tab.giveBack(loan)
+            loan = nil
+            _ = try await page.untilSendable(within: patience - .now)
+            guard mine == tab.turn else { throw CancellationError() }
+            loan = await tab.takeScreen(page)
+            (form, before) = (try await page.form(), try await page.glance())
+            guard mine == tab.turn else { throw CancellationError() }
+            tab.form = form
+            tab.saw(before)
+        }
         guard !before.running else { throw EngineError(message: "A run is still going in this tab, so nothing was sent.") }
         guard let scenario = tab.formScenario else { throw EngineError(message: "The page shows no form, so nothing was sent.") }
         guard tab.scenarioID == scenario.id else { throw EngineError(message: "The page is on \(scenario.code), and you are looking at another scenario here. Nothing was sent.") }
@@ -140,10 +178,21 @@ extension Desk {
         tab.isSendPressed = true
         let doubt = tab.willSend(form)
         defer { tab.isSendPressed = false }
-        let sent: ArenaPage.Sent
+        var sent: ArenaPage.Sent
         do { sent = try await page.send(form, in: before.chat) } catch {
             if mine == tab.turn { tab.wasNotSent(form, doubt) }   // it throws only when the click did not get there
             throw error
+        }
+        // Slow, perhaps. It is watched a while longer, and the screen goes to the other tabs meanwhile. An assistant waits for the answer to
+        // a single send, so there it is shorter.
+        if !sent.isTaken, !sent.isMissed, sent.said.isEmpty, mine == tab.turn {
+            tab.giveBack(loan)
+            loan = nil
+            if await showsUp(on: page, of: tab, since: before, within: .seconds(series == nil ? 15 : 180)) { sent = .init(isTaken: true) }
+        }
+        if sent.isMissed, sent.said.isEmpty {
+            if mine == tab.turn { tab.wasNotSent(form, doubt) }
+            throw SendStop(kind: .notSent, before: "The click did not reach Send, so nothing was sent.", canAgain: true)
         }
         // The page says why it refused. Without a word from it the text stays in doubt, also while the form still shows it.
         if !sent.isTaken, !sent.said.isEmpty, mine == tab.turn { tab.wasNotSent(form, doubt) }

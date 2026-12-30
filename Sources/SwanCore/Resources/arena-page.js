@@ -213,6 +213,9 @@
 
   /** What the app is about to click, while it is clicking. Null the rest of the time, when the guard does nothing. */
   let guard = null;
+  /** The last aim at Send: its guard, whether any click got through since, and whether the form is still what was checked. Kept after the
+      guard is gone, to tell a click that never happened from one the page is slow about. */
+  let sending = null;
   /** `sends` is true for Send itself, whose form is the attempt's, 'window' for a form inside a window of the page, and 'judge' for
       the button that hands a finished run to the judge, wherever the page puts it. */
   const isRightForm = (sent) => (guard.sends === 'judge' ? true : guard.sends === true ? sent.contains(form()) : !sent.contains(form()) && !!sent.closest('[role=dialog], [role=alertdialog], dialog'));
@@ -222,7 +225,9 @@
   for (const type of ['pointerdown', 'pointermove', 'pointerup', 'mousedown', 'mousemove', 'mouseup', 'click', 'dblclick', 'auxclick', 'contextmenu',
     'touchstart', 'touchend', 'keydown', 'keypress', 'keyup', 'submit']) {
     window.addEventListener(type, (event) => {
-      if (!guard) return;
+      // Any click that the page gets to see while a send is in the air counts as one that may have sent, whoever made it.
+      const gotThrough = () => { if (sending && /^(click|submit)$/.test(type)) sending.clicked = true; };
+      if (!guard) return gotThrough();
       // The app only clicks, so keys are never its own, and submitting only is when Send, or a button in the window for sites, was aimed at.
       let wanted = event.target instanceof Node && (type === 'submit' ? guard.sends && event.target === guard.target.form && isRightForm(event.target)
         : !/^key/.test(type) && guard.target.contains(event.target));
@@ -234,7 +239,7 @@
       // In a chat the same button stops the answer while there is one, and that is never what was aimed at.
       if (wanted && guard.sends === true && type === 'click' && isStop(guard.target)) wanted = false;
       if (event.isTrusted && presses[type]) guard.landed[presses[type]] ??= wanted;
-      if (wanted) return;
+      if (wanted) return gotThrough();
       event.stopImmediatePropagation();
       event.preventDefault();
     }, { capture: true, passive: false });
@@ -1090,6 +1095,8 @@
       if (modelText() !== model) return { problem: `The page went from ${model} to ${modelText()} when its list of models was closed, so nothing was sent. Set the models up again.` };
       if (!isSame()) return changed;
       if (asking()) return { problem: askedWords(asking()) };
+      // It can go off for a moment, while the page loads something.
+      await until(() => sendNow()?.off === false, 3000);
       const button = sendButton();
       if (!button) return { problem: 'The Send button was not found on the page, so nothing was sent.' };
       if (!await until(() => isSeen(button), 8000)) return { problem: 'The page is still opening and does not show its Send button yet, so nothing was sent. Try again in a moment.' };
@@ -1099,9 +1106,12 @@
       const at = await aim(button, true);
       // Aiming takes a moment, in which you may have typed. From here on the guard keeps the keys out.
       if (at && (!isSame() || sendButton() !== button)) { disarm(); return changed; }
+      sending = at ? { guard, clicked: false, isSame } : null;
       return { at };
     },
-    /** Whether the page took it: a run is going, or the form made way for the attempt. No run was going before the click. */
+    /** Whether the page took it: a run is going, or the form made way for the attempt. No run was going before the click. `missed` says
+        that nothing can have been sent: the press was let go, no click came of it, and the same form still stands there. A button that
+        was drawn anew between press and release does that. */
     async sent() {
       const isGone = async () => {
         if ((await actions.glance()).running) return true;
@@ -1116,7 +1126,8 @@
         if (await isGone()) return { set: true };
         await settle();
       }
-      return { set: false, said: complaints().filter((text) => !oldComplaints.includes(text)).join(' ') };
+      const missed = !!sending && sending.guard?.landed.up !== undefined && !sending.clicked && sending.isSame();
+      return { set: false, missed, said: complaints().filter((text) => !oldComplaints.includes(text)).join(' ') };
     },
     /** Aims at the button that submits a finished run to the judge. */
     async judge() {

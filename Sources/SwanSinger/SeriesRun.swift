@@ -1,5 +1,6 @@
 // Author: Claude Opus 5.6 High, corrected after a review by Claude Opus 5.6 Low, on behalf of Mark Barney
-// Date: 27-December-2026
+//         A send that may be tried again by Claude Opus 5.6 Low, on behalf of Mark Barney (29-December-2026)
+// Date: 29-December-2026
 // PURPOSE: One form being sent several times in a row from a tab: how far it is, what it does right now, exactly what is sent
 //          each time, and why it ended. The bar under Write shows it, and assistants are told from it.
 // SRP/DRY check: Pass - only its state. Sending and putting back is SeriesSending; what came of it is kept with the named try
@@ -128,6 +129,8 @@ struct SendStop: LocalizedError {
     let before: String
     var said = ""
     var after = ""
+    /// It is certain that no click got through to Send, so one more try cannot send twice.
+    var canAgain = false
 
     private func whole(_ said: String) -> String { [before, said, after].filter { !$0.isEmpty }.joined(separator: " ") }
     var errorDescription: String? { whole(said) }

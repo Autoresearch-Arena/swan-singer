@@ -270,8 +270,12 @@ public final class ArenaPage {
         throw EngineError(message: problem)
     }
 
-    /// What came of pressing Send. Never press again by itself when `isTaken` is false: the page may only be slow.
-    public struct Sent: Sendable { public let isTaken: Bool; public let said: String }
+    /// What came of pressing Send. Never press again by itself when `isTaken` is false: the page may only be slow. Only `isMissed` is
+    /// certain: no click got through to Send, so nothing was sent.
+    public struct Sent: Sendable {
+        public let isTaken: Bool, said: String, isMissed: Bool
+        public init(isTaken: Bool, said: String = "", isMissed: Bool = false) { (self.isTaken, self.said, self.isMissed) = (isTaken, said, isMissed) }
+    }
     /// Presses the form's own Send button with one real click, if the page still holds exactly this form.
     /// With `chat` the page also has to be in that same chat, and as far as it was.
     public func send(_ form: ArenaForm, in chat: Glance.Chat? = nil) async throws -> Sent {
@@ -279,11 +283,11 @@ public final class ArenaPage {
         let aim = try await answer("send", form.scenario, form.fields.map { ["key": $0.key, "place": $0.place, "service": $0.service, "value": $0.value] },
                                    chat.map { ["id": $0.id, "begun": $0.begun] as [String: Any] } as Any? ?? NSNull())
         if let problem = aim.problem { throw EngineError(message: problem) }
-        guard let at = aim.at, try await press(at) else { throw EngineError(message: "The click did not reach Send, so nothing was sent.") }
-        struct Taken: Decodable { let set: Bool; let said: String? }
+        guard let at = aim.at, try await press(at) else { return Sent(isTaken: false, isMissed: true) }
+        struct Taken: Decodable { let set: Bool; let said: String?; let missed: Bool? }
         // From here on it may have been sent, so nothing that goes wrong may read as if it was not.
         let taken: Taken? = try? await ask("sent")
-        return Sent(isTaken: taken?.set == true, said: taken?.said ?? "")
+        return Sent(isTaken: taken?.set == true, said: taken?.said ?? "", isMissed: taken?.set == false && taken?.missed == true)
     }
 
     /// What came of going for Submit Break. After `missed` no click got through, so it may be tried again; with `nothingLeft` the page
@@ -367,8 +371,11 @@ public final class ArenaPage {
     /// before makes the page load that whole earlier run first, and it keeps Send off meanwhile: 77 seconds for a big one on the real page.
     public func untilSendable(within limit: Duration) async throws -> Glance {
         let end = ContinuousClock.now + limit
-        var now = try await glance()
-        while now.send?.off == true, !now.running, ContinuousClock.now < end {
+        var now = try await glance(), calm = 0
+        // Three looks in a row, because it can come on for a moment before the page begins to load.
+        while !now.running, ContinuousClock.now < end {
+            calm = now.send?.off == true ? 0 : calm + 1
+            if calm >= 3 { break }
             try await Task.sleep(for: .milliseconds(400))
             now = try await glance()
         }
