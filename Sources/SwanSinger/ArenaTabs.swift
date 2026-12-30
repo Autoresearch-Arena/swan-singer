@@ -1,6 +1,6 @@
 // Author: Claude Opus 5.6 Low; text from before goes back by High; a page loaded again while someone waits for it by Low, on behalf of Mark Barney
 //         Chat pages of every kind by Claude Opus 5.6 Low, on behalf of Mark Barney (28-December-2026)
-//         No limit on tabs, and pages that rest, by Claude Opus 5.6 Low, on behalf of Mark Barney (29-December-2026)
+//         No limit on tabs, pages that rest, and who opened a tab, by Claude Opus 5.6 Low, on behalf of Mark Barney (29-December-2026)
 // Date: 29-December-2026
 // PURPOSE: The tabs on the Arena screen, one for each try: their order, which one is in front, making, copying, moving and
 //          closing them, and keeping them between launches. Also whose page is on the screen, because the page's menus take
@@ -155,11 +155,11 @@ final class ArenaTabs {
         keep()
     }
 
-    /// Another tab at the end, at the same challenge as the one in front.
+    /// Another tab at the end, at the same challenge as the one in front. `by` is the assistant that opens it; nil when it is you.
     @discardableResult
-    func add(named name: String = "", at scenario: String? = nil, inFront: Bool = true) -> ArenaModel {
+    func add(named name: String = "", at scenario: String? = nil, inFront: Bool = true, by: String? = nil) -> ArenaModel {
         let now = front
-        return add(KeptTab(name: name.isEmpty ? nil : name, slug: now.challengeSlug, scenario: scenario ?? (now.scenarioID.isEmpty ? nil : now.scenarioID), model: now.modelName),
+        return add(KeptTab(name: name.isEmpty ? nil : name, slug: now.challengeSlug, scenario: scenario ?? (now.scenarioID.isEmpty ? nil : now.scenarioID), model: now.modelName, openedBy: by),
                    pane: now.pane, at: list.count, inFront: inFront)
     }
 
@@ -176,8 +176,8 @@ final class ArenaTabs {
     }
     /// Another tab at the end, at a challenge that need not be open anywhere.
     @discardableResult
-    func add(named name: String = "", in slug: String, at scenario: String? = nil, inFront: Bool = true) -> ArenaModel {
-        add(KeptTab(name: name.isEmpty ? nil : name, slug: slug, scenario: scenario), pane: .brief, at: list.count, inFront: inFront)
+    func add(named name: String = "", in slug: String, at scenario: String? = nil, inFront: Bool = true, by: String? = nil) -> ArenaModel {
+        add(KeptTab(name: name.isEmpty ? nil : name, slug: slug, scenario: scenario, openedBy: by), pane: .brief, at: list.count, inFront: inFront)
     }
 
     private func add(_ kept: KeptTab, pane: ArenaModel.Tab, at place: Int, inFront: Bool) -> ArenaModel {
@@ -193,7 +193,7 @@ final class ArenaTabs {
     /// The same try in more tabs, right after this one: scenario, model and the text of every box. They are filled one after
     /// the other. Gives the new tabs; what went wrong in one is its own `problem`.
     @discardableResult
-    func copy(_ source: ArenaModel, times: Int = 1) async throws -> [ArenaModel] {
+    func copy(_ source: ArenaModel, times: Int = 1, by: String? = nil) async throws -> [ArenaModel] {
         try await ready(source)
         // You may have typed on the page itself since it was read.
         if source.page != nil { try await source.inLine { source.form = try await source.page?.form() } }
@@ -209,7 +209,7 @@ final class ArenaTabs {
         let copies = (1...max(times, 1)).map { number -> ArenaModel in
             let name = source.tabName.isEmpty ? nil : unused(source.tabName)
             let copy = add(KeptTab(name: name, slug: source.challengeSlug, scenario: scenario.isEmpty ? nil : scenario, model: source.modelName,
-                                   models: source.batch.isEmpty ? nil : source.batch, site: source.lastSite.isEmpty ? nil : source.lastSite), pane: source.pane, at: start + number, inFront: false)
+                                   models: source.batch.isEmpty ? nil : source.batch, site: source.lastSite.isEmpty ? nil : source.lastSite, openedBy: by), pane: source.pane, at: start + number, inFront: false)
             copy.arrival = source.challengeSlug == nil ? nil : arrival
             // Kept from now on, so it is not lost if the app closes before this copy is filled.
             if copy.arrival != nil, let text, !text.filled.isEmpty { copy.arrival?.kept = copy.keeping.expect(text).id }

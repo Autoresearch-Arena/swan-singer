@@ -3,7 +3,7 @@
 //         reading further back for its results); Claude Opus 5.6 Low, on behalf of Mark Barney (a page that loads while something runs, and
 //         attempts read before a text goes back, names left standing under Write, kept by scenario since)
 //         Chat pages of every kind by Claude Opus 5.6 Low, on behalf of Mark Barney (28-December-2026)
-//         A page that rests by Claude Opus 5.6 Low, on behalf of Mark Barney (29-December-2026)
+//         A page that rests, and who opened the tab, by Claude Opus 5.6 Low, on behalf of Mark Barney (29-December-2026)
 // Date: 29-December-2026
 // PURPOSE: State behind the Arena screen: the page, the challenge read from it, the text you are writing for each
 //          field, and your attempts. The Arena is asked once when a challenge opens and once per button press;
@@ -36,6 +36,8 @@ final class ArenaModel {
     var tryID: UUID? { didSet { if tryID != oldValue { shared.tabs?.keep() } } }
     /// It goes on using the places where unsent text was kept before there were tabs.
     @ObservationIgnored let isFirst: Bool
+    /// The assistant that opened it. Nil for one of yours.
+    @ObservationIgnored let openedBy: String?
     @ObservationIgnored let shared: ArenaShared
     /// The challenge this tab has open, with your attempts at it. Shared with the other tabs that have it open.
     private var known: ArenaChallenge?
@@ -167,7 +169,7 @@ final class ArenaModel {
 
     init(shared: ArenaShared = ArenaShared(), kept: KeptTab = KeptTab(isFirst: true)) {
         self.shared = shared
-        (tab, tabName, tryID, isFirst) = (kept.id, kept.name ?? "", kept.tryID, kept.isFirst == true)
+        (tab, tabName, tryID, isFirst, openedBy) = (kept.id, kept.name ?? "", kept.tryID, kept.isFirst == true, kept.openedBy)
         (lastModel, lastCode, lastSite, wantsSite) = (kept.model ?? "", kept.code ?? "", kept.site ?? "", kept.site ?? "")
         drawer = ArenaDrawer(memory: shared.drawer)
         let last = kept.isFirst == true ? "" : ".\(kept.id)"
@@ -189,7 +191,7 @@ final class ArenaModel {
     /// What is kept of this tab between launches. The unsent text has places of its own.
     var kept: KeptTab {
         KeptTab(id: tab, name: tabName.isEmpty ? nil : tabName, tryID: tryID, slug: known?.slug, scenario: scenarioID.isEmpty ? nil : scenarioID,
-                code: code, model: modelName, models: batch.isEmpty ? nil : batch, site: lastSite.isEmpty ? nil : lastSite, chat: chat, chatID: chatID, isFirst: isFirst ? true : nil)
+                code: code, model: modelName, models: batch.isEmpty ? nil : batch, site: lastSite.isEmpty ? nil : lastSite, chat: chat, chatID: chatID, isFirst: isFirst ? true : nil, openedBy: openedBy)
     }
     private func keep(_ texts: [String: String], at name: String) {
         guard !isClosed else { return }

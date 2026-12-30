@@ -1,5 +1,5 @@
 // Author: Claude Opus 5.6 Low, on behalf of Mark Barney
-// Date: 26-December-2026, changed 27-December-2026
+// Date: 26-December-2026, changed 29-December-2026
 // PURPOSE: What you see of the connection for assistants: a step in Settings with a switch and a Connect button for each
 //          assistant on this Mac, a button in the Arena and Chat toolbars that lists what was asked, and one in the Library
 //          that lists what they filed and changed there, each with its own way back.
@@ -94,7 +94,7 @@ struct AssistantButton: View {
         let assistants = desk.assistants
         if assistants.isOn {
             Button("Assistant", systemImage: assistants.isWorking ? "bolt.horizontal.circle.fill" : "bolt.horizontal.circle") { isOpen.toggle() }
-                .help(assistants.isWorking ? "An assistant is working here" : "What assistants asked for")
+                .help(assistants.isWorking ? "\(assistants.workers.formatted(.list(type: .and))) \(assistants.workers.count == 1 ? "is" : "are") working here" : "What assistants asked for")
                 .popover(isPresented: $isOpen, arrowEdge: .bottom) { AssistantCalls(assistants: assistants) }
         }
     }
@@ -116,6 +116,7 @@ private struct AssistantCalls: View {
                     ForEach(assistants.entries) { entry in
                         HStack(alignment: .firstTextBaseline, spacing: 6) {
                             Text(entry.date, format: .dateTime.hour().minute().second()).monospacedDigit().foregroundStyle(Palette.quiet)
+                            Text(entry.by).foregroundStyle(Palette.quiet).lineLimit(1)
                             Text(entry.title)
                             Text(entry.about).foregroundStyle(Palette.quiet).lineLimit(1)
                             Spacer(minLength: 4)
