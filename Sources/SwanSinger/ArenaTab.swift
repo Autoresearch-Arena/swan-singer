@@ -2,6 +2,7 @@
 //         and since when a text waits by Low, on behalf of Mark Barney
 //         Chat pages of every kind by Claude Opus 5.6 Low, on behalf of Mark Barney (28-December-2026)
 //         Which page may rest by Claude Opus 5.6 Low, on behalf of Mark Barney (29-December-2026)
+//         Who opened it by Claude Opus 5.6 Low, on behalf of Mark Barney (29-December-2026)
 // Date: 29-December-2026
 // PURPOSE: What makes an ArenaModel a tab among others: what is kept of it between launches, its title and mark, whether
 //          closing it would lose anything, and bringing a page that has just been opened to its scenario, model and text.
@@ -29,6 +30,8 @@ struct KeptTab: Codable, Equatable {
     /// The Arena's id for it.
     var chatID: String?
     var isFirst: Bool?
+    /// The assistant that opened it. Nil for one of yours.
+    var openedBy: String?
 }
 
 /// What a page is brought to once it has loaded. The scenario is the tab's own.

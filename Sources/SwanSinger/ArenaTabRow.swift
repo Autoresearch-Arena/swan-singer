@@ -1,13 +1,16 @@
 // Author: Claude Opus 5.6 Low
-// Date: 26-December-2026
+//         Tabs of assistants by Claude Opus 5.6 Low, on behalf of Mark Barney (29-December-2026)
+// Date: 29-December-2026
 // PURPOSE: The row of small tabs above the Arena page, on the Arena screen and beside Chat: each tab's name, model and mark,
 //          with a menu to rename, copy, move and close it, and a button for a new one. Also the same as menu commands.
+//          A tab that an assistant opened has the assistants' bolt, filled while one works in it.
 //          While it is showing, the open pages are looked at every few seconds for their marks; that asks the Arena for nothing.
 // SRP/DRY check: Pass - looks only; what the buttons do is ArenaTabs, what a mark says is ArenaTab.
 import SwanCore
 import SwiftUI
 
 struct ArenaTabRow: View {
+    @Environment(Desk.self) private var desk
     @Bindable var tabs: ArenaTabs
 
     var body: some View {
@@ -29,7 +32,7 @@ struct ArenaTabRow: View {
             if tabs.list.count > 3 {
                 Menu("All Tabs", systemImage: "chevron.down") {
                     ForEach(Array(tabs.list.enumerated()), id: \.element.tab) { at, model in
-                        Button("\(at + 1)  \([model.title, model.modelName].compactMap(\.self).joined(separator: ", ")): \(model.state.words)") { tabs.show(model) }
+                        Button("\(at + 1)  \([model.title, model.modelName].compactMap(\.self).joined(separator: ", ")): \(([model.state.words] + desk.assistants.words(on: model)).joined(separator: ", "))") { tabs.show(model) }
                     }
                 }
                 .labelStyle(.iconOnly).menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().help("All \(tabs.list.count) tabs")
@@ -72,6 +75,7 @@ private struct RenameAlert: ViewModifier {
 }
 
 private struct TabButton: View {
+    @Environment(Desk.self) private var desk
     let tabs: ArenaTabs
     let model: ArenaModel
     let showsModel: Bool
@@ -79,10 +83,15 @@ private struct TabButton: View {
 
     var body: some View {
         let isFront = tabs.front === model, isAlone = tabs.list.count == 1, state = model.state
+        let isWorking = desk.assistants.worker(in: model) != nil, said = [state.words] + desk.assistants.words(on: model)
         HStack(spacing: 4) {
             Button { tabs.show(model) } label: {
                 HStack(spacing: 4) {
                     TabMark(state: state)
+                    if isWorking || model.openedBy != nil {
+                        Image(systemName: isWorking ? "bolt.horizontal.circle.fill" : "bolt.horizontal.circle").foregroundStyle(isWorking ? Palette.accent : Palette.quiet)
+                            .font(.system(size: 10)).accessibilityHidden(true)
+                    }
                     Text(model.title).fontWeight(isFront && !isAlone ? .semibold : nil).lineLimit(1)
                     if showsModel, let name = model.modelName { Text(name).foregroundStyle(Palette.quiet).lineLimit(1) }
                 }
@@ -90,7 +99,7 @@ private struct TabButton: View {
                 .contentShape(.rect)
             }
             .buttonStyle(.plain)
-            .accessibilityLabel("\(model.title), \(state.words)").accessibilityAddTraits(isFront ? .isSelected : [])
+            .accessibilityLabel("\(model.title), \(said.joined(separator: ", "))").accessibilityAddTraits(isFront ? .isSelected : [])
             if !isAlone {
                 Button("Close Tab", systemImage: "xmark") { tabs.close(model) }.labelStyle(.iconOnly).buttonStyle(.plain)
                     .font(.system(size: 8, weight: .bold)).foregroundStyle(Palette.quiet)
@@ -100,10 +109,15 @@ private struct TabButton: View {
         .padding(.horizontal, 7).frame(height: isAlone ? 18 : 22)
         .background(isAlone ? .clear : isFront ? Palette.chip : isOver ? Palette.ground : .clear, in: .rect(cornerRadius: 5))
         .onHover { isOver = $0 }
-        .help([model.tabName.isEmpty ? nil : model.tabName, model.code, model.modelName, state.words].compactMap(\.self).joined(separator: ", "))
+        .help([model.tabName.isEmpty ? nil : model.tabName, model.code, model.modelName, said.joined(separator: ", ")].compactMap(\.self).joined(separator: ", "))
         .contextMenu { TabMenu(tabs: tabs, model: model) }
         .id(model.tab)
     }
+}
+
+extension AssistantDesk {
+    /// What there is to say of assistants about a tab: who opened it, and who is working in it.
+    func words(on model: ArenaModel) -> [String] { [model.openedBy.map { "opened by \($0)" }, worker(in: model).map { "\($0) is working here" }].compactMap(\.self) }
 }
 
 /// How the tab is doing, in one small sign.

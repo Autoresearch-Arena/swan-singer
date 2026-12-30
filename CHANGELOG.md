@@ -8,6 +8,21 @@ SRP/DRY check: Pass - the only file of its kind here.
 
 ## Not yet in a download - 29-December-2026 (Claude Opus 5.6, on behalf of Mark Barney)
 
+Assistants ran into these while they worked with several models and many tabs.
+
+- Fixed: setting up a model said it was done when the page had gone back to another one. `go_to`, `set_models` and the list under Write now press the panel's own apply button whenever it can be pressed, close the panel, and read the page again. If the page has something else, that is an error with what it says.
+- Fixed: "The page is asking you something" came up without saying what, also when only the list of models was open. Now it counts only a window that can be seen, and its words are in the answer. `status` and `form` say it too. `send` and `submit` first close a list of models that was left open, and `send` stops if that changes the models.
+- Changed: `set_models` with unbroken or all, and the same buttons under Write, leave out models that are switched off or not listed, and name them. A model asked for by name is still an error.
+- Fixed: submitting stopped after one click that missed. It now waits until the number still waiting stands still, looks again after a miss and tries only what is left, up to five misses. An error after a part went in says how many did.
+- Fixed: a series ended when Send was off for a moment at the last look, or when a click never reached it. For a batch it waits up to three minutes for Send. If no click got through and the same form still stands there, it goes through the whole send once more, one time only. In every other case Send is not pressed again. A send in doubt is watched longer, up to three minutes in a series and 15 seconds for a single one.
+- New: `put_back_try` also takes the id of an attempt or of a submission, and `version` for an older version of a try, so nothing that was sent has to be typed again. It says whether the form matches what was sent, and what it could not fill in.
+- New: a tab that an assistant opened has a small bolt, filled while a call works in it. Pointing at it, the All Tabs menu and `tabs` say who opened it and who works there. The toolbar's assistant button says who asked.
+- Changed: `close_tab` answers in one short paragraph, not with the list of every tab.
+- Not tested, and not tried on the real page.
+- Files: `arena-page.js`, `ArenaPage`, `ArenaPageMenus`, `Sending`, `SeriesRun`, `Judging`, `ArenaModel`, `ArenaTab`, `ArenaTabs`, `ArenaTabRow`, `Tries`, `AssistantDesk`, `AssistantSend`, `AssistantTabs`, `AssistantTries`, `AssistantView`, `AssistantWorkbench`, `AssistantToolsSend`, `AssistantToolsTabs`, `AssistantToolsTries`.
+
+## Not yet in a download - 29-December-2026 (Claude Opus 5.6, on behalf of Mark Barney)
+
 - Changed: a scenario whose key on the Arena is only words, as in the tutorials, goes by its short code, the first letter of each word: `FTD` for a made-up `feed-the-ducks`. That is what every screen and every tool shows and takes. The Arena's key and its title stay inside the page's helper. Criterion names that repeat those words get the code as well.
 - Why: the readable names sound like requests, and an assistant that reads one without its scenario loses track of what the work is.
 - Two scenarios of a challenge with the same letters: the second by the alphabet gets a 2 behind it. Scenarios with a code of their own, such as `WB1S2`, are as they were.

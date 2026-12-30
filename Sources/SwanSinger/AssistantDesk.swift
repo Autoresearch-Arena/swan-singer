@@ -1,6 +1,7 @@
 // Author: Claude Opus 5.6 Low, then High, on behalf of Mark Barney
 //         Chat pages of every kind by Claude Opus 5.6 Low, on behalf of Mark Barney (28-December-2026)
 //         A window that is open on the page, and the model as the page has it, by Claude Opus 5.6 Low, on behalf of Mark Barney (29-December-2026)
+//         Who asked, and in which tab, by Claude Opus 5.6 Low, on behalf of Mark Barney (29-December-2026)
 // Date: 29-December-2026
 // PURPOSE: What each tool does when an assistant such as Claude Code uses it. Answers in plain text, from what the app
 //          already knows wherever that is enough, and works on the page in the same line as your own clicks. Also holds the
@@ -10,12 +11,19 @@
 import SwanCore
 import SwiftUI
 
+/// Which entry of the list the work at hand is for, as several calls can be under way at once.
+private enum Asking { @TaskLocal static var entry: UUID? }
+
 @MainActor @Observable
 final class AssistantDesk {
     /// One use of a tool, for the list.
     struct Entry: Identifiable {
         let id = UUID(), date = Date.now
         let title, about: String
+        /// Which assistant it is, by the name it gave.
+        let by: String
+        /// The tab it works in, once that is known.
+        var tab: UUID?
         var answer: ToolAnswer?
     }
 
@@ -29,6 +37,20 @@ final class AssistantDesk {
     /// Newest first.
     private(set) var entries: [Entry] = []
     var isWorking: Bool { entries.contains { $0.answer == nil } }
+    /// For one that did not say its name.
+    static let unnamed = "An assistant"
+    /// Everybody who is working now, each once.
+    var workers: [String] { Set(entries.filter { $0.answer == nil }.map(\.by)).sorted() }
+
+    /// Who is working in a tab right now. Nil for nobody. `besidesThis` leaves out the call that asks.
+    func worker(in model: ArenaModel, besidesThis: Bool = false) -> String? {
+        entries.first { $0.answer == nil && $0.tab == model.tab && !(besidesThis && $0.id == Asking.entry) }?.by
+    }
+    /// The call being answered works in this tab from now on, so that the row of tabs can show it.
+    func touch(_ model: ArenaModel) {
+        guard let at = entries.firstIndex(where: { $0.id == Asking.entry }), entries[at].tab != model.tab else { return }
+        entries[at].tab = model.tab
+    }
 
     @ObservationIgnored private var listener: AssistantListener?
     /// Trying again while the line is taken. Only ever one, however often the switch is flipped.
@@ -59,11 +81,11 @@ final class AssistantDesk {
     }
 
     func answer(_ call: ToolCall) async -> ToolAnswer {
-        let entry = Entry(title: AssistantTools.all.first { $0.name == call.tool }?.title ?? call.tool, about: Self.about(call))
+        let entry = Entry(title: AssistantTools.all.first { $0.name == call.tool }?.title ?? call.tool, about: Self.about(call), by: call.by ?? Self.unnamed)
         entries.insert(entry, at: 0)
         if entries.count > 100 { entries.removeLast() }
         let answer: ToolAnswer
-        do { answer = ToolAnswer(try await work(call)) } catch is CancellationError {
+        do { answer = ToolAnswer(try await Asking.$entry.withValue(entry.id) { try await work(call) }) } catch is CancellationError {
             answer = ToolAnswer("The page changed before this was finished. Read the form, then try again.", failed: true)
         } catch { answer = ToolAnswer(error.localizedDescription, failed: true) }
         if let at = entries.firstIndex(where: { $0.id == entry.id }) { entries[at].answer = answer }
@@ -249,7 +271,7 @@ final class AssistantDesk {
             return (["\(Self.line(one))", "Sent:\n\n\(sent.joined(separator: "\n\n"))",
                      one.detail.turns.map { "The conversation, in order:\n\n" + $0.map { "\($0.isYours ? "User" : "Agent")\n\(Markup.fenced($0.text, as: "text"))" }.joined(separator: "\n\n") }
                          ?? "Reply:\n\(one.detail.reply.isEmpty ? "(none yet)" : Markup.fenced(one.detail.reply, as: "text"))"]
-                + (scores.isEmpty ? [] : ["Judge:\n\(scores.joined(separator: "\n"))"]) + ["steps with this id has what the agent did, call by call."]).joined(separator: "\n\n")
+                + (scores.isEmpty ? [] : ["Judge:\n\(scores.joined(separator: "\n"))"]) + ["steps with this id has what the agent did, call by call. put_back_try with this id puts what was sent in the form, without typing it again."]).joined(separator: "\n\n")
         }
         var found = arena.attempts
         if let name = call.text("scenario") {

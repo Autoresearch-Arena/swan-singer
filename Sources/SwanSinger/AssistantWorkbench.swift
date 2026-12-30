@@ -1,5 +1,5 @@
 // Author: Claude Opus 5.6 Low, on behalf of Mark Barney
-// Date: 27-December-2026
+// Date: 27-December-2026, changed 29-December-2026
 // PURPOSE: What the assistants' tools for the workbench do: list and read what the user sent, file many submissions in one
 //          call, give the map as a table, and find and read research notes. Filing goes through WorkbenchModel, so it shows at
 //          once and can be taken back, and never goes over what the user said; the answer says what was kept and why. What an
@@ -33,7 +33,7 @@ extension AssistantDesk {
 
     /// The workbench as it was read last. The first reading after the app was opened, and sorting what was just sent, are
     /// waited for, but not for minutes: then the assistant is told how far it is.
-    private func ready(_ bench: WorkbenchModel) async throws -> WorkbenchContents {
+    func ready(_ bench: WorkbenchModel) async throws -> WorkbenchContents {
         func isSorting() -> Bool { if case .sorting = bench.work { true } else { !bench.hasRead } }
         for _ in 0..<100 where isSorting() && bench.fileProblem == nil { try await Task.sleep(for: .milliseconds(200)) }
         guard !bench.hasRead else { return bench.contents }
@@ -56,7 +56,7 @@ extension AssistantDesk {
     }
 
     /// Finds what an id stands for: a submission, every version of a series, oldest first, or the submission of an attempt.
-    private struct Finder {
+    struct Finder {
         let contents: WorkbenchContents
         private let series: [String: [Submission.ID]]
 
@@ -268,6 +268,7 @@ extension AssistantDesk {
         let asked = (contents.asked[one.id] ?? []).filter { $0.answer != .missing && $0.answer.isAnswer }.map { "\($0.name) read it on \(Self.day($0.date))\($0.answer == .answered ? "" : ", but gave no answer that could be used")." }
         let about: [String?] = [Self.head([one.id], bench), series.count > 1 ? "It is version \((series.firstIndex(of: one.id) ?? 0) + 1) of \(series.count) in \(one.series ?? "a series"). Read that id to see what changed from one to the next." : nil,
                                 attempts.isEmpty ? nil : "Attempts:\n" + Self.some(attempts.map { "- \($0.id) | \($0.summary.date?.formatted(.iso8601) ?? "no date") | \($0.summary.model) | \($0.summary.outcome.rawValue)" }),
+                                "put_back_try with its id puts it in a form at \(one.scenario.challenge), without typing it again.",
                                 asked.isEmpty ? nil : asked.joined(separator: " ")]
         // Later parts are only text.
         let head = offset == 0 ? about.compactMap(\.self).joined(separator: "\n") + "\n\n" : ""

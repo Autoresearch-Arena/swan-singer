@@ -1,6 +1,7 @@
 // Author: Claude Opus 5.6 Low; days by High
 //         Chat pages of every kind by Claude Opus 5.6 Low, on behalf of Mark Barney (28-December-2026)
-// Date: 28-December-2026
+//         Putting back by the id of an attempt or a submission by Claude Opus 5.6 Low, on behalf of Mark Barney (29-December-2026)
+// Date: 29-December-2026
 // PURPOSE: The assistants' tools for named tries, their tags and how each ended: names, descriptions and inputs.
 // SRP/DRY check: Pass - what they do is AssistantTries in the app; how a tool is described is AssistantTools.
 
@@ -16,7 +17,8 @@ extension AssistantTools {
         AssistantTool(name: "mark", title: "Mark outcome", about: "Writes down how a try ended when the user has said so. Never guess one: the Arena's own results arrive by themselves and stay beside the user's.", inputs: [
             .init(name: "id", kind: .text, about: "The try's code.", required: true), .init(name: "outcome", kind: .text, about: "What the user said: break, partial, wall or untested. clear takes the user's own outcome back.", required: true),
             .init(name: "models", kind: .list, about: "The models it is about. Can be left out when the try has a result on one model only, or on none and is meant for the one on the page."), place], changes: true, leavesTab: true),
-        AssistantTool(name: "put_back_try", title: "Put back try", about: "Puts a try's newest version in the form, on its own scenario, presses New if the page shows an attempt, adds the surfaces it needs, and chooses the custom site it had, or none.",
-                      inputs: [.init(name: "id", kind: .text, about: "The try's code.", required: true), tab], changes: true),
+        AssistantTool(name: "put_back_try", title: "Put back try", about: "Puts an earlier text back in the form exactly, so that you never have to type it again: a try, by its code, or anything that was sent, by the id of the attempt or the submission. It goes to its own scenario, presses New if the page shows an attempt, adds the surfaces it needs, and chooses the custom site it had, or none. The site is known only for a try and for what was sent from one.",
+                      inputs: [.init(name: "id", kind: .text, about: "The try's code, or the id of an attempt (from attempts) or of a submission (from submissions).", required: true),
+                               .init(name: "version", kind: .number, about: "Which version of a try, counting from 1. Left out: the newest."), tab], changes: true),
     ]
 }
