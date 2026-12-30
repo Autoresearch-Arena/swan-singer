@@ -1128,8 +1128,10 @@
       if (asking() && !yes) return { problem: askedWords(asking()) };
       // The one that hands in the most, first.
       const [button] = judgeButtons().sort((one, other) => batchCount(other) - batchCount(one));
-      if (!button) return { problem: 'The page has no finished run that is waiting to be submitted.' };
-      if (!await until(() => isSeen(button), 5000)) return { problem: 'The page is still opening and does not show its Submit button yet, so nothing was submitted. Try again in a moment.' };
+      if (!button) return { none: true };
+      // One that went away meanwhile was handed in, or is drawn anew. No place to click then, and the app looks again.
+      if (!await until(() => isSeen(button) || !button.isConnected, 5000)) return { problem: 'The page is still opening and does not show its Submit button yet, so nothing was submitted. Try again in a moment.' };
+      if (!button.isConnected) return {};
       oldComplaints = complaints();
       [handing, handingBatch] = [button, batchCount(button)];
       return { at: await aim(yes ?? button, 'judge') };

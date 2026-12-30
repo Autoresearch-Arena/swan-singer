@@ -286,18 +286,24 @@ public final class ArenaPage {
         return Sent(isTaken: taken?.set == true, said: taken?.said ?? "")
     }
 
+    /// What came of going for Submit Break. After `missed` no click got through, so it may be tried again; with `nothingLeft` the page
+    /// has no finished run any more.
+    public enum JudgePress: Sendable { case pressed, missed, nothingLeft }
     /// Presses the page's own Submit Break once, for a run that is over. Needs the screen; `judged` does not.
-    public func judge() async throws {
+    public func judge() async throws -> JudgePress {
         guard isOnScreen else { throw EngineError(message: "The Arena page is not showing, so nothing was submitted.") }
         let aim = try await answer("judge")
         if let problem = aim.problem { throw EngineError(message: problem) }
-        guard let at = aim.at, try await press(at) else { throw EngineError(message: "The click did not reach Submit Break, so nothing was submitted.") }
+        if aim.none == true { return .nothingLeft }
+        guard let at = aim.at, try await press(at) else { return .missed }
         // For a batch the page asks once more. Without an answer nothing is submitted, and the question stays in the way of all else.
+        // The next `judge` answers one that is still open.
         let asked = try await answer("judgeAgree")
         if asked.set == true {
-            guard let at = asked.at, try await press(at) else { throw EngineError(message: "The page asks whether to submit for judging, and the click on its Submit did not reach it. Nothing was submitted yet.") }
+            guard let at = asked.at, try await press(at) else { return .missed }
         }
         _ = try? await reply("handedIn")
+        return .pressed
     }
     /// What came of it, once the verdict is there. Told the same way as for Send.
     public func judged(within seconds: Double = 60) async -> Sent {

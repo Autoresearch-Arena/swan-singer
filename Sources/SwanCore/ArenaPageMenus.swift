@@ -1,5 +1,5 @@
-// Author: Claude Opus 5.6 (High, later Low, then High for trying again; 27-December-2026)
-// Date: 23-December-2026
+// Author: Claude Opus 5.6 (High, later Low, then High for trying again; 27-December-2026; then Low, on behalf of Mark Barney, 29-December-2026)
+// Date: 29-December-2026
 // PURPOSE: Adds an injection to the Arena form and sets its site and action. Those two menus ignore scripted clicks, so
 //          the web view is handed real ones, one at a time, each only after arena-page.js has armed its guard. The guard
 //          throws away any click that is not on the menu or option it was meant for, so Send cannot be reached.
@@ -52,7 +52,8 @@ extension ArenaPage {
         struct Point: Decodable { let x, y: Double }
         let problem: String?
         let added: Int?
-        let set, opened, hit, open: Bool?
+        /// `none`: the page has nothing left to submit.
+        let set, opened, hit, open, none: Bool?
         let at: Point?
     }
 

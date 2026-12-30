@@ -1,6 +1,7 @@
 // Author: Claude Opus 5.6 Low, on behalf of Mark Barney
 //         Chat pages of every kind by Claude Opus 5.6 Low, on behalf of Mark Barney (28-December-2026)
-// Date: 28-December-2026
+//         Waiting for the count to settle, and trying again after a miss, by Claude Opus 5.6 Low, on behalf of Mark Barney (29-December-2026)
+// Date: 29-December-2026
 // PURPOSE: Hands runs that are over to the Arena's judge, with the page's own Submit Break. A run that nobody submits never gets a
 //          verdict, so after a send this happens by itself; the button under Write and the assistants' tool are for a chat that has
 //          come to its end and for a run that was left behind.
@@ -22,28 +23,57 @@ extension ArenaModel {
         saw(before)
         guard !before.running else { throw EngineError(message: "A run is still going in this tab, so there is nothing to submit yet.") }
         guard var left = before.unjudged, left > 0 else { return 0 }
-        var done = 0
+        var done = 0, misses = 0
+        /// The reason, and before it how many went in all the same.
+        func partly(_ why: String) -> EngineError {
+            EngineError(message: done == 0 ? why : "\(Self.submitted(done)) \(left) more \(left == 1 ? "is" : "are") still waiting. \(why.replacing("so nothing was submitted", with: "so the rest was not submitted"))")
+        }
         while left > 0 {
             // The screen only for the click: the verdict takes a while, and the tab in front is yours.
-            let loan = await takeScreen(page)
+            let loan = await takeScreen(page), press: ArenaPage.JudgePress
             do {
                 defer { giveBack(loan) }
                 guard mine == turn else { throw CancellationError() }
-                try await page.judge()
+                press = try await page.judge()
+            } catch let error as EngineError { throw partly(error.message) }
+            guard press == .pressed else {
+                // No click got through. The button moves or goes away while the page takes in the last press, and the Arena judges some runs by
+                // itself. So it is looked at again, and only what still waits is tried again.
+                try await Task.sleep(for: .seconds(1))
+                let rest = try await unjudgedAtRest(page, mine)
+                done += max(0, left - rest)
+                left = rest
+                misses += 1
+                if left > 0, misses >= 5 { throw partly("The click did not reach Submit Break in five tries, so nothing was submitted. submit tries again.") }
+                continue
             }
             let sent = await page.judged(within: shared.verdictTime)
             guard mine == turn else { throw CancellationError() }
             guard sent.isTaken else {
-                throw EngineError(message: "Submit Break was pressed once, but the page does not show that it was taken.\(sent.said.isEmpty ? "" : " It says: \(sent.said)") Look at the page before you submit again.")
+                throw partly("Submit Break was pressed once, but the page does not show that it was taken.\(sent.said.isEmpty ? "" : " It says: \(sent.said)") Look at the page before you submit again.")
             }
-            let now = try await page.glance()
-            saw(now)
-            let rest = now.unjudged ?? 0
+            let rest = try await unjudgedAtRest(page, mine)
             done += max(1, left - rest)   // one press can hand in a whole batch
             guard rest < left else { break }   // without fewer of them, no press can help
             left = rest
         }
         return done
+    }
+
+    /// How many still wait, once that number stands still. After a batch was handed in the page counts down in steps, and a press in the
+    /// middle of that would be one too many.
+    private func unjudgedAtRest(_ page: ArenaPage, _ mine: Int) async throws -> Int {
+        let end = ContinuousClock.now + .seconds(10)
+        var last: Int?, since = ContinuousClock.now
+        while true {
+            let now = try await page.glance()
+            guard mine == turn else { throw CancellationError() }
+            saw(now)
+            let count = now.unjudged ?? 0
+            if count != last { (last, since) = (count, .now) }
+            if count == 0 || ContinuousClock.now - since >= .seconds(2) || ContinuousClock.now >= end { return count }
+            try await Task.sleep(for: .milliseconds(300))
+        }
     }
 
     /// Watches the run that was just sent and hands it in once it is over. A chat that can go on is left alone, because only you know
