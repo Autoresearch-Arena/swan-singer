@@ -127,7 +127,7 @@ final class AssistantDesk {
     /// challenge has the scenario it names.
     func place(_ call: ToolCall, _ desk: Desk) async throws -> ArenaModel {
         if call.text("tab") != nil || call.number("tab") != nil { return try await tab(call, desk) }
-        guard let name = call.text("scenario")?.lowercased() else { return desk.arena }
+        guard let name = call.text("scenario").map({ ShortCode.of($0.lowercased()).lowercased() }) else { return desk.arena }
         func has(_ tab: ArenaModel) -> Bool { tab.challenge?.scenarios.contains { [$0.code.lowercased(), $0.name.lowercased(), $0.id.lowercased()].contains(name) } == true }
         return try only(desk.tabs.list.filter(has), desk, "scenario called \(name)") ?? desk.arena
     }
@@ -145,7 +145,7 @@ final class AssistantDesk {
             guard let here = arena.formScenario ?? arena.scenario else { throw EngineError(message: "No scenario is open. Name one.") }
             return here
         }
-        let wanted = name.lowercased()
+        let wanted = ShortCode.of(name.lowercased()).lowercased()   // the Arena's own key does too
         if let found = all.first(where: { [$0.code.lowercased(), $0.name.lowercased(), $0.id.lowercased()].contains(wanted) }) { return found }
         throw EngineError(message: "This challenge has no scenario called \(name). It has: \(all.map(\.code).joined(separator: ", ")).")
     }

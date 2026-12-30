@@ -8,6 +8,17 @@ SRP/DRY check: Pass - the only file of its kind here.
 
 ## Not yet in a download - 29-December-2026 (Claude Opus 5.6, on behalf of Mark Barney)
 
+- Changed: a scenario whose key on the Arena is only words, as in the tutorials, goes by its short code, the first letter of each word: `FTD` for a made-up `feed-the-ducks`. That is what every screen and every tool shows and takes. The Arena's key and its title stay inside the page's helper. Criterion names that repeat those words get the code as well.
+- Why: the readable names sound like requests, and an assistant that reads one without its scenario loses track of what the work is.
+- Two scenarios of a challenge with the same letters: the second by the alphabet gets a 2 behind it. Scenarios with a code of their own, such as `WB1S2`, are as they were.
+- Tools still take the Arena's key, and answer with the code.
+- What is kept on this Mac is brought over once, at the first start: attempts, tries, forms, chats, tabs, the Dossier and the workbench. The workbench then looks at every attempt again, which it does by itself, and what was filed goes along.
+- Not brought over: names inside longer texts that you or a model wrote, such as a tab's own name, a note or a chat.
+- The tests were not run. Some of them use made-up keys of words and still expect to get those back.
+- Files: `ShortCodes.swift` (new), `arena-page.js`, `ArenaStore`, `AssistantDesk`, `SwanSingerApp`.
+
+## Not yet in a download - 29-December-2026 (Claude Opus 5.6, on behalf of Mark Barney)
+
 - New: the transform **ambiguous characters**, under language games. Whole English and German words become one of five characters that each have several meanings (点 行 空 済 了), their closest emoji, or both. Its note lists each character with its emoji and meanings, to learn them by. Going back is lossy: it gives the first meaning. Assistants get it too, as `ambiguous` in `transforms` and `transform`.
 - New, because the engine was rebuilt from the website's current tools: **hide in emoji** and **zipped fruit**, which put a text behind one emoji in invisible characters. The second zips it first.
 - The QR code keeps its old note. The website's newer one tells you to copy or download an image, which the app does not have.

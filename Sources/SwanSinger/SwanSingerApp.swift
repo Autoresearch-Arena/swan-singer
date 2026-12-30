@@ -69,6 +69,7 @@ enum Start {
             open.activate()
             return
         }
+        LongNames.moveOnce()   // before anything reads what was kept
         SwanSingerApp.main()
     }
 }

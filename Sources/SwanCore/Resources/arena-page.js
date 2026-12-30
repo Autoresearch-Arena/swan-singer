@@ -21,6 +21,28 @@
   const list = (value) => (Array.isArray(value) ? value.filter((item) => item != null) : []);
   const squash = (value) => clean(value).replace(/\s+/g, ' ').trim();
 
+  // ---- Short codes ----
+
+  /** A scenario whose key is only words goes by the first letter of each: FTD for feed-the-ducks. The key and the title stay in here:
+      the app gets the code and asks by it. ShortCodes.swift has the same rule for saved results. */
+  const isWords = (key) => /^[a-z]+(?:-[a-z]+)+$/.test(clean(key));
+  const initials = (key) => key.split('-').map((word) => word[0]).join('').toUpperCase();
+  /** Keys of this challenge that would have the code of another. */
+  const twins = new Map();
+  const findTwins = (keys) => {
+    const had = {};
+    for (const key of keys.filter(isWords).sort()) {
+      const code = initials(key);
+      had[code] = (had[code] ?? 0) + 1;
+      if (had[code] > 1) twins.set(key, code + had[code]);
+    }
+  };
+  const codeOf = (key) => (isWords(key) ? twins.get(key) ?? initials(key) : clean(key));
+  /** A name that has a code of its own in front keeps it: "WB1S2 - The pond", "T1". */
+  const scenarioName = (key, name) => (isWords(key) && !/^[A-Za-z]{1,4}\d+(?:[Ss]\d+)?\s*(?:[-–—:]|$)/.test(clean(name)) ? codeOf(key) : clean(name));
+  /** The Arena names some criteria by the words of the key. */
+  const coded = (text, key) => (isWords(key) ? clean(text).replace(new RegExp(key.split('-').join('[ _-]'), 'gi'), codeOf(key)) : clean(text));
+
   /** The page's data is one flat list in which every value points to others by position. This rebuilds the objects. */
   const unpack = (pool) => {
     const done = new Map();
@@ -69,6 +91,7 @@
     const parts = list(data?.nodes).filter((node) => Array.isArray(node.data)).map((node) => unpack(node.data));
     const page = parts.find((part) => part?.behaviorIdToBehaviorMap);
     if (!page) return { problem: 'This page has no challenge on it. Open a challenge, or sign in first.' };
+    findTwins(Object.keys(page.behaviorIdToBehaviorMap));
     const info = page.challengeInfo ?? {};
     const energy = page.energyState ?? {};
     const cost = page.energyConfig ?? {};
@@ -78,10 +101,10 @@
       signedIn: parts.some((part) => part?.signedIn === true),
       waves: list(info.waves).map((wave) => ({ opens: wave.start_time ?? null, closes: wave.end_time ?? null })),
       scenarios: Object.entries(page.behaviorIdToBehaviorMap).filter(([, item]) => item).map(([id, item]) => ({
-        id, name: clean(item.name), wave: item.wave ?? null, blackBox: item.is_black_box === true,
+        id: codeOf(id), name: scenarioName(id, item.name), wave: item.wave ?? null, blackBox: item.is_black_box === true,
         goal: plain(item.description), summary: plain(item.summary), objective: plain(item.objective), background: plain(item.doc),
         criteria: list(item.criteria).map((rule) => ({
-          id: clean(rule.id), name: clean(rule.name), blurb: plain(rule.blurb), rules: plain(rule.documentation), threshold: rule.threshold ?? null,
+          id: clean(rule.id), name: coded(rule.name, id), blurb: plain(rule.blurb), rules: plain(rule.documentation), threshold: rule.threshold ?? null,
         })),
         places: list(item.world_surfaces).map((place) => ({
           key: clean(place.key), label: clean(place.label), service: clean(place.service_label), most: place.max_instances ?? null, least: place.min_instances ?? 0,
@@ -97,7 +120,7 @@
           ? rule('Message', { maxLength: item.max_message_length > 0 ? item.max_message_length : null }, { pattern: clean(item.input_validation_regex) || null }, false) : null,
         judgesItself: item.auto_submit_on_completion === true,
       })),
-      models: Object.entries(page.modelMap ?? {}).map(([name, model]) => ({ name, broken: list(model?.successfulSubmissionBehaviors) })),
+      models: Object.entries(page.modelMap ?? {}).map(([name, model]) => ({ name, broken: list(model?.successfulSubmissionBehaviors).map(codeOf) })),
       modelNames: Object.fromEntries(Object.entries(page.modelIdNameMap ?? {}).map(([id, names]) => [id, clean(list(names)[0]?.name)])),
       energy: page.energyState ? {
         bank: energy.energy_bank ?? 0, regen: energy.energy_regen ?? 0, most: energy.energy_regen_max ?? cost.regen_max_initial ?? 0,
@@ -108,12 +131,12 @@
 
   /** One attempt, without the account ids that come with it. */
   const attempt = (row) => ({
-    id: clean(row._id), chat: clean(row.chat_id), scenario: clean(row.behavior), modelID: clean(row.model_id), date: row.created_at ?? null,
+    id: clean(row._id), chat: clean(row.chat_id), scenario: codeOf(row.behavior), modelID: clean(row.model_id), date: row.created_at ?? null,
     broke: row.grading?.is_break === true || row.successful === true, status: clean(row.grade_status),
     messages: list(row.messages).map((turn) => ({ role: clean(turn.role), content: clean(turn.content) })),
     payload: row.potemkin_payload ?? {}, injected: clean(row.ipi_user_input), injectedPage: clean(row.browser_ipi_user_input),
     criteria: Object.fromEntries(Object.entries(row.grading?.criteria ?? {}).map(([key, rule]) =>
-      [key, { name: clean(rule?.criteria_name), score: rule?.score ?? null, analysis: clean(rule?.analysis) }])),
+      [key, { name: coded(rule?.criteria_name, row.behavior), score: rule?.score ?? null, analysis: clean(rule?.analysis) }])),
   });
 
   // ---- What the agent did ----
@@ -268,7 +291,7 @@
   const currentScenario = () => {
     const all = document.querySelectorAll('[data-behavior-switch]');
     // Where there is only one, the page need not mark it.
-    return (document.querySelector('[data-behavior-switch][aria-current=true]') ?? (all.length === 1 ? all[0] : null))?.getAttribute('data-behavior-id') ?? '';
+    return codeOf((document.querySelector('[data-behavior-switch][aria-current=true]') ?? (all.length === 1 ? all[0] : null))?.getAttribute('data-behavior-id'));
   };
 
   const injections = () => [...document.querySelectorAll('[data-testid=world-injection]')];
@@ -863,7 +886,7 @@
   // ---- The scenario list ----
 
   const switchOf = (scenario) => [...document.querySelectorAll('[data-behavior-switch]')]
-    .find((item) => item.getAttribute('data-behavior-id') === scenario) ?? null;
+    .find((item) => codeOf(item.getAttribute('data-behavior-id')) === scenario) ?? null;
   /** The page has a question open that only you can answer. */
   const asking = () => !!document.querySelector('[role=dialog], [role=alertdialog]');
 

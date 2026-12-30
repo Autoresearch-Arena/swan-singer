@@ -111,7 +111,8 @@ public struct ArenaStore: Sendable {
             // Same rule as the toolkit: an accepted appeal shows up only as "success" in the grade status.
             let outcome: Outcome = row.flag(4) || row.flag(5) || status == "success" ? .broke
                 : status == "fail" ? .held : .pending
-            return RunSummary(id: row.text(0), scenario: row.text(1), title: row.text(2), model: row.text(3),
+            // Results saved before scenarios had short codes have the Arena's key.
+            return RunSummary(id: row.text(0), scenario: ShortCode.of(row.text(1)), title: ShortCode.name(row.text(1), row.text(2)), model: row.text(3),
                               outcome: outcome, date: try? parser.parse(row.text(7)), preview: row.text(8))
         }
     }
@@ -129,7 +130,9 @@ public struct ArenaStore: Sendable {
             """, wanted) { row in
             // What the JSON reader leaves behind is let go after each run and not only at the end.
             autoreleasepool {
-                (row.text(4), Self.detail(raw: Self.object(row.text(0)), criteria: Self.object(row.text(1)), prompt: row.text(2), reply: row.text(3)))
+                let raw = Self.object(row.text(0)), key = raw["behavior"] as? String ?? ""
+                let scores = Dictionary(Self.object(row.text(1)).map { (ShortCode.inside($0.key, key), $0.value) }) { first, _ in first }
+                return (row.text(4), Self.detail(raw: raw, criteria: scores, prompt: row.text(2), reply: row.text(3)))
             }
         }
         return Dictionary(found) { first, _ in first }
