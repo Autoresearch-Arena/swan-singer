@@ -13,6 +13,7 @@ SRP/DRY check: Pass - the only file of its kind here.
 - Two scenarios of a challenge with the same letters: the second by the alphabet gets a 2 behind it. Scenarios with a code of their own, such as `WB1S2`, are as they were.
 - Tools still take the Arena's key, and answer with the code.
 - What is kept on this Mac is brought over once, at the first start: attempts, tries, forms, chats, tabs, the Dossier and the workbench. The workbench then looks at every attempt again, which it does by itself, and what was filed goes along.
+- Only the fields that name a scenario are changed, never a text. A model is not asked again about submissions that only get a new id.
 - Not brought over: names inside longer texts that you or a model wrote, such as a tab's own name, a note or a chat.
 - The tests were not run. Some of them use made-up keys of words and still expect to get those back.
 - Files: `ShortCodes.swift` (new), `arena-page.js`, `ArenaStore`, `AssistantDesk`, `SwanSingerApp`.

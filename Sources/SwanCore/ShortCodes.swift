@@ -62,7 +62,8 @@ public struct LongNames {
                     for (number, key) in Set(same.map(\.id)).sorted().enumerated() {
                         let own = number == 0 ? code : "\(code)\(number + 1)"
                         codes[key] = own
-                        for scene in same where scene.id == key && !ShortCode.leads(scene.name) { codes[scene.name.lowercased()] = own }
+                        // An older scenario can have no title.
+                        for scene in same where scene.id == key && !scene.name.isEmpty && !ShortCode.leads(scene.name) { codes[scene.name.lowercased()] = own }
                     }
                 }
             }
@@ -76,6 +77,7 @@ public struct LongNames {
             }
         }
         for slug in slugs { codes[slug] = nil }
+        codes[""] = nil
         let words = codes.keys.filter(ShortCode.isWords).sorted { $0.count > $1.count }.map { $0.replacing("-", with: "[ _-]") }
         inside = words.isEmpty ? nil : try NSRegularExpression(pattern: "\\b(?:\(words.joined(separator: "|")))\\b", options: .caseInsensitive)
     }
@@ -116,7 +118,7 @@ public struct LongNames {
         case let table as [String: Any]:
             var changed = false, new: [String: Any] = [:]
             for (name, one) in table {
-                let other = coded(one, under: name), called = coded(name, under: "")
+                let other = coded(one, under: name), called = coded(name, under: Self.mark)
                 if other != nil || called != nil { changed = true }
                 new[called ?? name] = other ?? one
             }
@@ -125,14 +127,17 @@ public struct LongNames {
         }
     }
 
-    /// Only a text that is a name, or a mark made of names such as "made-up|feed-the-ducks". What you or a model wrote stays as it is.
+    /// What a table's own keys count as: chats and drafts are kept under marks made of names, such as "made-up|feed-the-ducks".
+    private static let mark = "|"
+    /// The only places where a scenario's key or title stands by itself. A note, an answer or an idea is never touched.
+    private static let places: Set = ["scenario", "title", "name", "id", "code", mark]
     /// A criterion or a title can have the words of the key inside it.
     private mutating func coded(_ text: String, under key: String) -> String? {
-        guard text.utf8.count < 400 else { return nil }
+        guard Self.places.contains(key), !text.isEmpty, text.utf8.count < 400 else { return nil }
         if let known = seen["\(key)\n\(text)"] { return known == text ? nil : known }
         var new = codes[text.lowercased()] ?? text
-        for sign in ["|", "/"] where new.contains(sign) && !new.contains("://") {
-            new = new.components(separatedBy: sign).map { codes[$0.lowercased()] ?? $0 }.joined(separator: sign)
+        if key == Self.mark, new.contains("|") {
+            new = new.components(separatedBy: "|").map { codes[$0.lowercased()] ?? $0 }.joined(separator: "|")
         }
         if ["name", "title"].contains(key), new == text, text.utf8.count < 120, let inside {
             for found in inside.matches(in: text, range: NSRange(text.startIndex..., in: text)).reversed() {

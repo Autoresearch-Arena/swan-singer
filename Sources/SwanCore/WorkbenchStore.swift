@@ -520,6 +520,8 @@ private extension WorkbenchStore {
             _ = try file(Filing(.submission(new), under: one.term, by: one.by, name: one.name, state: one.state, sureness: one.sureness, why: one.why, date: one.date), db)
         }
         try db.run("UPDATE OR IGNORE proposal_links SET target = ? WHERE kind = 'submission' AND target = ?", [.text(new), .text(old)])
+        // While a file is being renewed the text is the same and only its id is new, so a model was asked about it already.
+        if try !isRenewed(db) { try db.run("UPDATE OR IGNORE asked SET submission = ? WHERE submission = ?", [.text(new), .text(old)]) }
         for sql in ["proposal_links WHERE kind = 'submission' AND target = ?", "filings WHERE kind = 'submission' AND subject = ?", "asked WHERE submission = ?", "places WHERE submission = ?", "submissions WHERE id = ?"] {
             try db.run("DELETE FROM \(sql)", [.text(old)])
         }
