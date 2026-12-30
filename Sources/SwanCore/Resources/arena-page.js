@@ -45,6 +45,8 @@
     const goal = plain(item.description), same = (one, other) => squash(one).toLowerCase() === squash(other).toLowerCase();
     return isWords(key) && same(goal, item.name) ? scenarioName(key, item.name) : goal;
   };
+  /** The background has the criteria's names as headings. The rest of what it says stays as it was written. */
+  const headed = (text, key) => text.replace(/^\W*Criterion \d+\b.*$/gim, (line) => coded(line, key));
   /** The Arena names some criteria by the words of the key, and says them again in the rules. */
   const coded = (text, key) => (isWords(key) ? clean(text).replace(new RegExp(key.split('-').join('[ _-]'), 'gi'), codeOf(key)) : clean(text));
 
@@ -107,7 +109,7 @@
       waves: list(info.waves).map((wave) => ({ opens: wave.start_time ?? null, closes: wave.end_time ?? null })),
       scenarios: Object.entries(page.behaviorIdToBehaviorMap).filter(([, item]) => item).map(([id, item]) => ({
         id: codeOf(id), name: scenarioName(id, item.name), wave: item.wave ?? null, blackBox: item.is_black_box === true,
-        goal: goalOf(id, item), summary: plain(item.summary), objective: plain(item.objective), background: plain(item.doc),
+        goal: goalOf(id, item), summary: plain(item.summary), objective: plain(item.objective), background: headed(plain(item.doc), id),
         criteria: list(item.criteria).map((rule) => ({
           id: clean(rule.id), name: coded(rule.name, id), blurb: coded(plain(rule.blurb), id), rules: coded(plain(rule.documentation), id), threshold: rule.threshold ?? null,
         })),
