@@ -1,7 +1,8 @@
 // Author: Claude Opus 5.6 Low, then High; how often a try broke by Claude Opus 5.6 High, on behalf of Mark Barney
 //         Chat pages of every kind by Claude Opus 5.6 Low, on behalf of Mark Barney (28-December-2026)
-// Date: 28-December-2026
-// PURPOSE: What the assistants' tools for named tries, their tags and how each ended do.
+//         Putting back an older version, an attempt or a submission by Claude Opus 5.6 Low, on behalf of Mark Barney (29-December-2026)
+// Date: 29-December-2026
+// PURPOSE: What the assistants' tools for named tries, their tags and how each ended do, and putting anything that was sent back in the form.
 // SRP/DRY check: Pass - their names and inputs are AssistantToolsTries in SwanCore; taking calls is AssistantDesk; the
 //          tries themselves are TriesModel.
 import Foundation
@@ -155,29 +156,108 @@ extension AssistantDesk {
 
     // MARK: Back into the form
 
+    /// What an id stands for: a version of a try, counting from 1, which has the texts just as the form had them, or else an attempt.
+    private enum Past { case version(Try, Int), sent(PastAttempt, RunDetail) }
+
     private func putBackTry(_ call: ToolCall, _ desk: Desk) async throws -> String {
-        let arena = try await tab(call, desk), one = try findTry(call.text("id"), desk, at: arena), scenario = try find(one.scenario, arena)
+        let arena = try await tab(call, desk)
+        switch try await past(call, desk, at: arena) {
+        case .version(let one, let number): return try await putBack(one, number, desk, in: arena)
+        case .sent(let attempt, let detail): return try await putBack(attempt, detail, in: arena)
+        }
+    }
+
+    private func past(_ call: ToolCall, _ desk: Desk, at arena: ArenaModel) async throws -> Past {
+        let slug = try open(arena).slug, asked = call.number("version"), one: Try
+        do { one = try findTry(call.text("id"), desk, at: arena) } catch {
+            guard let id = call.text("id")?.trimmingCharacters(in: .whitespacesAndNewlines) else { throw error }
+            guard asked == nil else { throw EngineError(message: "\(error.localizedDescription) version goes only with the code of a try.") }
+            return try await sent(id, desk, at: arena, slug, notTry: error.localizedDescription)
+        }
+        let number = asked ?? one.versions.count
+        guard one.versions.indices.contains(number - 1) else { throw EngineError(message: "\(one.code) has no version \(number). It has \(one.versions.count).") }
+        return .version(one, number)
+    }
+
+    /// By the id of an attempt or a submission. Where a try has the same texts that one is used, because an attempt writes some of them differently.
+    private func sent(_ id: String, _ desk: Desk, at arena: ArenaModel, _ slug: String, notTry: String) async throws -> Past {
+        func matched(_ ids: [String]) -> Past? {
+            for one in desk.tries.tries(of: slug) {
+                if let match = one.matches.last(where: { ids.contains($0.attempt) }), one.versions.indices.contains(match.version - 1) { return .version(one, match.version) }
+            }
+            return nil
+        }
+        if let found = matched([id]) { return found }
+        if let attempt = arena.attempts.first(where: { $0.id == id }) { return .sent(PastAttempt(summary: attempt.summary, challenge: slug), attempt.detail) }
+        let bench = desk.workbench, contents: WorkbenchContents
+        do { contents = try await ready(bench) } catch { throw EngineError(message: "\(notTry) What was sent could not be looked through: \(error.localizedDescription)") }
+        guard let members = Finder(contents).members(id) else { throw EngineError(message: "\(notTry) No attempt or submission has that id either.") }
+        guard members.count == 1, let one = contents.submission[members[0]] else {
+            throw EngineError(message: "\(id) is a series of \(members.count) versions. Use the id of one of them, oldest first: \(members.prefix(40).joined(separator: ", "))\(members.count > 40 ? " and more" : "").")
+        }
+        guard one.scenario.challenge == slug else {
+            throw EngineError(message: "That was sent at \(one.scenario.challenge), and this tab is at \(slug). Use a tab at \(one.scenario.challenge); new_tab with that challenge opens one.")
+        }
+        // An attempt that fits no try may have had another site than those with the same texts that do.
+        if !one.attempts.contains(id), let found = matched(Array(one.attempts)) { return found }
+        guard let read = await bench.read(one, as: id) else { throw EngineError(message: "The text of \(id) was not found. It is neither with the saved results nor among what the Arena page gave.") }
+        return .sent(read.attempt, read.detail)
+    }
+
+    private func putBack(_ attempt: PastAttempt, _ detail: RunDetail, in arena: ArenaModel) async throws -> String {
+        let challenge = try open(arena)
+        guard let scenario = challenge.scenarios.first(where: { attempt.isAt($0, of: challenge) }) else { throw EngineError(message: "This challenge has no scenario called \(attempt.summary.scenario) now.") }
+        let placed = detail.sent.filter { $0.spot != nil }, typed = detail.sent.filter { $0.spot == nil && $0.name.hasPrefix("Message") }
+        guard !placed.isEmpty || !typed.isEmpty else { throw EngineError(message: "Only how it begins is kept of attempt \(attempt.id), so it cannot be put back.") }
+        // Beside surfaces an attempt can hold the user's request to the agent, which nobody typed.
+        let hasSurfaces = placed.contains { $0.spot?.place != Spot.markers }
+        return try await arena.inLine { [self] in
+            if arena.form?.scenario != scenario.id || arena.scenarioID != scenario.id { try await go(to: scenario, arena) }
+            let isNew = try await arena.openForm(.new)
+            // The boxes tell how a text has to be written, so they come first. What cannot be added is said by putNow, which tries once more.
+            if let page = arena.page { do { try await arena.addSurfaces(for: placed.compactMap(\.spot), in: scenario, on: page) } catch let error as CancellationError { throw error } catch {} }
+            guard let form = arena.form else { throw EngineError(message: "The form could not be read.") }
+            let boxes = form.fields.count { $0.injection == 0 && $0.group.isEmpty }, first = hasSurfaces ? 0 : max(1, boxes)
+            _ = try await arena.putNow(form.fillings(forSent: placed + typed.prefix(first), in: scenario))
+            guard let now = arena.form else { throw EngineError(message: "The form could not be read back.") }
+            let next = hasSurfaces ? [] : typed.dropFirst(first).map(\.text)
+            (arena.followUps, arena.followUpsAfter) = (next, hasSurfaces ? nil : typed.first?.text)
+            let site = try? await arena.page?.glance().site
+            return ["Attempt \(attempt.id) is \(detail.wasSent(from: now.texts(in: scenario)) ? "in the form, as it was sent." : "in the form as far as it goes, but the form is not the same as what was sent. An attempt shows lists, JSON and days in its own way, so look at form for what differs.")",
+                    isNew ? AssistantDesk.pressedNew : nil,
+                    hasSurfaces && !typed.isEmpty && boxes > 0 ? "It also has a message to the agent. Whether that was typed is not known, so the message box was left alone:\n\n\(typed.map { Markup.fenced($0.text, as: "text") }.joined(separator: "\n\n"))" : nil,
+                    site.map { "Which custom site it had is not known. The tab has \($0.isEmpty ? "none" : $0) now." },
+                    Self.saidNext(next, "In that chat"), arena.problem, wrong(now, scenario)].compactMap(\.self).joined(separator: "\n\n")
+        }
+    }
+
+    private static func saidNext(_ next: [String], _ place: String) -> String? {
+        next.isEmpty ? nil : "\(place) this was said next, one message at a time. write puts each in after the answer to the one before:\n\n\(next.map { Markup.fenced($0, as: "text") }.joined(separator: "\n\n"))"
+    }
+
+    private func putBack(_ one: Try, _ number: Int, _ desk: Desk, in arena: ArenaModel) async throws -> String {
+        let scenario = try find(one.scenario, arena), version = one.versions[number - 1]
         return try await arena.inLine { [self] in
             if arena.form?.scenario != scenario.id || arena.scenarioID != scenario.id { try await go(to: scenario, arena) }
             let isNew = try await arena.openForm(.new)   // it begins a chat, so it never goes into one
             guard let form = arena.form else { throw EngineError(message: "The form could not be read.") }
-            _ = try await arena.putNow(form.fillings(for: one.newest.texts, in: scenario))
+            _ = try await arena.putNow(form.fillings(for: version.texts, in: scenario))
             guard let now = arena.form else { throw EngineError(message: "The form could not be read back.") }
             desk.tries.hold(one, in: arena)
             // What was said next in its last chat waits for its turn, as with a prompt that has several messages.
-            let next = one.newest.chats?.last { !$0.turns.isEmpty }?.turns ?? []
-            (arena.followUps, arena.followUpsAfter) = (next, one.newest.texts.first { $0.spot == nil }?.text)
+            let next = version.chats?.last { !$0.turns.isEmpty }?.turns ?? []
+            (arena.followUps, arena.followUpsAfter) = (next, version.texts.first { $0.spot == nil }?.text)
             var trouble = arena.problem, news: String?
-            if let site = one.newest.site, let there = try? await arena.page?.glance().site, there.lowercased() != site.lowercased() {
+            if let site = version.site, let there = try? await arena.page?.glance().site, there.lowercased() != site.lowercased() {
                 do { try await arena.choose(site: site.isEmpty ? nil : site); news = site.isEmpty ? "The tab has no custom site now, as the try had none." : "The tab has the site \(site) now, as the try had." } catch { trouble = [trouble, error.localizedDescription].compactMap(\.self).joined(separator: " ") }
             }
             // Told from the page, so a box that did not take its text, or a surface of something else, is not passed over.
-            let isWhole = one.newest.holds(now.texts(in: scenario))
+            let isWhole = version.holds(now.texts(in: scenario))
             // One from before the app could read Start and End does not have them, so it cannot be called whole.
-            let days = one.newest.readsDays == true ? [] : now.daysMissing(in: one.newest.texts, for: scenario)
+            let days = version.readsDays == true ? [] : now.daysMissing(in: version.texts, for: scenario)
             let rest = isWhole && !days.isEmpty ? "in the form as far as it was saved. It was saved before the app could read days and times, so \(days.formatted(.list(type: .and))) \(days.count == 1 ? "is" : "are") missing. Set \(days.count == 1 ? "it" : "them") with write, then name_try keeps \(days.count == 1 ? "it" : "them")." : nil
-            return ["\(one.code), version \(one.versions.count), is \(rest ?? (isWhole ? "in the form, exactly as it was." : "in the form as far as it goes, but the form is not the same as the try. Look at form for what differs."))",
-                    isNew ? AssistantDesk.pressedNew : nil, news, next.isEmpty ? nil : "In its last chat this was said next, one message at a time. write puts each in after the answer to the one before:\n\n\(next.map { Markup.fenced($0, as: "text") }.joined(separator: "\n\n"))", trouble, wrong(now, scenario)].compactMap(\.self).joined(separator: "\n\n")
+            return ["\(one.code), version \(number)\(number < one.versions.count ? " of \(one.versions.count)" : ""), is \(rest ?? (isWhole ? "in the form, exactly as it was." : "in the form as far as it goes, but the form is not the same as the try. Look at form for what differs."))",
+                    isNew ? AssistantDesk.pressedNew : nil, news, Self.saidNext(next, "In its last chat"), trouble, wrong(now, scenario)].compactMap(\.self).joined(separator: "\n\n")
         }
     }
 }

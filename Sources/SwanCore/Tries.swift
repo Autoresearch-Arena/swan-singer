@@ -1,6 +1,7 @@
 // Author: Claude Opus 5.6 Low; days by Claude Opus 5.6 High; series, and what an attempt scored, by Claude Opus 5.6 High, on behalf of Mark Barney
 //         The chat of an attempt by Claude Opus 5.6 Low, on behalf of Mark Barney (28-December-2026)
-// Date: 28-December-2026
+//         An attempt back in the form by Claude Opus 5.6 Low, on behalf of Mark Barney (29-December-2026)
+// Date: 29-December-2026
 // PURPOSE: Named tries: what you wrote for a scenario, under a short name such as AU-01, with its versions, tags, the idea
 //          behind it, and how it ended on each model. Numbers them, tells which attempt from the Arena is which try by
 //          comparing the texts exactly, and keeps them all in tries.json. Attempts themselves stay where they are.
@@ -179,6 +180,30 @@ extension ArenaForm {
         }
         return found
     }
+
+    /// The same for what an attempt sent, which is written down a little differently: a box with one entry on each line comes back with
+    /// commas, and All day is left out. Only for a form that has the surfaces already, as the boxes tell which these are.
+    public func fillings(forSent sent: [NamedText], in scenario: Challenge.Scenario) -> [Filling] {
+        let texts = sent.map { one -> NamedText in
+            guard let spot = one.spot, let box = box(for: spot, in: scenario), box.kind == nil, let rule = scenario.rule(for: box), rule.type == "array", !one.text.contains("\n"),
+                  !one.text.hasPrefix("["), "\(rule.hint) \(rule.message ?? "")".range(of: #"JSON|\[|comma"#, options: [.regularExpression, .caseInsensitive]) == nil else { return one }
+            return NamedText(name: one.name, text: one.text.replacingOccurrences(of: ", ", with: "\n"), spot: spot)
+        }
+        let boxes = texts.compactMap { one in one.spot.flatMap { box(for: $0, in: scenario) }.map { (box: $0, text: one.text) } }
+        // Days without a time were sent with All day on, and the page takes them only so.
+        let allDay = fields.filter { box in
+            guard box.kind == "check", box.key.hasSuffix("-all-day"), !boxes.contains(where: { $0.box.id == box.id }) else { return false }
+            let days = boxes.filter { $0.box.kind == "date" && $0.box.injection == box.injection }.map { DayTime($0.text) }
+            return !days.isEmpty && days.allSatisfy { $0 != nil && $0?.time == nil }
+        }
+        let others = fillings(for: texts, in: scenario).filter { one in if case .box(let id) = one.target { !allDay.contains { $0.id == id } } else { true } }
+        return others + allDay.map { Filling(target: .box($0.id), text: "true") }
+    }
+}
+
+extension RunDetail {
+    /// Whether a form that holds these texts would send what this attempt sent.
+    public func wasSent(from form: [NamedText]) -> Bool { TryTexts.sent(TryTexts.split(sent), from: TryTexts.split(form)) }
 }
 
 // MARK: Comparing
