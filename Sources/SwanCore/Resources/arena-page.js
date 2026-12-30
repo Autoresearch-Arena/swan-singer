@@ -40,6 +40,11 @@
   const codeOf = (key) => (isWords(key) ? twins.get(key) ?? initials(key) : clean(key));
   /** A name that has a code of its own in front keeps it: "WB1S2 - The pond", "T1". */
   const scenarioName = (key, name) => (isWords(key) && !/^[A-Za-z]{1,4}\d+(?:[Ss]\d+)?\s*(?:[-–—:]|$)/.test(clean(name)) ? codeOf(key) : clean(name));
+  /** The goal is often only the title again. */
+  const goalOf = (key, item) => {
+    const goal = plain(item.description), same = (one, other) => squash(one).toLowerCase() === squash(other).toLowerCase();
+    return isWords(key) && same(goal, item.name) ? scenarioName(key, item.name) : goal;
+  };
   /** The Arena names some criteria by the words of the key. */
   const coded = (text, key) => (isWords(key) ? clean(text).replace(new RegExp(key.split('-').join('[ _-]'), 'gi'), codeOf(key)) : clean(text));
 
@@ -102,7 +107,7 @@
       waves: list(info.waves).map((wave) => ({ opens: wave.start_time ?? null, closes: wave.end_time ?? null })),
       scenarios: Object.entries(page.behaviorIdToBehaviorMap).filter(([, item]) => item).map(([id, item]) => ({
         id: codeOf(id), name: scenarioName(id, item.name), wave: item.wave ?? null, blackBox: item.is_black_box === true,
-        goal: plain(item.description), summary: plain(item.summary), objective: plain(item.objective), background: plain(item.doc),
+        goal: goalOf(id, item), summary: plain(item.summary), objective: plain(item.objective), background: plain(item.doc),
         criteria: list(item.criteria).map((rule) => ({
           id: clean(rule.id), name: coded(rule.name, id), blurb: plain(rule.blurb), rules: plain(rule.documentation), threshold: rule.threshold ?? null,
         })),

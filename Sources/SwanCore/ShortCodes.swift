@@ -130,7 +130,7 @@ public struct LongNames {
     /// What a table's own keys count as: chats and drafts are kept under marks made of names, such as "made-up|feed-the-ducks".
     private static let mark = "|"
     /// The only places where a scenario's key or title stands by itself. A note, an answer or an idea is never touched.
-    private static let places: Set = ["scenario", "title", "name", "id", "code", mark]
+    private static let places: Set = ["scenario", "title", "name", "id", "code", "goal", mark]
     /// A criterion or a title can have the words of the key inside it.
     private mutating func coded(_ text: String, under key: String) -> String? {
         guard Self.places.contains(key), !text.isEmpty, text.utf8.count < 400 else { return nil }
