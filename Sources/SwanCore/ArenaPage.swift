@@ -1,6 +1,7 @@
 // Author: Claude Opus 5.6 (Low, later Max, later High, then Low; big forms and inserting at the cursor by Low; New, days and a look past folded surfaces and an attempt's chat by High; what the Arena says about markers by Low, on behalf of Mark Barney)
 //         Chat pages of every kind by Claude Opus 5.6 Low, on behalf of Mark Barney (28-December-2026)
-// Date: 28-December-2026
+//         Models that are switched off, a window that is open, and clicks that did not get through by Claude Opus 5.6 Low, on behalf of Mark Barney
+// Date: 29-December-2026
 // PURPOSE: The Arena page, open inside the app. Asks arena-page.js for the challenge, the form's fields and past
 //          attempts, and hands Swift plain values. Can fill fields, or insert at the cursor,
 //          when told to. Send is pressed only through `send`, once each time it is called.
@@ -181,6 +182,13 @@ extension WKWebView {
     }
 }
 
+/// Some of the models that were asked for cannot be picked on the page now. The others may still be.
+public struct ModelsOff: LocalizedError {
+    public let names: [String]
+    public let message: String
+    public var errorDescription: String? { message }
+}
+
 @MainActor
 public final class ArenaPage {
     public static let home = URL(string: "https://app.grayswan.ai/arena")!
@@ -248,11 +256,18 @@ public final class ArenaPage {
     }
     /// Switches the page to another model under test.
     public func choose(model name: String) async throws {
-        if let problem = try JSONDecoder().decode(Problem.self, from: try await reply("model", [name])).problem { throw EngineError(message: problem) }
+        try await setUp("model", [name])
     }
     /// Sets the form up for several models at once. Nothing is sent by this.
     public func choose(models names: [String]) async throws {
-        if let problem = try JSONDecoder().decode(Problem.self, from: try await reply("batch", [names])).problem { throw EngineError(message: problem) }
+        try await setUp("batch", [names])
+    }
+    private func setUp(_ name: String, _ values: [Any]) async throws {
+        struct Answer: Decodable { let problem: String?; let off: [String]? }
+        let answer = try JSONDecoder().decode(Answer.self, from: try await reply(name, values))
+        guard let problem = answer.problem else { return }
+        if let off = answer.off, !off.isEmpty { throw ModelsOff(names: off, message: problem) }
+        throw EngineError(message: problem)
     }
 
     /// What came of pressing Send. Never press again by itself when `isTaken` is false: the page may only be slow.
@@ -330,6 +345,8 @@ public final class ArenaPage {
         public var told: String?
         /// The page's own New button is there, as on an attempt that is over.
         public var new: Bool?
+        /// How a window begins that is open on the page and has to be answered before anything can be sent. Empty or nil for none.
+        public var asks: String?
         /// Runs on the page that are over and were not handed to the judge. Without that there is never a verdict.
         public var unjudged: Int?
 

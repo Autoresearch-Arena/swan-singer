@@ -1,7 +1,8 @@
 // Author: Claude Opus 5.6 Low, what each side is told by High; for a series, and which models each send went to, by Claude Opus 5.6
 //         High, and a send in doubt or of a form only partly back by Low, on behalf of Mark Barney
 //         Chat pages of every kind, and waiting while the page loads an earlier batch, by Claude Opus 5.6 Low, on behalf of Mark Barney (28-December-2026)
-// Date: 28-December-2026
+//         Leaving out models that are switched off, and waiting or trying again when nothing was sent, by Claude Opus 5.6 Low, on behalf of Mark Barney
+// Date: 29-December-2026
 // PURPOSE: Sending a tab's form from the app, for the button under Write and for assistants: looks at the page once more, says
 //          what stands in the way, presses the page's own Send once, names the try if it has no name, and says what came of it.
 //          What it cost is said in the app's own window only.
@@ -217,7 +218,25 @@ extension ArenaModel {
     /// One model, for what is about one alone. Nil for several.
     var oneModel: String? { isBatch ? nil : modelName }
 
-    /// For use inside `run` or `inLine`. One name is a single model again. The texts in the form stay.
+    /// For use inside `run` or `inLine`. One name is a single model again. The texts in the form stay. With `leavingOut`, for a list that
+    /// nobody named one by one, those that the page has switched off are left out. Gives their names.
+    @discardableResult func setModels(_ names: [String], leavingOut: Bool) async throws -> [String] {
+        var names = names, left: [String] = []
+        while true {
+            do {
+                try await setModels(names)
+                return left
+            } catch let error as ModelsOff where leavingOut {
+                let rest = names.filter { !error.names.contains($0) }
+                guard rest.count < names.count else { throw error }
+                left += names.filter(error.names.contains)
+                guard !rest.isEmpty else { throw EngineError(message: "None of these can be picked on the page now: \(left.joined(separator: ", ")).") }
+                names = rest
+            }
+        }
+    }
+    static func leftOut(_ names: [String]) -> String { "Left out, because the page has \(names.count == 1 ? "it" : "them") switched off or does not list \(names.count == 1 ? "it" : "them"): \(names.joined(separator: ", "))." }
+
     func setModels(_ names: [String]) async throws {
         guard let page, let first = names.first else { throw EngineError(message: "Pick at least one model.") }
         if names.count == 1 { return try await switchModel(first) }
@@ -314,14 +333,16 @@ private struct ModelTicks: View {
     let scenario: String
     let close: () -> Void
     @State private var ticked: Set<String> = []
+    /// What All or Unbroken ticked. While it is still that, models the page has switched off are left out.
+    @State private var listed: Set<String>?
 
     var body: some View {
         // Those you have not broken here come first.
         let sorted = models.filter { !$0.broken.contains(scenario) } + models.filter { $0.broken.contains(scenario) }
         VStack(alignment: .leading, spacing: 8) {
             HStack {
-                Button("All") { ticked = Set(models.map(\.name)) }
-                Button("Unbroken") { ticked = Set(models.filter { !$0.broken.contains(scenario) }.map(\.name)) }
+                Button("All") { ticked = Set(models.map(\.name)); listed = ticked }
+                Button("Unbroken") { ticked = Set(models.filter { !$0.broken.contains(scenario) }.map(\.name)); listed = ticked }
                 Button("None") { ticked = [] }
             }
             ScrollView {
@@ -339,8 +360,11 @@ private struct ModelTicks: View {
                 Text(ticked.count == 1 ? "1 model" : "\(ticked.count) models").foregroundStyle(Palette.quiet)
                 Spacer()
                 Button("Set Up") {
-                    let names = sorted.map(\.name).filter(ticked.contains)
-                    model.run { [model] in try await model.setModels(names) }
+                    let names = sorted.map(\.name).filter(ticked.contains), isListed = ticked == listed
+                    model.run { [model] in
+                        let left = try await model.setModels(names, leavingOut: isListed)
+                        if !left.isEmpty { model.note = ArenaModel.leftOut(left) }
+                    }
                     close()
                 }
                 .buttonStyle(.borderedProminent).disabled(ticked.isEmpty || model.busy)

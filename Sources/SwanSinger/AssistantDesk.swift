@@ -1,6 +1,7 @@
 // Author: Claude Opus 5.6 Low, then High, on behalf of Mark Barney
 //         Chat pages of every kind by Claude Opus 5.6 Low, on behalf of Mark Barney (28-December-2026)
-// Date: 28-December-2026
+//         A window that is open on the page, and the model as the page has it, by Claude Opus 5.6 Low, on behalf of Mark Barney (29-December-2026)
+// Date: 29-December-2026
 // PURPOSE: What each tool does when an assistant such as Claude Code uses it. Answers in plain text, from what the app
 //          already knows wherever that is enough, and works on the page in the same line as your own clicks. Also holds the
 //          switch and the list of what was asked.
@@ -93,7 +94,7 @@ final class AssistantDesk {
             return try await arena.inLine { [self] in
                 arena.form = try await arena.page?.form()
                 arena.saw(try await arena.page?.glance() ?? { throw EngineError(message: "Open a challenge on the page first.") }())
-                return try await form(arena) + (names(in: arena, desk) ?? "")
+                return try await [asked(arena), form(arena)].compactMap(\.self).joined(separator: "\n\n") + (names(in: arena, desk) ?? "")
             }
         case "go_to": return try await go(call, tab(call, desk))
         case "write": return try await write(call, desk)
@@ -161,7 +162,7 @@ final class AssistantDesk {
                      "Scenario on the page: \(here?.name ?? "none")", "Model on the page: \(model.flatMap { $0.isEmpty ? nil : $0 } ?? "none picked")"]
         await arena.lookNow()
         if arena.isBatch, !arena.batch.isEmpty { lines.append("Set up for: \(arena.batch.joined(separator: ", "))") }
-        if let send = arena.glance?.send { lines.append(send.off ? "The page does not let the form be sent yet." : "The page lets the form be sent.") }
+        if let words = asked(arena) { lines.append(words) } else if let send = arena.glance?.send { lines.append(send.off ? "The page does not let the form be sent yet." : "The page lets the form be sent.") }
         if let site = arena.site, !site.isEmpty { lines.append("Custom site: \(site)") }
         if desk.tabs.list.count > 1 { lines.append("Tab: \(number(of: arena, desk)) of \(desk.tabs.list.count), \(arena.title)") }
         if let wave = challenge.openWave() { lines.append("Wave \(wave) has prizes now. That says nothing about the others, which can be sent to as well.") }
@@ -180,6 +181,12 @@ final class AssistantDesk {
         let scenarios = challenge.scenarios.map { "- \($0.name)\($0.wave.map { ", wave \($0)" } ?? "")\($0.blackBox ? ", black box" : ""): \($0.goal.prefix(200))" }
         let models = challenge.models.map { "- \($0.name): \($0.broken.isEmpty ? "not broken yet" : "broken on \($0.broken.map { codes[$0] ?? $0 }.joined(separator: ", "))")" }
         return "\(challenge.name)\n\nScenarios:\n\(scenarios.joined(separator: "\n"))\n\nModels:\n\(models.joined(separator: "\n"))"
+    }
+
+    /// A window on the page that keeps everything from being sent. Nil when there is none.
+    private func asked(_ arena: ArenaModel) -> String? {
+        guard let words = arena.glance?.asks, !words.isEmpty else { return nil }
+        return "The page has a window open that has to be answered or closed there before anything can be sent: “\(words)”"
     }
 
     /// How far the chat on the page is and how it goes on. Nil when the page is not a chat.
@@ -341,6 +348,7 @@ final class AssistantDesk {
             if let scenario { try await go(to: scenario, arena) }
             if let model { try await arena.switchModel(model) }
             let now = try await arena.page?.look().model ?? ""
+            if let model, !now.hasSuffix(model) { throw EngineError(message: "The page did not keep \(model). It is set to \(now.isEmpty ? "no model" : now).") }
             return "The page is on \(arena.formScenario?.name ?? "no scenario")\(now.isEmpty ? "" : ", model \(now)")."
         }
     }

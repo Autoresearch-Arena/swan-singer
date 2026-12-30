@@ -3,7 +3,7 @@
 //         reading further back for its results); Claude Opus 5.6 Low, on behalf of Mark Barney (a page that loads while something runs, and
 //         attempts read before a text goes back, names left standing under Write, kept by scenario since)
 //         Chat pages of every kind by Claude Opus 5.6 Low, on behalf of Mark Barney (28-December-2026)
-//         A page that rests by Claude Opus 5.6 Low, on behalf of Mark Barney (29-December-2026)
+//         A page that rests, and a look at the page after a switch to one model, by Claude Opus 5.6 Low, on behalf of Mark Barney (29-December-2026)
 // Date: 29-December-2026
 // PURPOSE: State behind the Arena screen: the page, the challenge read from it, the text you are writing for each
 //          field, and your attempts. The Arena is asked once when a challenge opens and once per button press;
@@ -478,6 +478,7 @@ final class ArenaModel {
             try await page.choose(model: name)
         }
         (batch, wantsModels) = ([], [])
+        if let now = try? await page.glance() { saw(now) }
     }
 
     /// Runs something that changes the models, and puts back what the page drops from its boxes meanwhile.

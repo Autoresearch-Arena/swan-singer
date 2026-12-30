@@ -2,8 +2,9 @@
 //         Claude Opus 5.6 Low (inserting at the cursor; a look for a tab's mark; custom sites; several models; Send);
 //         Claude Opus 5.6 High (the page's New button, a form that is still being drawn, days and times, a look says which surfaces are folded, what the
 //         agent did step by step, the live copy of a scenario's world); Claude Opus 5.6 Low, on behalf of Mark Barney (what each marker is;
-//         every kind of chat page: its box, Send, New, submitting, and which chat it is)
-// Date: 28-December-2026
+//         every kind of chat page: its box, Send, New, submitting, and which chat it is); Claude Opus 5.6 Low, on behalf of Mark Barney
+//         (one model again after several, models that are switched off, which window is open, and whether a click got through)
+// Date: 29-December-2026
 // PURPOSE: Swan Singer's helper inside the Arena page. Reads the challenge data the page itself loads, lists the
 //          fields of the form that is open, and puts text in them when the app asks, or at the cursor in the box you
 //          used last. Runs in a separate script world, so the page cannot see or change it.
@@ -809,6 +810,25 @@
     return !!await until(() => batchSwitch() || modelOptions().length);
   };
   const closeModels = () => { if (modelsButton()?.getAttribute('aria-expanded') === 'true') modelsButton().click(); };
+  const isModelsOpen = () => !!batchSwitch() || modelsButton()?.getAttribute('aria-expanded') === 'true';
+  /** Closes the panel and waits until it is gone, so that nothing of it is taken for a question or lies over a button. */
+  const putModelsAway = async () => {
+    if (!isModelsOpen()) return;
+    closeModels();
+    await until(() => !isModelsOpen(), 1500);
+  };
+  const readyApply = () => { const button = applyButton(); return button && !isOff(button) ? button : null; };
+  /** What stands in the way of picking these: not in the list, or there and switched off. Nothing when all can be picked. `off` has all of
+      them by name, for a caller that can do without. */
+  const unpickable = async (names) => {
+    // The list can still be coming.
+    await until(() => names.every(rowOf), 2500);
+    const lost = names.filter((name) => !rowOf(name));
+    const off = names.filter((name) => { const found = rowOf(name); return found && !isOn(found.tick) && (isOff(found.row) || isOff(found.tick)); });
+    if (!lost.length && !off.length) return null;
+    const said = [lost.length ? `The page does not list ${lost.join(', ')}.` : '', off.length ? `The page has ${off.join(', ')} switched off, so ${off.length === 1 ? 'it' : 'they'} cannot be picked.` : ''];
+    return { problem: said.filter(Boolean).join(' '), off: [...lost, ...off] };
+  };
 
   // ---- Send ----
 
@@ -894,8 +914,17 @@
 
   const switchOf = (scenario) => [...document.querySelectorAll('[data-behavior-switch]')]
     .find((item) => codeOf(item.getAttribute('data-behavior-id')) === scenario) ?? null;
-  /** The page has a question open that only you can answer. */
-  const asking = () => !!document.querySelector('[role=dialog], [role=alertdialog]');
+  /** The windows that can be seen on the page. The panel of models is none: the helper opens and closes that itself. */
+  const windowsOpen = () => {
+    const panel = document.getElementById(modelsButton()?.getAttribute('aria-controls') ?? '');
+    return [...document.querySelectorAll('[role=dialog], [role=alertdialog], dialog[open]')].filter((one) => isSeen(one)
+      && !(panel && (one.contains(panel) || panel.contains(one))) && !one.contains(batchSwitch()) && !one.querySelector('[role=listbox][aria-label="Available models"]'));
+  };
+  /** The page has a question open that only you can answer. Gives its window, or nothing. */
+  const asking = () => windowsOpen()[0] ?? null;
+  /** How such a window begins. Cut by whole characters, because half an emoji cannot be passed on. */
+  const wordsOf = (one) => [...squash(one?.innerText || one?.textContent)].slice(0, 200).join('');
+  const askedWords = (one) => `The page is asking you something${wordsOf(one) ? `: “${wordsOf(one)}”` : ''}. Answer it there first.`;
 
   /** The list holds one wave only, and a freshly loaded page starts at the first. This picks another in the page's own
       wave menu, which works while the side panel is hidden too. It leaves the scenario and the form as they are. */
@@ -960,36 +989,51 @@
       const button = modelsButton(), options = modelOptions;
       if (!button) return { problem: 'The page does not offer a choice of models here.' };
       if (squash(button.textContent).endsWith(name)) return {};
+      const before = windowsOpen();
       await openModels();
-      const batch = batchSwitch();
-      if (batch && isOn(batch)) {
+      const batch = batchSwitch(), wasBatch = !!batch && isOn(batch);
+      if (wasBatch) {
         batch.click();
         await until(() => batchSwitch() && !isOn(batchSwitch()), 1500);
       }
-      const found = await until(() => options().find((option) => nameOf(option) === name));
-      const off = !found || found.getAttribute('aria-disabled') === 'true';
-      if (!off) found.click();
+      const trouble = await unpickable([name]);
+      if (trouble) {
+        // Nothing was applied, so the page goes on with the models it had.
+        if (wasBatch && batchSwitch() && !isOn(batchSwitch())) batchSwitch().click();
+        await putModelsAway();
+        return trouble;
+      }
+      (options().find((option) => nameOf(option) === name) ?? rowOf(name).tick).click();
       const isSet = () => squash(modelsButton()?.textContent).endsWith(name);
-      let set = !off && !!await until(isSet, batch ? 1500 : 4000);
-      // Coming back from several, the page may want its choice applied.
-      if (!off && !set && applyButton() && !applyButton().disabled) { applyButton().click(); set = !!await until(isSet); }
-      closeModels();
+      // The button can show the name as soon as it is picked and lose it again when the panel closes, because it was not applied. So the
+      // panel's own button is pressed whenever there is one, and the name counts only once the panel is gone.
+      await new Promise((done) => { setTimeout(done, 100); });
+      const apply = await until(() => (isModelsOpen() ? readyApply() : 'none'), wasBatch ? 2500 : 1500);
+      if (apply && apply !== 'none') {
+        apply.click();
+        await until(() => !isModelsOpen(), 3000);
+      }
+      await until(isSet);
+      await putModelsAway();
       await settle();
-      return set ? {} : { problem: off ? `The page does not offer ${name} right now.` : `The page did not switch to ${name}.` };
+      await new Promise((done) => { setTimeout(done, 400); });
+      if (isSet()) return {};
+      // A question that came up meanwhile is said and put away again, so that the tab can still be used. Its Yes is never pressed.
+      const asked = windowsOpen().find((one) => !before.includes(one)), words = asked && wordsOf(asked);
+      if (asked) { escape(asked); await until(() => !asked.isConnected || !isSeen(asked), 1000); }
+      return { problem: `The page did not switch to ${name}. It says “${modelText()}”.${words ? ` It asked: “${words}”.` : ''}` };
     },
     /** Sets the form up for several models: Batch on, exactly these ticked, and the panel's own button, which sends nothing. */
     async batch(names) {
       if (!modelsButton() || !await openModels()) return { problem: 'The page does not offer a choice of models here.' };
       const wasBatch = !!batchSwitch() && isOn(batchSwitch());
       // Nothing was applied yet, so with Batch as it was before, the page goes on with the models it had.
-      const stop = (problem) => { if (!wasBatch && batchSwitch() && isOn(batchSwitch())) batchSwitch().click(); closeModels(); return { problem }; };
+      const stop = async (problem) => { if (!wasBatch && batchSwitch() && isOn(batchSwitch())) batchSwitch().click(); await putModelsAway(); return { problem }; };
       if (!batchSwitch()) return stop('The page does not offer several models at once here.');
       if (!isOn(batchSwitch())) batchSwitch().click();
       if (!await until(() => batchSwitch() && isOn(batchSwitch()) && modelRows().length, 2500)) return stop('The page did not switch to several models.');
-      const lost = names.filter((name) => !rowOf(name));
-      if (lost.length) return stop(`The page does not offer ${lost.join(', ')} right now.`);
-      const off = names.filter((name) => { const { row, tick } = rowOf(name); return !isOn(tick) && (isOff(row) || isOff(tick)); });
-      if (off.length) return stop(`The page has ${off.join(', ')} switched off, so ${off.length === 1 ? 'it' : 'they'} cannot be picked. Set the others up without ${off.length === 1 ? 'it' : 'them'}.`);
+      const trouble = await unpickable(names);
+      if (trouble) return { ...await stop(`${trouble.problem}${trouble.off.length < names.length ? ` Set the others up without ${trouble.off.length === 1 ? 'it' : 'them'}.` : ''}`), off: trouble.off };
       const isWanted = (row) => names.some((name) => nameOf(row) === name || textsIn(row).includes(name));
       const wrong = () => modelRows().filter(({ row, tick }) => isOn(tick) !== isWanted(row));
       // One at a time, looked up again each time, because the page draws the list anew after a tick. Those not wanted go first, in case the
@@ -1040,8 +1084,12 @@
           && values.every((value) => now.some((box) => ['key', 'place', 'service', 'value'].every((name) => box[name] === value[name])));
       };
       const changed = { problem: 'The form changed while it was being checked, so nothing was sent. Try again.' };
+      const model = modelText();
+      await putModelsAway();
+      // Closing the panel can drop a choice that was only made in it.
+      if (modelText() !== model) return { problem: `The page went from ${model} to ${modelText()} when its list of models was closed, so nothing was sent. Set the models up again.` };
       if (!isSame()) return changed;
-      if (asking()) return { problem: 'The page is asking you something. Answer it there first.' };
+      if (asking()) return { problem: askedWords(asking()) };
       const button = sendButton();
       if (!button) return { problem: 'The Send button was not found on the page, so nothing was sent.' };
       if (!await until(() => isSeen(button), 8000)) return { problem: 'The page is still opening and does not show its Send button yet, so nothing was sent. Try again in a moment.' };
@@ -1073,10 +1121,11 @@
     /** Aims at the button that submits a finished run to the judge. */
     async judge() {
       await shutVerdict();
+      await putModelsAway();
       if ((await actions.glance()).running) return { problem: 'A run is still going on the page, so nothing was submitted.' };
       // One that is still open from before is answered, not opened a second time.
       const yes = judgeYes();
-      if (asking() && !yes) return { problem: 'The page is asking you something. Answer it there first.' };
+      if (asking() && !yes) return { problem: askedWords(asking()) };
       // The one that hands in the most, first.
       const [button] = judgeButtons().sort((one, other) => batchCount(other) - batchCount(one));
       if (!button) return { problem: 'The page has no finished run that is waiting to be submitted.' };
@@ -1305,6 +1354,8 @@
         running, folded, boxes: now.length, filled: now.some((box) => (!box.kind || box.kind === 'date') && box.value.trim() !== ''), scenario: currentScenario(),
         attempt: !!currentScenario() && !now.length && !injections().length, model: modelText(), site: siteNow(), send: sendNow(),
         chat: chatNow(),
+        // The verdict and "Submit for judging?" are left out, because the app deals with those itself.
+        asks: verdictButton() || judgeYes() ? '' : asking() && (wordsOf(asking()) || 'a window without words'),
         // A chat has one box and nothing else, and shows what was said so far. So does no form with named boxes.
         told: chatBox() || now.length === 1 && !injections().length && !document.querySelector('[data-testid=potemkin-slot-editor]') ? transcript().split('\n').map(squash).filter(Boolean).join('\n').slice(-20000) : '',
         new: !!newButton(), unjudged: Math.max(judgeButtons().length && 1, ...judgeButtons().map(batchCount)),

@@ -1,6 +1,7 @@
 // Author: Claude Opus 5.6 Low, the answers by High; several times by Claude Opus 5.6 High, on behalf of Mark Barney
 //         Chat pages of every kind by Claude Opus 5.6 Low, on behalf of Mark Barney (28-December-2026)
-// Date: 28-December-2026
+//         Models as the page has them, by Claude Opus 5.6 Low, on behalf of Mark Barney (29-December-2026)
+// Date: 29-December-2026
 // PURPOSE: What the assistants' tools for setting up several models and for sending do.
 // SRP/DRY check: Pass - their names and inputs are AssistantToolsSend in SwanCore; taking calls is AssistantDesk; the work is
 //          done by Sending, the same as for the buttons; several times in a row is sendSeries in AssistantResults.
@@ -14,10 +15,13 @@ extension AssistantDesk {
             let arena = try await tab(call, desk), challenge = try open(arena), scenario = try find(nil, arena)
             guard let wanted = call.list("models"), !wanted.isEmpty else { throw EngineError(message: "models is missing: exact names, or all, or unbroken.") }
             let names: [String]
+            var isListed = true   // a name that was asked for by itself is never left out
             switch wanted.count == 1 ? wanted[0].lowercased() : "" {
             case "all": names = challenge.models.map(\.name)
             case "unbroken": names = challenge.models.filter { !$0.broken.contains(scenario.id) }.map(\.name)
-            default: names = try wanted.map { name in
+            default:
+                isListed = false
+                names = try wanted.map { name in
                 guard let known = challenge.models.first(where: { $0.name.lowercased() == name.lowercased() }) else {
                     throw EngineError(message: "This challenge has no model called \(name). It has: \(challenge.models.map(\.name).joined(separator: ", ")).")
                 }
@@ -26,10 +30,14 @@ extension AssistantDesk {
             }
             guard !names.isEmpty else { throw EngineError(message: "Every model is already broken on \(scenario.code). Name the models you want.") }
             // A name given twice would never add up to what the page counts.
-            let once = names.enumerated().filter { names.firstIndex(of: $1) == $0 }.map(\.element)
-            try await arena.inLine { try await arena.setModels(once) }
+            let once = names.enumerated().filter { names.firstIndex(of: $1) == $0 }.map(\.element), leaves = isListed
+            let left = try await arena.inLine { try await arena.setModels(once, leavingOut: leaves) }, set = once.filter { !left.contains($0) }
             await arena.lookNow()
-            return "Tab \(number(of: arena, desk)) is set up for \(once.joined(separator: ", ")). Nothing was sent by this; send does that."
+            // What the page says counts, not what was asked for.
+            guard Set(arena.modelsUnderTest) == Set(set) else {
+                throw EngineError(message: "The page did not keep \(set.joined(separator: ", ")). It is set to \(arena.modelName ?? "no model"). Nothing was sent.")
+            }
+            return "Tab \(number(of: arena, desk)) is set up for \(set.joined(separator: ", ")).\(left.isEmpty ? "" : " \(ArenaModel.leftOut(left))") Nothing was sent by this; send does that."
         case "send":
             let arena = try await tab(call, desk)
             if call.flag("stop") { return try await stopSeries(in: arena) }
