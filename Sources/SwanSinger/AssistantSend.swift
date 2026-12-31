@@ -2,6 +2,7 @@
 //         Chat pages of every kind by Claude Opus 5.6 Low, on behalf of Mark Barney (28-December-2026)
 //         Models as the page has them, by Claude Opus 5.6 Low, on behalf of Mark Barney (29-December-2026)
 //         Send says where it goes, and refuses when that is not what was asked for, by Claude Mythos 5.2, on behalf of Mark Barney (31-December-2026)
+//         What send says of a chat that goes on, which stays open after a submit, by Claude Mythos 5.2, on behalf of Mark Barney (31-December-2026)
 // Date: 31-December-2026
 // PURPOSE: What the assistants' tools for setting up several models and for sending do. Before send presses anything it reads
 //          from the page which scenario and which models the tab is at. A call that names another scenario or other models is
@@ -57,7 +58,9 @@ extension AssistantDesk {
             let submits = call.flag("submit"), sent = try await desk.sendInLine(from: arena, submits: submits), name = "tab \(number(of: arena, desk))"
             var news = sent
             news.words = "Sent from \(name): \(place). \(sent.words)"
-            if news.isInChat, !submits { return "\(news.words) The answer takes a while: tabs says when it is there, and steps or form with \(name) reads it. write then puts in the next message of the same chat, and submit hands the chat to the judge when you are done with it." }
+            // A chat that goes on is scouted turn by turn, and a submit is not its end: it stays open and can be handed in again.
+            if news.isInChat, !submits { return "\(news.words) The answer takes a while: tabs says when it is there, and steps or form with \(name) reads it. write then puts in the next message of the same chat, and submit hands the chat to the judge as it stands then. It stays open after that: read the judge's points for each rule, go on in the same chat and submit again, as often as the work needs." }
+            if news.isInChat { return "\(news.words) The answer takes a while, and the chat is submitted to the judge by itself as soon as the agent has answered. results with \(name) waits for the judge's points, and attempts with refresh reads them. The chat stays open: write puts in its next message, and submit hands it in again after that." }
             return "\(news.words) The answer takes a while, and the run is submitted to the judge by itself when it is over. \(news.one == nil ? "tabs says whether the run is still going, and attempts with refresh reads how it ended." : "results with tab \(number(of: arena, desk)) waits for how it ended.") Then go on with the next."
         default: return nil
         }

@@ -3,6 +3,7 @@
 //         No limit on tabs, pages that rest, and who opened a tab, by Claude Opus 5.6 Low, on behalf of Mark Barney (29-December-2026)
 //         An assistant's tab that closes by itself once it is done, by Claude Mythos 5.2, on behalf of Mark Barney (31-December-2026)
 //         Whether the list of what is running shows, and Close finished, by Claude Mythos 5.2, on behalf of Mark Barney (31-December-2026)
+//         A chat that goes on never closes by itself, by Claude Mythos 5.2, on behalf of Mark Barney (31-December-2026)
 // Date: 31-December-2026
 // PURPOSE: The tabs on the Arena screen, one for each try: their order, which one is in front, making, copying, moving and
 //          closing them, and keeping them between launches. Also whose page is on the screen, because the page's menus take
@@ -12,6 +13,8 @@
 //          like: a page that nobody has used for half an hour and that holds nothing is let go of, and opens again when it is needed.
 //          A tab that an assistant opened closes by itself once its run was handed to the judge and nobody needs it any more
 //          (closeWhenDone). Your own tabs are never closed by that, and the setting assistantTabsClose switches it off.
+//          Nor is a tab whose page shows a chat that goes on, submitted or not: such a chat is judged as often as the work needs,
+//          and its next message and its next judging happen in that same tab.
 //          Also whether the Arena screen shows the list of everything that is running (RunningList) in place of a page, and
 //          what its Close finished buttons do, which is the same rule as closing by itself without the wait.
 // SRP/DRY check: Pass - one tab is ArenaModel and ArenaTab, what tabs share is ArenaShared, the row of tabs is ArenaTabRow.
@@ -310,6 +313,8 @@ final class ArenaTabs {
     /// nothing would be lost by it; one of yours is left alone. `needed` is asked each time and says whether somebody still needs
     /// the tab: the assistants' desk answers it, because it knows which verdicts are still to come and whether results has told the
     /// end. Nothing closes here at once: the minute's round in `start` does it, so a tab is never gone in the middle of a call.
+    /// A chat that goes on is written down here like any other hand-in, and `isDone` keeps its tab open for as long as the page
+    /// shows that chat. Should the tab go to a new chat or another scenario later, it is done by the same rule as any other.
     func closeWhenDone(_ model: ArenaModel, needed: @escaping () -> Bool = { false }) {
         guard model.openedBy != nil, !model.isClosed else { return }
         handedIn[model.tab] = needed
@@ -329,11 +334,11 @@ final class ArenaTabs {
     /// The one rule for letting go of a finished tab, for the minute's round and for the Close finished buttons alike. True when it closed.
     @discardableResult
     private func closeIfDone(_ model: ArenaModel, idle: TimeInterval, needed: () -> Bool, byItself: Bool) async -> Bool {
-        guard isDone(model, idle), !needed() else { return false }
+        guard isDone(model, idle, byItself: byItself), !needed() else { return false }
         let used = model.lastUsed
         // Looking at the page takes a moment, in which someone may have begun to use the tab. Text that was not sent, a run that
         // is going and a run that was not handed in all keep it open.
-        guard await model.unsent() == nil, model.lastUsed == used, isDone(model, idle), !needed() else { return false }
+        guard await model.unsent() == nil, model.lastUsed == used, isDone(model, idle, byItself: byItself), !needed() else { return false }
         handedIn[model.tab] = nil
         // Only these are told to assistants as closed by themselves. What you closed with a button is not.
         if byItself { closedByThemselves = Array((closedByThemselves + [(title: model.title, date: Date.now)]).suffix(5)) }
@@ -348,9 +353,10 @@ final class ArenaTabs {
     }
 
     /// The Close finished buttons of the list of what is running. Closes those of `models` whose run was submitted and that hold
-    /// nothing unsent, by the same rule as closing by itself, with three differences because you pressed for it: there is no wait,
-    /// the setting that switches closing by itself off does not count, and a verdict that is still to come does not keep a tab,
-    /// since verdicts are read for the try and not for the tab. `working` says whether an assistant is at work in a tab right now;
+    /// nothing unsent, by the same rule as closing by itself, with four differences because you pressed for it: there is no wait,
+    /// the setting that switches closing by itself off does not count, a verdict that is still to come does not keep a tab,
+    /// since verdicts are read for the try and not for the tab, and a chat that goes on is closed too once it was handed in as it
+    /// is now, which never happens by itself. `working` says whether an assistant is at work in a tab right now;
     /// such a tab stays. The tab in front and the last tab at a challenge stay too. Gives how many were closed.
     @discardableResult
     func closeFinished(_ models: [ArenaModel], working: (ArenaModel) -> Bool) async -> Int {
@@ -361,12 +367,15 @@ final class ArenaTabs {
         return closed
     }
 
-    /// What can be told without looking at the page.
-    private func isDone(_ model: ArenaModel, _ idle: TimeInterval) -> Bool {
+    /// What can be told without looking at the page. `byItself` is the minute's round; without it you pressed Close finished.
+    private func isDone(_ model: ArenaModel, _ idle: TimeInterval, byItself: Bool) -> Bool {
         guard list.count > 1, !model.isClosed, !model.isInFront, clicking !== model, !model.busy, !model.isSending, !model.isSubmitting, model.series?.isGoing != true,
               -model.lastUsed.timeIntervalSinceNow >= idle else { return false }
-        // A chat that can go on is over only when it was handed in as it is now.
-        if let chat = model.glance?.chat, chat.begun, chat.goesOn, !chat.submitted { return false }
+        // A chat that goes on is never over by itself. It is scouted turn by turn and handed to the judge as often as the work needs:
+        // after the judge's points the next message and the next judging happen in this same tab, so a submit does not end it and
+        // the tab does not close by itself, submitted or not. With Close finished you say that it is over, and then it only has to
+        // be handed in as it is now.
+        if model.chatGoesOn, byItself || model.glance?.chat?.submitted != true { return false }
         // Results, attempts and steps by id find their challenge by a tab that is at it. The last one there stays, or they would find nothing.
         return list.contains { $0 !== model && $0.challengeSlug == model.challengeSlug }
     }

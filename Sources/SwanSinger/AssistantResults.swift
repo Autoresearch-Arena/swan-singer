@@ -1,10 +1,14 @@
 // Author: Claude Opus 5.6 High, corrected after a review by Claude Opus 5.6 Low, on behalf of Mark Barney
 //         Chat pages of every kind by Claude Opus 5.6 Low, on behalf of Mark Barney (28-December-2026)
 //         A sealed challenge's results without titles and steps, by Claude Mythos 5.2, on behalf of Mark Barney (31-December-2026)
+//         A chat that goes on and is judged more than once, by Claude Mythos 5.2, on behalf of Mark Barney (31-December-2026)
 // Date: 31-December-2026
 // PURPOSE: What the assistants' tool for results does: waits up to 45 seconds for the next verdict on what was sent, then gives the
 //          table by model and one line for each attempt, and says whether there is more to wait for. Also begins and stops a
 //          series, because that has to answer long before the series is over. Nothing here speaks of energy.
+//          A chat that goes on is handed to the judge as often as the work needs and keeps one attempt. For such a chat it waits
+//          for the points of the last hand-in though nothing is pending, says how often it was handed in and that the points are
+//          from the newest judging that was read, and gives the last judging's points also after the chat got another message.
 // SRP/DRY check: Pass - its name and inputs are AssistantToolsResults in SwanCore, counting is TrySeries, reading the Arena is
 //          Verdicts, sending is SeriesSending, and what the agent did is StepsModel's store.
 import Foundation
@@ -18,6 +22,8 @@ extension AssistantDesk {
     func results(_ call: ToolCall, _ desk: Desk) async throws -> String? {
         guard call.tool == "results" else { return nil }
         let one: Try, series: Try.Series.ID?, name: String
+        /// For the chat in the tab: that it has more in it than was handed in, and whether it is this tab's own and goes on.
+        var notHandedIn: String?, isOwnChat = false
         if let id = call.text("id") { (one, series, name) = (try findTry(id, desk), nil, "id") } else {
             let arena = try await tab(call, desk)
             name = "tab \(number(of: arena, desk))"
@@ -27,11 +33,20 @@ extension AssistantDesk {
             }
             if arena.series == nil, arena.glance?.chat != nil {
                 await arena.lookNow()
+                isOwnChat = arena.glance.map { arena.owns($0) } ?? false
                 // Nobody hands in a chat that can go on, so its verdict would be waited for in vain.
-                if arena.isUnjudged, arena.glance?.chat?.goesOn == true, !arena.isSubmitting { return "There is no verdict to wait for in \(name) yet. \(chatWords(arena) ?? "")" }
+                if arena.isUnjudged, arena.glance?.chat?.goesOn == true, !arena.isSubmitting { notHandedIn = "There is no verdict to wait for in \(name) yet. \(chatWords(arena) ?? "")" }
             }
             guard let held = (arena.series?.one ?? arena.tryID).flatMap(desk.tries.find), let id = arena.series?.id ?? arena.lastSeries.flatMap({ held.series($0)?.series.id }) ?? held.newestSeries?.id else {
+                if let notHandedIn { return notHandedIn }
                 throw EngineError(message: "Nothing that was sent from \(name) is known by a named try. attempts with refresh lists what the Arena has, and tries what has a name.")
+            }
+            // A chat that was never judged has nothing to give yet. One that was judged and went on since still has the points of
+            // that judging, which the next message is written from, so they are given, with a word that the chat has more in it now.
+            if let words = notHandedIn {
+                let isThisChat = held.series(id).map { $0.series.chat != nil && $0.series.chat == arena.chatID } == true
+                guard isOwnChat, isThisChat, held.tally(of: id).decided > 0 else { return words }
+                notHandedIn = "The chat in \(name) has got another message since this judging, and it is NOT SUBMITTED to the judge as it stands now. submit hands it in again."
             }
             (one, series) = (held, id)
         }
@@ -48,16 +63,21 @@ extension AssistantDesk {
         /// Another one with every verdict, and when a series is over. Less than before for a new version, which is news as well.
         func mark(_ tally: TryTally) -> Int { tally.decided * 2 + (going() == nil ? 1 : 0) }
         let known = told[key] ?? (going() == nil ? 1 : 0)
+        /// A chat that goes on was handed in, and the points of that are still being read. Its attempt may have a verdict from the
+        /// judging before, so nothing of it is pending and the count alone would not wait.
+        func readsAgain() -> Bool { series.map { desk.verdicts.isReadingAgain($0) } ?? false }
         // What came in since the last call counts as news, so nothing is waited for that is there already.
-        while let state = now(), state.tally.pending > 0 || going() != nil, mark(state.tally) == known, began.timeIntervalSinceNow > -longest { try await Task.sleep(for: .milliseconds(250)) }
+        while let state = now(), began.timeIntervalSinceNow > -longest, readsAgain() || (state.tally.pending > 0 || going() != nil) && mark(state.tally) == known { try await Task.sleep(for: .milliseconds(250)) }
         guard let (one, tally) = now() else { throw EngineError(message: "The try was deleted meanwhile.") }
         told[key] = mark(tally)
+        let isReading = readsAgain()
 
         let run = going() ?? desk.tabs.list.compactMap(\.series).first { $0.id == series }
         // A try's title is the user's own words about it, so one of a sealed challenge goes by its code alone.
         var said = ["\(one.code),\(Self.isHushed ? "" : " \(one.title),") at \(one.scenario)\(one.versions.count > 1 ? ", version \(version)" : ""). " + (run?.words(forAssistants: true) ?? series.flatMap { one.series($0)?.series.words } ?? "Everything sent with exactly this text.")]
         if let run, run.isGoing { said[0] += " It is \(run.doing)." }
         said.append("\(one.code): \(tally.words)\n\n\(tally.table)")
+        if let words = Self.handIns(one, series, version) { said.append(words) }
         let lines = await lines(tally.attempts, desk)
         if !lines.isEmpty { said.append("Attempts, the newest first:\n\(lines.joined(separator: "\n"))") }
         if tally.attempts.count > Self.mostLines { said.append("\(tally.attempts.count - Self.mostLines) older ones are left out here. tries with id lists them all.") }
@@ -66,11 +86,28 @@ extension AssistantDesk {
             let others = one.often.filter { $0.version != version }.map { "Version \($0.version), another text: \($0.words)." }
             if !others.isEmpty { said.append(others.joined(separator: "\n")) }
         }
-        said.append(next(tally, run, desk, call.text("id") == nil ? name : "id \(one.code)"))
+        var end = next(tally, run, desk, call.text("id") == nil ? name : "id \(one.code)", isReading: isReading)
+        // Not the end of a chat that goes on: the points are read, and it goes on in the same tab.
+        if let notHandedIn { end += " \(notHandedIn)" } else if isOwnChat, !isReading { end += " The chat in \(name) stays open: write puts in its next message, and submit hands it in again after that." }
+        said.append(end)
         return said.joined(separator: "\n\n")
     }
 
-    private func next(_ tally: TryTally, _ run: SeriesRun?, _ desk: Desk, _ name: String) -> String {
+    /// For a chat that goes on: how often it was handed to the judge, and which judging the points are from. Nil for what was
+    /// handed in once, as every form is. By a tab it is that tab's chat, by a try's id every chat of the version.
+    private static func handIns(_ one: Try, _ series: Try.Series.ID?, _ version: Int) -> String? {
+        let kept = "A chat is one attempt, so the points here are from the newest judging that was read, and a break in an earlier judging stays a break."
+        if let series {
+            guard let times = one.series(series)?.series.handedIn, times.count > 1, let last = times.last else { return nil }
+            return "This chat was handed to the judge \(times.count) times, last on \(last.formatted(date: .abbreviated, time: .shortened)). \(kept)"
+        }
+        let often = (one.versions[version - 1].series ?? []).count { ($0.handedIn?.count ?? 0) > 1 }
+        return often == 0 ? nil : "\(often == 1 ? "1 chat of these was" : "\(often) chats of these were") handed to the judge more than once. \(kept)"
+    }
+
+    private func next(_ tally: TryTally, _ run: SeriesRun?, _ desk: Desk, _ name: String, isReading: Bool = false) -> String {
+        // Handed in again, and nothing is pending because of the judging before.
+        if isReading, run?.isGoing != true, tally.pending == 0 { return "The chat was handed to the judge, and the points of that are not read yet. Call results again with \(name); it waits for them." }
         if run?.isGoing != true, tally.pending == 0 { return "All of them are decided. steps with an attempt's id has what the agent did." }
         var said = ""
         if tally.pending > 0 {

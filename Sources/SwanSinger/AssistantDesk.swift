@@ -4,6 +4,7 @@
 //         Who asked, and in which tab, by Claude Opus 5.6 Low, on behalf of Mark Barney (29-December-2026)
 //         The seal on every answer, and errors without lists, by Claude Mythos 5.2, on behalf of Mark Barney (31-December-2026)
 //         An attempt by its id is looked for further back by itself, by Claude Mythos 5.2, on behalf of Mark Barney (31-December-2026)
+//         What is said of a chat that goes on after it was submitted, by Claude Mythos 5.2, on behalf of Mark Barney (31-December-2026)
 // Date: 31-December-2026
 // PURPOSE: What each tool does when an assistant such as Claude Code uses it. Answers in plain text, from what the app
 //          already knows wherever that is enough, and works on the page in the same line as your own clicks. Also holds the
@@ -249,14 +250,23 @@ final class AssistantDesk {
         return "The page has a window open that has to be answered or closed there before anything can be sent: “\(words)”"
     }
 
-    /// How far the chat on the page is and how it goes on. Nil when the page is not a chat.
+    /// How far the chat on the page is and how it goes on. Nil when the page is not a chat. A chat with one message in each is over
+    /// once it was answered. A chat that goes on is not over when it was submitted: it is scouted turn by turn and handed to the judge
+    /// as often as the work needs, so after a submit the next message still goes in the same chat, and submit judges it again.
     func chatWords(_ arena: ArenaModel) -> String? {
         guard let look = arena.glance, let chat = look.chat else { return nil }
         guard chat.begun else { return "This challenge is a chat, and a new one is showing. write puts its first message in the box Message." }
-        let judged = look.unjudged ?? 0 > 0 ? "It is NOT SUBMITTED to the judge; submit does that when you are done with it." : chat.submitted ? "It was submitted to the judge." : arena.formScenario?.judgesItself == true ? "The Arena judges it by itself." : "The page does not offer to submit it now."
+        let isWaiting = look.unjudged ?? 0 > 0
+        let judged = isWaiting ? "It is NOT SUBMITTED to the judge; submit does that when you are done with it." : chat.submitted ? "It was submitted to the judge." : arena.formScenario?.judgesItself == true ? "The Arena judges it by itself." : "The page does not offer to submit it now."
         if look.running { return "This challenge is a chat, and the agent is answering now." }
         guard chat.goesOn else { return "This challenge is a chat with one message in each. The one showing is over. \(judged) write begins a new one." }
-        return "This challenge is a chat, and the one showing \(arena.owns(look) ? "was begun from this tab" : "was not begun from this tab"). \(judged) \(arena.owns(look) && !chat.submitted ? "write puts the next message in it, or with chat new begins another." : "write begins a new one, or with chat same goes on in this one.")"
+        let isOwn = arena.owns(look), begun = "This challenge is a chat that goes on, and the one showing \(isOwn ? "was begun from this tab" : "was not begun from this tab")."
+        if chat.submitted, !isWaiting {
+            let said = "It was submitted to the judge as it stands now, and it can be judged again: attempts with refresh has the judge's points for each rule."
+            return "\(begun) \(said) \(isOwn ? "write puts the next message in the same chat, submit hands it in again after that, and write with chat new begins another." : "write begins a new one, or with chat same goes on in this one, and submit hands it in again after that.")"
+        }
+        let state = isWaiting ? "It is NOT SUBMITTED to the judge as it stands now; submit does that whenever you want the judge's points, and the chat can go on after it." : judged
+        return "\(begun) \(state) \(isOwn ? "write puts the next message in it, or with chat new begins another." : "write begins a new one, or with chat same goes on in this one.")"
     }
 
     /// Every box by the name `write` understands, then what is wrong.
@@ -469,6 +479,10 @@ final class AssistantDesk {
     }
 
     static let pressedNew = "The page showed an attempt, so its New button was pressed first. The attempt is still in attempts."
+    /// What write says of a text that went into a chat that had begun. One that was submitted goes on all the same, and is judged again.
+    static func nextMessage(afterSubmit: Bool) -> String {
+        "It is the next message of the chat on the page." + (afterSubmit ? " That chat was submitted to the judge as it stood before this message. Once this one is sent and answered, submit hands the chat in again." : "")
+    }
 
     /// Writes the texts with the scenario's markers dealt out over them.
     private func spread(_ call: ToolCall, _ desk: Desk) async throws -> String {
@@ -511,7 +525,7 @@ final class AssistantDesk {
             guard let form = arena.form else { throw EngineError(message: "The form could not be read back.") }
             // What the page refused is still a text of its own here.
             let names = form.names(in: scenario).filter { filled.contains($0.box.id) && arena.draft($0.box) == nil }.map(\.name)
-            return [names.isEmpty ? "Nothing was filled in." : "Filled in: \(names.joined(separator: "; ")).", isNew ? chat == nil ? Self.pressedNew : "A new chat was begun for it." : chat.map { $0.begun ? "It is the next message of the chat on the page." : "It is the first message of a new chat." }, trouble, wrong(form, scenario)].compactMap(\.self).joined(separator: "\n\n")
+            return [names.isEmpty ? "Nothing was filled in." : "Filled in: \(names.joined(separator: "; ")).", isNew ? chat == nil ? Self.pressedNew : "A new chat was begun for it." : chat.map { $0.begun ? Self.nextMessage(afterSubmit: $0.submitted) : "It is the first message of a new chat." }, trouble, wrong(form, scenario)].compactMap(\.self).joined(separator: "\n\n")
                 + (await self.names(in: arena, desk) ?? "")
         }
     }

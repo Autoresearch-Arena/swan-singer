@@ -3,9 +3,12 @@
 //         Chat pages of every kind by Claude Opus 5.6 Low, on behalf of Mark Barney (28-December-2026)
 //         Which page may rest by Claude Opus 5.6 Low, on behalf of Mark Barney (29-December-2026)
 //         Who opened it by Claude Opus 5.6 Low, on behalf of Mark Barney (29-December-2026)
-// Date: 29-December-2026
+//         The mark of a chat that goes on, which is judged more than once, by Claude Mythos 5.2, on behalf of Mark Barney (31-December-2026)
+// Date: 31-December-2026
 // PURPOSE: What makes an ArenaModel a tab among others: what is kept of it between launches, its title and mark, whether
 //          closing it would lose anything, and bringing a page that has just been opened to its scenario, model and text.
+//          A form is one try and is judged once. A chat that goes on is judged as often as the work needs, so its mark shows
+//          the newest judging, and its words say that it can go on (stateWords).
 // SRP/DRY check: Pass - filling and drafts are ArenaModel, what is kept of the page's form is ArenaKeep, the list and whose page is on the screen are ArenaTabs.
 import Foundation
 import SwanCore
@@ -112,7 +115,12 @@ extension ArenaModel {
         if isChat || glance?.attempt ?? (form?.fields.isEmpty == true) {
             // The newest attempt at this scenario with this model. While a run was seen here, only one that came after it.
             let models = modelsUnderTest
-            let here = underTest.filter { judged?.contains($0.id) != true }
+            // A chat that goes on keeps one attempt through every judging. When its next message was sent, that attempt had the
+            // result of the judging before, so it is among `judged` and would never count again. It does once the attempts were
+            // read after the chat was last handed in: the page says that it was submitted as it stands, and the chat is known by
+            // its id, so what was read since then is the result of this very judging.
+            let isReadSince = glance?.chat.map { !$0.id.isEmpty && $0.submitted } == true && handedInAt.map { attemptsReadAt > $0 } == true
+            let here = underTest.filter { isReadSince || judged?.contains($0.id) != true }
             // Of several sent at once, a break counts first, and one still pending keeps the rest from being the whole story.
             let ends = models.count > 1 ? models.compactMap { name in here.first { $0.summary.model == name }?.summary.outcome } : here.first.map { [$0.summary.outcome] } ?? []
             switch ends.contains(.broke) ? .broke : ends.contains(.pending) ? .pending : ends.first {
@@ -123,6 +131,21 @@ extension ArenaModel {
             }
         }
         return pageHoldsText ? .filled : .empty
+    }
+
+    /// The mark in words, for an assistant and for the row of tabs. A form's run is over once it was judged. A chat that goes on is
+    /// not: after the judge's points its next message goes in the same chat, and it can be handed in again. So for such a chat the
+    /// words say how it goes on, where the plain ones would read as the end.
+    var stateWords: String {
+        let state = state
+        guard chatGoesOn else { return state.words }
+        switch state {
+        case .unjudged: return "the agent has answered, and the chat is NOT SUBMITTED to the judge as it stands; write goes on in it, submit hands it in"
+        case .finished where glance?.chat?.submitted == true: return "submitted to the judge as it stands; results reads the points, and the chat can go on and be submitted again"
+        case .broke: return "judged: broke; the chat can go on and be submitted again"
+        case .held: return "judged: held; the chat can go on and be submitted again"
+        default: return state.words
+        }
     }
 
     /// Whether its page can be let go of for now: a tab behind, at a challenge, with nothing going on and no verdict to come.

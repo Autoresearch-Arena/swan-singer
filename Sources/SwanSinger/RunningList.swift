@@ -1,4 +1,5 @@
 // Author: Claude Mythos 5.2, on behalf of Mark Barney
+//         A chat that goes on reads as judged and open, not as finished, by Claude Mythos 5.2, on behalf of Mark Barney (31-December-2026)
 // Date: 31-December-2026
 // PURPOSE: The list of what is running, on the Arena screen in place of a page: one row for every tab, newest first, with its
 //          number, name, scenario code, model, how it is doing, who opened it and who is at work in it. The tabs that assistants
@@ -163,9 +164,20 @@ private struct RunningRowView: View {
         .onHover { isOver = $0 }
     }
 
-    /// How the tab is doing, in the list's own few words. The longer ones of TabState are written for assistants.
+    /// How the tab is doing, in the list's own few words. The longer ones of TabState are written for assistants. A form is one
+    /// try, and once it was judged it is finished. A chat that goes on is not: it was judged as it stood, and its next message and
+    /// its next judging happen in the same tab, so its row says that it can go on.
     static func words(_ model: ArenaModel, _ state: TabState) -> String {
         if model.series?.isGoing == true, state != .running { return "sending a series" }
+        if model.chatGoesOn {
+            switch state {
+            case .unjudged: return "chat answered, not submitted"
+            case .finished where model.glance?.chat?.submitted == true: return "submitted, chat can go on"
+            case .broke: return "judged: broke, chat can go on"
+            case .held: return "judged: held, chat can go on"
+            default: break
+            }
+        }
         return switch state {
         case .empty: "empty"
         case .filled, .changed: "unsent text"

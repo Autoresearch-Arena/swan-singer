@@ -1,10 +1,15 @@
 // Author: Claude Opus 5.6 Low, on behalf of Mark Barney
 //         Chat pages of every kind by Claude Opus 5.6 Low, on behalf of Mark Barney (28-December-2026)
 //         Waiting for the count to settle, and trying again after a miss, by Claude Opus 5.6 Low, on behalf of Mark Barney (29-December-2026)
-// Date: 29-December-2026
+//         A chat that goes on is handed in as often as the work needs, by Claude Mythos 5.2, on behalf of Mark Barney (31-December-2026)
+// Date: 31-December-2026
 // PURPOSE: Hands runs that are over to the Arena's judge, with the page's own Submit Break. A run that nobody submits never gets a
-//          verdict, so after a send this happens by itself; the button under Write and the assistants' tool are for a chat that has
-//          come to its end and for a run that was left behind.
+//          verdict, so after a send this happens by itself; the button under Write and the assistants' tool are for a chat that
+//          goes on and for a run that was left behind.
+//          There are two kinds of scenario. A form with boxes is one try: it is sent, its run ends, and it is judged once, by
+//          itself. A chat that goes on is scouted turn by turn and handed in when you say so, and that is not its end: the judge's
+//          points are read, the chat goes on in the same tab, and it is handed in again, as often as the work needs. Each time is
+//          written down with the try, and the newest judging is read again, because the chat keeps its one attempt.
 // SRP/DRY check: Pass - the click is SwanCore's ArenaPage.judge; sending is Sending; between the sends of a series SeriesSending asks
 //          for it here; reading the verdicts is Verdicts.
 import SwanCore
@@ -57,8 +62,13 @@ extension ArenaModel {
             guard rest < left else { break }   // without fewer of them, no press can help
             left = rest
         }
+        // The page has taken it. For a chat that goes on, attempts read from now on have this judging and not the one before.
+        if done > 0 { handedInAt = .now }
         return done
     }
+
+    /// Said after a hand-in of a chat that goes on, which is not its end. Nil for anything else.
+    var staysOpen: String? { chatGoesOn ? "The chat stays open: the judge's points are read, its next message goes in the same chat, and it can be submitted again." : nil }
 
     /// How many still wait, once that number stands still. After a batch was handed in the page counts down in steps, and a press in the
     /// middle of that would be one too many.
@@ -77,7 +87,8 @@ extension ArenaModel {
     }
 
     /// Watches the run that was just sent and hands it in once it is over. A chat that can go on is left alone, because only you know
-    /// when it has come to its end, or `whole` says that it has now. One watch for each tab: the next send begins a new one.
+    /// when it is to be judged, or `whole` says that it is now. That is the same after it was judged before: each message that
+    /// follows waits for your word again. One watch for each tab: the next send begins a new one.
     func submitWhenOver(pace: SeriesPace, whole: Bool = false, then follow: @escaping () -> Void) {
         judging?.cancel()
         isSubmitting = whole
@@ -114,7 +125,7 @@ extension Desk {
     func submit(from tab: ArenaModel) {
         tab.run { [self] in
             let count = try await tab.submitToJudge()
-            tab.note = count == 0 ? "Nothing here is waiting to be submitted." : ArenaModel.submitted(count)
+            tab.note = count == 0 ? "Nothing here is waiting to be submitted." : [ArenaModel.submitted(count), tab.staysOpen].compactMap(\.self).joined(separator: " ")
             if count > 0 { followVerdict(of: tab) }
         }
     }
@@ -122,16 +133,23 @@ extension Desk {
     /// After a send that went in.
     func submitWhenOver(_ tab: ArenaModel, whole: Bool = false) { tab.submitWhenOver(pace: verdicts.pace, whole: whole) { [weak self, weak tab] in if let tab { self?.followVerdict(of: tab) } } }
 
-    /// The verdict comes a moment later, and is read by itself for the named try it belongs to.
+    /// The verdict comes a moment later, and is read by itself for the named try it belongs to. Called after every hand-in, so for a
+    /// chat that goes on it is called once for each judging.
     func followVerdict(of tab: ArenaModel) {
         tries.note(chatOf: tab)
-        // An assistant's own tab closes by itself from here on, once nobody needs it. See closeWhenDone in ArenaTabs. (Claude Mythos 5.2, 31-December-2026)
+        // This tab's own chat, which goes on after this. The hand-in is written down with the send that began it, and its attempt is
+        // read again though it may have a verdict from the judging before. Not for a series: there every send is a chat of its own
+        // that is handed in once. (Claude Mythos 5.2, 31-December-2026)
+        let isOwnChat = tab.series == nil && (tab.glance.map { tab.owns($0) } ?? false)
+        if isOwnChat { tries.note(handedIn: tab) }
+        // An assistant's own tab closes by itself from here on, once nobody needs it. See closeWhenDone in ArenaTabs. One that shows a
+        // chat that goes on stays open all the same: isDone there never lets go of it by itself. (Claude Mythos 5.2, 31-December-2026)
         tabs.closeWhenDone(tab) { [weak self, weak tab] in
             guard let self, let tab else { return false }
             return assistants.needs(tab, self)
         }
         guard let challenge = tab.challengeSlug, let one = tab.tryID, let sent = tab.lastSeries, tries.find(one)?.series(sent) != nil else { return }
-        verdicts.follow(sent, of: one, at: challenge)
+        verdicts.follow(sent, of: one, at: challenge, again: isOwnChat)
     }
 }
 
@@ -150,11 +168,19 @@ extension AssistantDesk {
             return "The run in tab \(number(of: arena, desk)) is still going. It is submitted by itself once it is over, unless it is a chat that can go on; then call submit again."
         }
         let count = try await arena.inLine { try await arena.submitToJudge() }
-        if count == 0, arena.glance?.chat?.submitted == true { return "The chat in tab \(number(of: arena, desk)) was submitted already. attempts with refresh reads its verdict." }
+        // Nothing new to hand in. For a chat that goes on that is no end: after its next message it is handed in again.
+        if count == 0, arena.glance?.chat?.submitted == true {
+            guard arena.chatGoesOn else { return "The chat in tab \(number(of: arena, desk)) was submitted already. attempts with refresh reads its verdict." }
+            return "The chat in tab \(number(of: arena, desk)) was submitted as it stands now, so there is nothing new to hand in. attempts with refresh reads the judge's points. After another message, submit hands it in again."
+        }
         if count == 0, arena.formScenario?.judgesItself == true { return "There is nothing to submit in tab \(number(of: arena, desk)): the Arena judges every run of this scenario by itself once it is over. attempts with refresh reads the verdict." }
         guard count > 0 else { throw EngineError(message: "Nothing in tab \(number(of: arena, desk)) is waiting to be submitted. What send sent is submitted by itself when its run is over, so attempts with refresh may have it already.") }
         desk.followVerdict(of: arena)
-        return "\(ArenaModel.submitted(count)) The verdict takes a moment: results with tab \(number(of: arena, desk)) waits for it, and attempts with refresh reads it."
+        let said = "\(ArenaModel.submitted(count)) The verdict takes a moment: results with tab \(number(of: arena, desk)) waits for it, and attempts with refresh reads it."
+        guard arena.chatGoesOn else { return said }
+        // Not the end of it. The chat keeps one attempt, known by the chat's id once the attempts were read.
+        let id = arena.glance?.chat.flatMap { chat in chat.id.isEmpty ? nil : arena.attempts.first { $0.summary.chat == chat.id }?.id }
+        return "\(said) The chat stays open. \(id.map { "attempts with id \($0)" } ?? "attempts with the id of its attempt"), or results, has the judge's points for each rule. Then go on in the same chat with write and submit it again, as often as the work needs, or begin another with write and chat new."
     }
 }
 

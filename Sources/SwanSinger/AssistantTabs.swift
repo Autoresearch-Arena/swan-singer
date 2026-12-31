@@ -3,6 +3,7 @@
 //         Who opened a tab, and short answers, by Claude Opus 5.6 Low, on behalf of Mark Barney (29-December-2026)
 //         A new tab that opens nothing when its scenario or model is wrong, and who still needs a finished tab, by Claude Mythos 5.2,
 //         on behalf of Mark Barney (31-December-2026)
+//         The mark of a chat that goes on, in words that say so, by Claude Mythos 5.2, on behalf of Mark Barney (31-December-2026)
 // Date: 31-December-2026
 // PURPOSE: What the assistants' tools for the tabs that hold one try each do, and which tab any other tool means. An
 //          assistant works in tabs behind yours; only show_tab changes the one in front. new_tab checks the scenario and the
@@ -89,7 +90,7 @@ extension AssistantDesk {
             }
             if !isAimed { await new.lookNow() }
             let at = number(of: new, desk)
-            let closes = tabs.closesWhenDone ? " It closes by itself a few minutes after its run has its verdict and results has told you how it ended. The tabs after it then move down by one number, so give send the scenario and model you mean." : ""
+            let closes = tabs.closesWhenDone ? " It closes by itself a few minutes after its run has its verdict and results has told you how it ended. A chat that goes on keeps its tab open, submitted or not, because its next message and its next judging happen there. The tabs after a closed one move down by one number, so give send the scenario and model you mean." : ""
             return "Opened \(line(new, desk))\nUse tab \(at) with write, form and the others.\(closes)"
         case "copy_tab":
             let source = try named(call, desk) ?? desk.arena
@@ -177,6 +178,10 @@ extension AssistantDesk {
     /// has told the end of it once: results is asked by the tab's number, so the tab has to be there for that.
     func needs(_ model: ArenaModel, _ desk: Desk) -> Bool {
         if worker(in: model) != nil { return true }
+        // In the middle of a chat that this tab began and that goes on. Such a chat is judged as often as the work needs, and its next
+        // message and its next judging happen here, so the tab is needed, submitted or not. ArenaTabs.isDone says so for every chat
+        // page; this also holds for a chat on a page of the older kind, which is known only by its words.
+        if desk.tries.followed(in: model) != nil { return true }
         // The same try and series that results with this tab would count. Without them results could say nothing, so nobody waits.
         guard let one = (model.series?.one ?? model.tryID).flatMap(desk.tries.find),
               let id = model.series?.id ?? model.lastSeries.flatMap({ one.series($0)?.series.id }) ?? one.newestSeries?.id else { return false }
@@ -200,7 +205,7 @@ extension AssistantDesk {
 
     private func line(_ model: ArenaModel, _ desk: Desk) -> String {
         let parts = [model.tabName.isEmpty ? nil : model.tabName, model.code ?? "no scenario", model.modelName ?? "no model known",
-                     model.page != nil ? model.state.words : model.arrival?.kept != nil ? "page not open yet" : "\(model.state.words), page not open yet", model.keptWords,
+                     model.page != nil ? model.stateWords : model.arrival?.kept != nil ? "page not open yet" : "\(model.stateWords), page not open yet", model.keptWords,
                      model.series.flatMap { $0.isGoing ? "series: \($0.words(forAssistants: true))" : nil },
                      model.openedBy.map { "opened by \($0)" }, worker(in: model, besidesThis: true).map { "\($0) is working in it" }]
         return "\(number(of: model, desk)). \(parts.compactMap(\.self).joined(separator: " | "))\(model.isInFront ? " | in front" : "")"

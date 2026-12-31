@@ -1,9 +1,13 @@
 // Author: Claude Opus 5.6 High, corrected after a review by Claude Opus 5.6 Low, on behalf of Mark Barney
 //         Asked by challenge by Claude Opus 5.6 Low, on behalf of Mark Barney (28-December-2026)
-// Date: 28-December-2026
+//         A chat that was judged before is read again after each hand-in, by Claude Mythos 5.2, on behalf of Mark Barney (31-December-2026)
+// Date: 31-December-2026
 // PURPOSE: Waits for the verdicts on what was sent. Reads the newest attempts now and then, one question at a time for all
 //          series together, more slowly the longer nothing changes. When the Arena asks to slow down it leaves it alone for
 //          minutes. Gives up after a while and says so. The attempts it reads join the named tries as any others do.
+//          A form is judged once, and then nothing of it is pending. A chat that goes on is judged as often as the work needs and
+//          keeps one attempt, so after its first judging nothing is pending either, and yet a new judging is on its way. For
+//          that it is read again after every hand-in (`again`), until a reading from after it has the chat's attempt with a verdict.
 // SRP/DRY check: Pass - the reading itself is ArenaModel.readNewest, joining and counting are Tries and TrySeries.
 import Foundation
 import SwanCore
@@ -29,7 +33,12 @@ struct SeriesPace {
 
 @MainActor @Observable
 final class Verdicts {
-    private struct Wait { let one: Try.ID; let challenge: String; var until: Date }
+    private struct Wait {
+        let one: Try.ID; let challenge: String; var until: Date
+        /// When a chat that goes on was handed to the judge, until its new points were read. Its attempt may have a verdict from the
+        /// judging before, so counting what is pending would not wait for this one.
+        var again: Date?
+    }
 
     @ObservationIgnored weak var desk: Desk?
     @ObservationIgnored var pace = SeriesPace()
@@ -50,13 +59,17 @@ final class Verdicts {
     @ObservationIgnored private var work: Task<Void, Never>?
 
     func isWaiting(for series: Try.Series.ID) -> Bool { waits[series] != nil }
+    /// True while the points of a chat that was handed in, perhaps not for the first time, are still to be read.
+    func isReadingAgain(_ series: Try.Series.ID) -> Bool { waits[series]?.again != nil }
 
     /// Reads until every send of this series has its verdict, or for as long as `seconds` from now. Called again it only waits longer.
-    func follow(_ series: Try.Series.ID, of one: Try.ID, at challenge: String, for seconds: Double? = nil) {
+    /// `again` is for a chat that goes on and was handed in just now: it is read also when nothing of it is pending, because it may
+    /// have been judged before.
+    func follow(_ series: Try.Series.ID, of one: Try.ID, at challenge: String, for seconds: Double? = nil, again: Bool = false) {
         let until = Date.now + (seconds ?? pace.patience)
         // Sent just now, so there is nothing to read for a moment. Not when others wait already, or tabs that send all the time would put it off for ever.
         if seconds == nil, waits.isEmpty { asked = .now }
-        waits[series] = Wait(one: one, challenge: challenge, until: max(until, waits[series]?.until ?? until))
+        waits[series] = Wait(one: one, challenge: challenge, until: max(until, waits[series]?.until ?? until), again: again ? .now : waits[series]?.again)
         gap = pace.first
         if work == nil { work = Task { [weak self] in await self?.go() } }
     }
@@ -79,6 +92,13 @@ final class Verdicts {
         for (id, wait) in waits {
             guard let one = desk.tries.find(wait.one), let found = one.series(id) else { waits[id] = nil; continue }   // the try was deleted
             let tally = one.tally(of: id), isGoing = desk.tabs.list.contains { $0.series?.id == id && $0.series?.isGoing == true }
+            // A chat that was handed in again. Its attempt is as old as its first message, however long the chat went on, so the
+            // reading goes back that far. Once the time is up it is let go of like any other.
+            if wait.again != nil, wait.until >= .now {
+                let since = found.series.sends.min() ?? .now
+                due[wait.challenge] = min(due[wait.challenge] ?? since, since)
+                continue
+            }
             guard let since = tally.waitsSince else { if !isGoing { waits[id] = nil }; continue }
             if wait.until < .now, !isGoing { waits[id] = nil; continue }
             // Only the run that is going now is without a verdict, and that one has none yet.
@@ -110,7 +130,7 @@ final class Verdicts {
     /// Leaves the page and its form alone, so it does not wait for what is being done there.
     private func ask(_ tab: ArenaModel, since: Date, _ desk: Desk) async {
         func decided() -> Int { waits.reduce(0) { sum, wait in sum + (desk.tries.find(wait.value.one)?.tally(of: wait.key).decided ?? 0) } }
-        let before = decided()
+        let before = decided(), began = Date.now
         (asked, desk.assistants.asked[tab.challengeSlug ?? ""]) = (.now, .now)
         // A page that is loaded anew meanwhile never answers.
         var outcome: Result<Void, any Error>?
@@ -121,6 +141,7 @@ final class Verdicts {
         case .success:
             trouble = nil
             (timesQuiet, desk.tabs.shared.slowed) = (0, false)   // it answers again
+            readAgain(since: began, at: tab.challengeSlug, desk)
         case .failure(let error):
             trouble = error.localizedDescription
             // The page helper's own words for it, as in ArenaModel.run.
@@ -132,5 +153,17 @@ final class Verdicts {
         case nil: trouble = "The Arena did not answer."
         }
         gap = decided() > before ? pace.first : min(gap * 1.5, pace.most)
+    }
+
+    /// A reading that began at `began` has come back. A chat that was handed in before that has its new points now, and is not
+    /// read for them any more. Only while the Arena shows its attempt without a verdict is it read once more, because then the
+    /// judge is still at it. An attempt that was not among those read is not asked for again and again.
+    private func readAgain(since began: Date, at challenge: String?, _ desk: Desk) {
+        for (id, wait) in waits where wait.challenge == challenge {
+            guard let again = wait.again, again <= began else { continue }
+            let chat = desk.tries.find(wait.one)?.series(id)?.series.chat
+            let attempt = chat.flatMap { chat in desk.tabs.list.lazy.flatMap(\.attempts).first { $0.summary.chat == chat } }
+            if attempt?.summary.outcome != .pending { waits[id]?.again = nil }
+        }
     }
 }

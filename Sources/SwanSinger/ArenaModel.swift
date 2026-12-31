@@ -5,7 +5,8 @@
 //         Chat pages of every kind by Claude Opus 5.6 Low, on behalf of Mark Barney (28-December-2026)
 //         A page that rests, and a look at the page after a switch to one model, by Claude Opus 5.6 Low, on behalf of Mark Barney (29-December-2026)
 //         A page that rests, and who opened the tab, by Claude Opus 5.6 Low, on behalf of Mark Barney (29-December-2026)
-// Date: 29-December-2026
+//         When a chat that goes on was last handed in, for its mark, by Claude Mythos 5.2, on behalf of Mark Barney (31-December-2026)
+// Date: 31-December-2026
 // PURPOSE: State behind the Arena screen: the page, the challenge read from it, the text you are writing for each
 //          field, and your attempts. The Arena is asked once when a challenge opens and once per button press;
 //          nothing repeats on a timer, except that Verdicts reads the newest again while something sent waits for its verdict.
@@ -134,6 +135,12 @@ final class ArenaModel {
     private(set) var glance: ArenaPage.Glance?
     /// The attempts that had a result already when a run was first seen here, so none of them passes for its result.
     @ObservationIgnored private(set) var judged: Set<Attempt.ID>?
+    /// When what is on the page was last handed to the judge, as far as this tab saw it. A chat that goes on keeps its one attempt
+    /// through every judging, and that attempt has a result from the judging before. Only a reading of the attempts from after this
+    /// time has the result of the chat as it stands now. See `state` in ArenaTab.
+    @ObservationIgnored var handedInAt: Date?
+    /// When the newest attempts at this tab's challenge were last read from the Arena.
+    var attemptsReadAt: Date { known?.readAt ?? .distantPast }
     @ObservationIgnored var isLooking = false
     /// What the page still has to be brought to, once it is there. Nil for a page that is as you left it.
     @ObservationIgnored var arrival: Arrival?
@@ -235,6 +242,10 @@ final class ArenaModel {
         else if !now.running, now.boxes > 0 && now.chat?.begun != true || now.folded || now.scenario != glance?.scenario { judged = nil }
         // The chat that was just begun from here has its id now.
         if chat != nil, chatID == nil, let there = now.chat, there.begun, !there.id.isEmpty { chatID = there.id }
+        // The same chat says that it was submitted, and did not at the last look: it was handed in, perhaps on the page itself, by
+        // hand. The app's own hand-in writes the time down once the page has taken it, a little after the page says so, and that
+        // later time stands: within a minute of it this is the same hand-in seen again.
+        if let there = now.chat, there.submitted, let before = glance?.chat, !before.submitted, before.id == there.id, handedInAt.map({ $0.timeIntervalSinceNow < -60 }) ?? true { handedInAt = .now }
         // What the page says counts once it has the site from before, or a form that begins without one would wipe it.
         if let site = now.site {
             if site.lowercased() == wantsSite.lowercased() { wantsSite = "" }

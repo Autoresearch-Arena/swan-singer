@@ -1,6 +1,7 @@
 // Author: Claude Opus 5.6 High, corrected by Claude Opus 5.6 Low, on behalf of Mark Barney
 //         Chat pages of every kind by Claude Opus 5.6 Low, on behalf of Mark Barney (28-December-2026)
 //         A sealed challenge's steps as kinds and lengths, by Claude Mythos 5.2, on behalf of Mark Barney (31-December-2026)
+//         A chat that went on after its attempt was read or judged, by Claude Mythos 5.2, on behalf of Mark Barney (31-December-2026)
 // Date: 31-December-2026
 // PURPOSE: What the assistants' tool for the steps of a run does: a short list, one step in full, or that the run is still
 //          going, with what it did so far where the page tells which run it is.
@@ -38,6 +39,15 @@ extension AssistantDesk {
         }
         // The address names the run, so another attempt's steps would be taken for its own.
         let shown = chat.flatMap { chat in arena.attempts.first { $0.summary.chat == chat } }
+        // A chat that goes on can have more messages than when its attempt was read, also after it was judged, because being judged
+        // is not its end. The steps kept with the attempt would stop short of the newest answer, so the Arena is asked for the chat
+        // as it is now. When it does not answer, what was kept is given further down, as before.
+        // (Claude Mythos 5.2, on behalf of Mark Barney, 31-December-2026)
+        if let chat, let shown, arena.chatGoesOn, var now = try? await desk.steps.ask(challenge.slug, chat, again: call.flag("refresh")) {
+            if arena.glance?.running == false { now.isGoing = false }
+            let steps = now, sent = shown.detail.sent, marks = await Task.detached { StepMark.find(in: steps, sent: sent) }.value
+            return try "\(chatWords(arena) ?? "")\nIts attempt is \(shown.id), \(shown.summary.outcome.rawValue) when it was last read. attempts with that id and refresh has the judge's points.\n\n\(Self.words(now, marks, call))"
+        }
         if let chat, shown == nil {
             var now = try await desk.steps.ask(challenge.slug, chat, again: call.flag("refresh"))
             if arena.glance?.running == false { now.isGoing = false }

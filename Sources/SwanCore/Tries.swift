@@ -1,7 +1,8 @@
 // Author: Claude Opus 5.6 Low; days by Claude Opus 5.6 High; series, and what an attempt scored, by Claude Opus 5.6 High, on behalf of Mark Barney
 //         The chat of an attempt by Claude Opus 5.6 Low, on behalf of Mark Barney (28-December-2026)
 //         An attempt back in the form by Claude Opus 5.6 Low, on behalf of Mark Barney (29-December-2026)
-// Date: 29-December-2026
+//         Each hand-in of a chat that goes on is written down, by Claude Mythos 5.2, on behalf of Mark Barney (31-December-2026)
+// Date: 31-December-2026
 // PURPOSE: Named tries: what you wrote for a scenario, under a short name such as AU-01, with its versions, tags, the idea
 //          behind it, and how it ended on each model. Numbers them, tells which attempt from the Arena is which try by
 //          comparing the texts exactly, and keeps them all in tries.json. Attempts themselves stay where they are.
@@ -443,6 +444,18 @@ public struct TryList: Codable, Sendable {
         for version in tries[at].versions.indices {
             guard let known = tries[at].versions[version].series?.firstIndex(where: { $0.id == series }), tries[at].versions[version].series?[known].chat != chat else { continue }
             tries[at].versions[version].series?[known].chat = chat
+            changed = true
+        }
+    }
+
+    /// The chat that a single send began was handed to the judge once more. A chat that goes on is judged as often as the work
+    /// needs, so each time is added. A series of several sends is left alone: each of its sends is a chat of its own.
+    public mutating func note(handedIn date: Date = .now, in series: Try.Series.ID, of id: UUID) throws {
+        let at = try index(id)
+        for version in tries[at].versions.indices {
+            guard let known = tries[at].versions[version].series?.firstIndex(where: { $0.id == series }), tries[at].versions[version].series?[known].wanted == 1 else { continue }
+            let before = tries[at].versions[version].series?[known].handedIn ?? []
+            tries[at].versions[version].series?[known].handedIn = before + [date]
             changed = true
         }
     }

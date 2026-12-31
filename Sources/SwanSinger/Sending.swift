@@ -2,7 +2,8 @@
 //         High, and a send in doubt or of a form only partly back by Low, on behalf of Mark Barney
 //         Chat pages of every kind, and waiting while the page loads an earlier batch, by Claude Opus 5.6 Low, on behalf of Mark Barney (28-December-2026)
 //         Leaving out models that are switched off, and waiting or trying again when nothing was sent, by Claude Opus 5.6 Low, on behalf of Mark Barney
-// Date: 29-December-2026
+//         Two comments about a chat that goes on, which a submit does not end; no code, by Claude Mythos 5.2, on behalf of Mark Barney (31-December-2026)
+// Date: 31-December-2026
 // PURPOSE: Sending a tab's form from the app, for the button under Write and for assistants: looks at the page once more, says
 //          what stands in the way, presses the page's own Send once, names the try if it has no name, and says what came of it.
 //          What it cost is said in the app's own window only.
@@ -20,7 +21,8 @@ struct SendNews {
     /// The named try it was written down with, for its results. Nil when that could not be done, it was a message in a chat, or
     /// nobody knows to which models it went.
     var one: Try.ID?
-    /// It went into a chat that can go on, so the next message is its next one and it is over when you say so.
+    /// It went into a chat that can go on, so the next message is its next one. It is handed to the judge when you say so, and that
+    /// is not its end: it stays open and can be handed in again, as often as the work needs.
     var isInChat = false
 
     func costWords(left: Int?) -> String {
@@ -166,7 +168,9 @@ extension Desk {
         guard !send.off else { throw SendStop(kind: .notSent, before: "Nothing was sent. The page does not let this be sent yet\(form.todo.isEmpty ? "." : ":")", said: form.todo.isEmpty ? "" : "\(form.todo.joined(separator: "; ")).") }
 
         let texts = form.texts(in: scenario), site = before.site, models = tab.modelsUnderTest
-        let followed = tries.followed(in: tab)   // before it is sent, as the page looks different afterwards
+        // Before it is sent, as the page looks different afterwards. A chat this tab began is followed after it was submitted too:
+        // the message then is its next one, and the chat is handed in again later.
+        let followed = tries.followed(in: tab)
         let goesOn = before.chat.map { $0.begun && $0.goesOn } ?? false
         if let series {
             guard followed == nil, !goesOn else { throw EngineError(message: "This is a chat that goes on in the same box, so sending the same text again would only be its next message. Begin a new chat first; write with chat new does that.") }

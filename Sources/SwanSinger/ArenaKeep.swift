@@ -1,6 +1,7 @@
 // Author: Claude Opus 5.6 High; the whole way of a kept text gone through once more by Claude Opus 5.6 Low, on behalf of Mark Barney
 //         Chat pages of every kind by Claude Opus 5.6 Low, on behalf of Mark Barney (28-December-2026)
-// Date: 28-December-2026
+//         A text for a chat that is not this tab's asks for a new chat in so many words, by Claude Mythos 5.2, on behalf of Mark Barney (31-December-2026)
+// Date: 31-December-2026
 // PURPOSE: Keeps the text that is in the page's own form, tab by tab, for when the page or the app goes away before it was
 //          sent. Takes in every reading of the form, says when a text was sent, emptied or lost, and has it go back by itself
 //          once the page is there again. What could not go back stays, with a bar under Write to try again.
@@ -119,7 +120,9 @@ extension ArenaModel {
                 try stillOn()
                 guard keeping.find(kept.id)?.comesBack == true else { return .done }
             }
-            if isOldChat { try await openForm() }
+            // The chat showing is not this tab's, so the text must never become its next message: a new chat, said in so many words.
+            // This tab's own chat is not an old one, also after it was submitted, and takes the text as its next message further down.
+            if isOldChat { try await openForm(.new) }
             let new = try await page.fresh()   // leaves a new chat as it is
             try stillOn()
             if !new.fields.isEmpty { leftForm() }

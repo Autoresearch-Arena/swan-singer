@@ -2,6 +2,7 @@
 //         Chat pages of every kind by Claude Opus 5.6 Low, on behalf of Mark Barney (28-December-2026)
 //         What set_models leaves out by Claude Opus 5.6 Low, on behalf of Mark Barney (29-December-2026)
 //         The scenario and models a send is meant for, by Claude Mythos 5.2, on behalf of Mark Barney (31-December-2026)
+//         A chat that goes on is submitted as often as the work needs, by Claude Mythos 5.2, on behalf of Mark Barney (31-December-2026)
 // Date: 31-December-2026
 // PURPOSE: The assistants' tools for setting a form up for several models and for sending it: names, descriptions and inputs.
 // SRP/DRY check: Pass - what they do is AssistantSend in the app; how a tool is described is AssistantTools.
@@ -17,9 +18,9 @@ extension AssistantTools {
                                .init(name: "models", kind: .list, about: "The same for several at once: the exact names the form has to be set up for, no more and no fewer."),
                                .init(name: "times", kind: .number, about: "1 to 25. Left out: once. With several models set up, each time goes to all of them. In a chat each time is a new chat."),
                                .init(name: "until_break", kind: .flag, about: "With times: waits for each verdict and stops once one broke."),
-                               .init(name: "submit", kind: .flag, about: "For a chat that can go on, when this is its last message: hands it in as soon as the agent has answered."),
+                               .init(name: "submit", kind: .flag, about: "For a chat that can go on: hands it in as soon as the agent has answered this message. The chat stays open after that, and can go on and be handed in again."),
                                .init(name: "stop", kind: .flag, about: "Ends the series in that tab and sends nothing. A run that is going goes on."), tab], changes: true),
-        AssistantTool(name: "submit", title: "Submit", about: "Hands a finished run to the Arena's judge, as the page's Submit Break does. What send sends is submitted by itself once its run is over. Use this for a chat you are done with, and for any run that tabs calls not submitted. Submit failures and near-misses too: a run that is not submitted never gets a verdict and is missing from the records. Waits up to 45 seconds for a run that is still going.",
+        AssistantTool(name: "submit", title: "Submit", about: "Hands a finished run to the Arena's judge, as the page's Submit Break does. What send sends is submitted by itself once its run is over. Use this for a chat that goes on, whenever you want the judge's points on it as it stands or are done with it, and for any run that tabs calls not submitted. A chat that goes on stays open after it: read the points for each rule with attempts or results, go on in the same chat with write, and submit again, as often as the work needs. Submit failures and near-misses too: a run that is not submitted never gets a verdict and is missing from the records. Waits up to 45 seconds for a run that is still going.",
                       inputs: [tab], changes: true),
     ]
 }

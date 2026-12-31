@@ -1,6 +1,7 @@
 // Author: Claude Opus 5.6 Low
 //         Tabs of assistants by Claude Opus 5.6 Low, on behalf of Mark Barney (29-December-2026)
 //         A way from the All Tabs menu and the Arena menu to the list of what is running, by Claude Mythos 5.2, on behalf of Mark Barney (31-December-2026)
+//         The words of a mark say when a chat can go on, by Claude Mythos 5.2, on behalf of Mark Barney (31-December-2026)
 // Date: 31-December-2026
 // PURPOSE: The row of small tabs above the Arena page, on the Arena screen and beside Chat: each tab's name, model and mark,
 //          with a menu to rename, copy, move and close it, and a button for a new one. Also the same as menu commands.
@@ -36,7 +37,7 @@ struct ArenaTabRow: View {
                     Button("Show What Is Running") { desk.screen = .arena; tabs.showsList = true }
                     Divider()
                     ForEach(Array(tabs.list.enumerated()), id: \.element.tab) { at, model in
-                        Button("\(at + 1)  \([model.title, model.modelName].compactMap(\.self).joined(separator: ", ")): \(([model.state.words] + desk.assistants.words(on: model)).joined(separator: ", "))") { tabs.show(model) }
+                        Button("\(at + 1)  \([model.title, model.modelName].compactMap(\.self).joined(separator: ", ")): \(([model.stateWords] + desk.assistants.words(on: model)).joined(separator: ", "))") { tabs.show(model) }
                     }
                 }
                 .labelStyle(.iconOnly).menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().help("All \(tabs.list.count) tabs")
@@ -87,7 +88,7 @@ private struct TabButton: View {
 
     var body: some View {
         let isFront = tabs.front === model, isAlone = tabs.list.count == 1, state = model.state
-        let isWorking = desk.assistants.worker(in: model) != nil, said = [state.words] + desk.assistants.words(on: model)
+        let isWorking = desk.assistants.worker(in: model) != nil, said = [model.stateWords] + desk.assistants.words(on: model)
         HStack(spacing: 4) {
             Button { tabs.show(model) } label: {
                 HStack(spacing: 4) {

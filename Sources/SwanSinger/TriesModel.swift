@@ -1,6 +1,7 @@
 // Author: Claude Opus 5.6 Low; series by Claude Opus 5.6 High, on behalf of Mark Barney
 //         Chat pages of every kind by Claude Opus 5.6 Low, on behalf of Mark Barney (28-December-2026)
-// Date: 28-December-2026
+//         Each hand-in of a chat that goes on is written down, by Claude Mythos 5.2, on behalf of Mark Barney (31-December-2026)
+// Date: 31-December-2026
 // PURPOSE: The named tries as the app holds them: the list for every screen, and each change to it, written down at once.
 //          Told about every batch of attempts the Arena page gives, and joins them to the tries that sent them. Also says
 //          which try the form holds. Works from a scenario and texts, so a page in a tab can use it as well as the only page.
@@ -169,6 +170,12 @@ final class TriesModel {
     func note(chatOf tab: ArenaModel) {
         guard let chat = tab.chatID, let series = tab.lastSeries, let one = tab.tryID, find(one)?.series(series) != nil else { return }
         try? change { try $0.note(chat: chat, in: series, of: one) }   // only makes its attempt easier to find
+    }
+    /// This tab's own chat was handed to the judge. It goes on and can be handed in again, so each time is kept with the send that
+    /// began it; results says how often that was.
+    func note(handedIn tab: ArenaModel) {
+        guard tab.chatID != nil, let series = tab.lastSeries, let one = tab.tryID, find(one)?.series(series) != nil else { return }
+        try? change { try $0.note(handedIn: .now, in: series, of: one) }   // only a count beside what is written down already
     }
     func note(sent version: Int, of id: Try.ID, to models: [String], in series: Try.Series.ID, wanted: Int) throws {
         try change { try $0.note(sent: version, of: id, to: models, in: series, wanted: wanted) }
