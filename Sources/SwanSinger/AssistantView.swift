@@ -1,5 +1,6 @@
 // Author: Claude Opus 5.6 Low, on behalf of Mark Barney
 //         The switch for sealed challenges, by Claude Mythos 5.2, on behalf of Mark Barney (31-December-2026)
+//         The line of scenarios OpenCode may read in full, by Claude Opus 5.6 Low, on behalf of Mark Barney (31-December-2026)
 // Date: 26-December-2026, changed 31-December-2026
 // PURPOSE: What you see of the connection for assistants: a step in Settings with a switch and a Connect button for each
 //          assistant on this Mac, a button in the Arena and Chat toolbars that lists what was asked, and one in the Library
@@ -14,6 +15,8 @@ struct AssistantStep: View {
     @Bindable var assistants: AssistantDesk
     /// Off unless you turn it on. The tools read the same setting each time one is used, so it counts from the next call.
     @AppStorage(Seal.openKey) private var sealedOpen = false
+    /// Single scenarios that OpenCode may read in full, for a model of your own. Empty unless you write some.
+    @AppStorage(Seal.freeKey) private var sealedFree = ""
 
     var body: some View {
         let found = AssistantClient.installed(), missing = AssistantClient.Kind.allCases.filter { kind in !found.contains { $0.kind == kind } }
@@ -28,6 +31,11 @@ struct AssistantStep: View {
                 Words("Sealed challenges open to assistants. Answers then carry codes, dates and results and no text. Off, a sealed challenge gives an assistant nothing to read.")
                 Spacer(minLength: 8)
                 Toggle("Sealed challenges open to assistants", isOn: $sealedOpen).toggleStyle(.switch).labelsHidden()
+            }
+            HStack {
+                Words("Sealed scenarios that OpenCode, and no other assistant, may read in full. Write each as challenge/code, such as feed-the-ducks/T1.")
+                Spacer(minLength: 8)
+                TextField("None", text: $sealedFree).textFieldStyle(.roundedBorder).frame(width: 260)
             }
             ForEach(found, id: \.self) { AssistantLine(client: $0, assistants: assistants) }
             if !missing.isEmpty { Words("Not found on this Mac: \(missing.map(\.title).formatted(.list(type: .and))).") }

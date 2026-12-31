@@ -1,6 +1,7 @@
 // Author: Claude Mythos 5.2, on behalf of Mark Barney
 // Date: 31-December-2026
 //         Codes in place of titles for every other challenge, by Claude Mythos 5.2, on behalf of Mark Barney (31-December-2026)
+//         The scenarios OpenCode may read in full, by Claude Opus 5.6 Low, on behalf of Mark Barney (31-December-2026)
 // PURPOSE: The seal on the assistants' tools, as far as it needs what the app knows: which challenge a call is about, before
 //          any page is opened for it; which tools read a challenge's text and so do not run while it is sealed; the names of
 //          every sealed challenge, scenario, try, tab and site that the app knows, for taking them out of answers; and the
@@ -18,6 +19,8 @@ import SwanCore
     let tool: String
     /// The call is about a sealed challenge.
     var isSealed = false
+    /// The owner lets this assistant read the one scenario this call is about, so nothing is held back. See isFree.
+    var isFree = false
     init(tool: String) { self.tool = tool }
 }
 
@@ -89,9 +92,29 @@ extension AssistantDesk {
     /// that reads text when the owner has not opened it. answer(_:) has asked the same before the tool began, wherever the
     /// call itself told; this is for what only the tool can find out, such as whose attempt an id stands for.
     func seal(_ slug: String?) throws {
-        guard let slug, let desk, let watch = Sealing.watch, sealCheck(desk).has(slug) else { return }
+        guard let slug, let desk, let watch = Sealing.watch, !watch.isFree, sealCheck(desk).has(slug) else { return }
         watch.isSealed = true
         if !Seal.isOpen, Self.readers.contains(watch.tool) { throw EngineError(message: Seal.closed) }
+    }
+
+    /// Tools that stay within the one scenario of the tab they name. Lists that go over a whole challenge are not among them.
+    private static let withinOne: Set<String> = ["status", "scenario", "form", "write", "name_try", "set_models", "send", "submit", "results", "attempts", "steps"]
+
+    /// True when the owner opened exactly this to OpenCode: the call comes from OpenCode, names a tab, that tab is at a scenario
+    /// of the owner's list, and a scenario or an attempt the call names is of the same one. Any doubt leaves the seal on.
+    func isFree(_ call: ToolCall, _ desk: Desk) -> Bool {
+        let free = Seal.free
+        guard !free.isEmpty, call.by?.lowercased().contains("opencode") == true, Self.withinOne.contains(call.tool), let name = call.text("tab")?.lowercased() else { return false }
+        let same = desk.tabs.list.filter { $0.tabName.lowercased() == name }
+        guard same.count == 1, let slug = same[0].challengeSlug, let scenario = same[0].scenario, free.contains("\(slug)/\(scenario.code)".lowercased()),
+              same[0].form == nil || same[0].formScenario?.id == scenario.id else { return false }
+        if let said = call.text("scenario")?.lowercased() {
+            guard [scenario.code, scenario.name, scenario.id].contains(where: { $0.lowercased() == said }) || ShortCode.of(said).lowercased() == scenario.code.lowercased() else { return false }
+        }
+        if let id = call.text("id") {
+            guard let one = try? desk.compare.find(id), one.challenge == slug, one.summary.title == scenario.name else { return false }
+        } else if call.tool == "attempts", call.text("scenario") == nil { return false }   // that lists every scenario
+        return true
     }
 
     /// The same for one item of the Library that is of a sealed challenge.

@@ -5,6 +5,7 @@
 //         The seal on every answer, and errors without lists, by Claude Mythos 5.2, on behalf of Mark Barney (31-December-2026)
 //         An attempt by its id is looked for further back by itself, by Claude Mythos 5.2, on behalf of Mark Barney (31-December-2026)
 //         What is said of a chat that goes on after it was submitted, by Claude Mythos 5.2, on behalf of Mark Barney (31-December-2026)
+//         Scenarios OpenCode may read in full, by Claude Opus 5.6 Low, on behalf of Mark Barney (31-December-2026)
 // Date: 31-December-2026
 // PURPOSE: What each tool does when an assistant such as Claude Code uses it. Answers in plain text, from what the app
 //          already knows wherever that is enough, and works on the page in the same line as your own clicks. Also holds the
@@ -92,6 +93,7 @@ final class AssistantDesk {
         let watch = SealWatch(tool: call.tool), before = desk.map { sealedNames($0) }
         // A label that an assistant gives back stands for the real thing again.
         let real = Self.unlabelled(call, before?.back ?? [:])
+        if let desk { watch.isFree = isFree(real, desk) }
         var answer: ToolAnswer
         do { answer = ToolAnswer(try await Asking.$entry.withValue(entry.id) { try await Sealing.$watch.withValue(watch) { try await sealed(real) } }) } catch is CancellationError {
             answer = ToolAnswer("The page changed before this was finished. Read the form, then try again.", failed: true)
@@ -99,7 +101,8 @@ final class AssistantDesk {
         // The fence: whatever the call was about, no answer and no error carries a sealed challenge's names, and one about a
         // sealed challenge carries no marked-off text either. The names are gathered again, as the call may have opened a tab.
         // And of every other challenge, a scenario's title comes as its code: see codedNames.
-        let names = (desk.map { sealedNames($0).names } ?? before?.names ?? []) + (desk.map { codedNames($0) } ?? [])
+        // A scenario the owner opened to OpenCode keeps its own words, as its rules and its goal are what the work is about.
+        let names = (watch.isFree ? [] : desk.map { sealedNames($0).names } ?? before?.names ?? []) + (desk.map { codedNames($0) } ?? [])
         answer = ToolAnswer(await Self.fenced(answer.text, names: names, withoutTexts: watch.isSealed), failed: answer.failed)
         if let at = entries.firstIndex(where: { $0.id == entry.id }) { entries[at].answer = answer }
         return answer

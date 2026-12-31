@@ -6,6 +6,10 @@ SRP/DRY check: Pass - the only file of its kind here.
 -->
 # Changelog
 
+## Not yet in a download - 31-December-2026, evening (Claude Opus 5.6 Low, on behalf of Mark Barney)
+
+- New: The owner can name single sealed scenarios that OpenCode may read in full, in the assistants step of Settings, each as challenge/code. It counts only for calls from OpenCode that name a tab at that scenario, and only for tools that stay within it (scenario, form, write, send, submit, results, steps, attempts with that scenario or one of its ids). Every other assistant and every other sealed scenario stays as sealed as before. Why: a model of the owner's own that holds a conversation has to read the replies.
+
 ## Not yet in a download - 31-December-2026 (Claude Mythos 5.2, on behalf of Mark Barney)
 
 A session of an assistant ended because one tool answer, an error message, carried a whole list of scenario names from a hazard challenge. These changes keep such text away from assistants, and keep tabs and sends where they belong.
