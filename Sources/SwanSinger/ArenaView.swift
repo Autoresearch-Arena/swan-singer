@@ -1,9 +1,12 @@
 // Author: Claude Opus 5.6 (Low, later Max and High, then Low, one notice by High, a menu that waits for a series by High, how many markers by Low, on
 //         behalf of Mark Barney)
 //         What the date of a wave is by Claude Opus 5.6 Low, on behalf of Mark Barney (28-December-2026)
-// Date: 28-December-2026
+//         The list of what is running in place of the page by Claude Mythos 5.2, on behalf of Mark Barney (31-December-2026)
+// Date: 31-December-2026
 // PURPOSE: The Arena screen: the challenge in plain form on the left, the real page on the right under its row of tabs, and
 //          between them the board of markers when it is open. You sign in on the page itself.
+//          When the app opens, and each time you come here with more than eight tabs, the list of what is running (RunningList)
+//          lies over all of that first; picking a row goes to the page, and the Running button in the toolbar brings the list back.
 // SRP/DRY check: Pass - state is ArenaModel; the Brief and Write tabs are ArenaBrief and ArenaWrite; attempts reuse the
 //                Results screen's table and detail view.
 import SwanCore
@@ -61,12 +64,18 @@ struct ArenaView: View {
                 MarkerColumn(screen: .arena, isBesidePage: false)
             }
         }
+        // The list of what is running lies over the screen and does not take its place: the page underneath stays in the window, so
+        // a tab behind can still borrow it for real clicks, and the row of tabs keeps its looks and its questions going.
+        .allowsHitTesting(!desk.tabs.showsList).accessibilityHidden(desk.tabs.showsList)
+        .overlay { if desk.tabs.showsList { RunningList(tabs: desk.tabs) } }
+        .onAppear { desk.tabs.arrive() }
         // For the brief and for the hints under Write, also while the board of markers is closed.
         .task(id: desk.sheets.source(model.tag)) { if let tag = model.tag { await desk.sheets.make(tag) } }
-        .navigationTitle(model.challenge?.name ?? "Arena")
+        .navigationTitle(desk.tabs.showsList ? "Arena" : model.challenge?.name ?? "Arena")
         .toolbar {
             if model.busy { ProgressView().controlSize(.small) }
             AssistantButton()
+            RunningToggle(tabs: desk.tabs)
             Button("All Challenges", systemImage: "house") { model.goHome() }
             Button("Refresh", systemImage: "arrow.clockwise") { model.refresh() }.disabled(model.busy || model.slug == nil)
                 .keyboardShortcut("r").help("Read the challenge again")

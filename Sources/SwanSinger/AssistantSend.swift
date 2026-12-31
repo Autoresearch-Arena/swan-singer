@@ -1,8 +1,12 @@
 // Author: Claude Opus 5.6 Low, the answers by High; several times by Claude Opus 5.6 High, on behalf of Mark Barney
 //         Chat pages of every kind by Claude Opus 5.6 Low, on behalf of Mark Barney (28-December-2026)
 //         Models as the page has them, by Claude Opus 5.6 Low, on behalf of Mark Barney (29-December-2026)
-// Date: 29-December-2026
-// PURPOSE: What the assistants' tools for setting up several models and for sending do.
+//         Send says where it goes, and refuses when that is not what was asked for, by Claude Mythos 5.2, on behalf of Mark Barney (31-December-2026)
+// Date: 31-December-2026
+// PURPOSE: What the assistants' tools for setting up several models and for sending do. Before send presses anything it reads
+//          from the page which scenario and which models the tab is at. A call that names another scenario or other models is
+//          refused, and every answer begins with the scenario's code and the models it went to, so a tab whose number has moved
+//          cannot take a send that was meant for another.
 // SRP/DRY check: Pass - their names and inputs are AssistantToolsSend in SwanCore; taking calls is AssistantDesk; the work is
 //          done by Sending, the same as for the buttons; several times in a row is sendSeries in AssistantResults.
 import SwanCore
@@ -23,7 +27,7 @@ extension AssistantDesk {
                 isListed = false
                 names = try wanted.map { name in
                 guard let known = challenge.models.first(where: { $0.name.lowercased() == name.lowercased() }) else {
-                    throw EngineError(message: "This challenge has no model called \(name). It has: \(challenge.models.map(\.name).joined(separator: ", ")).")
+                    throw EngineError(message: "This challenge has no model called \(name). It has: \(Seal.some(challenge.models.map(\.name))).")
                 }
                 return known.name
             }
@@ -44,11 +48,54 @@ extension AssistantDesk {
             let times = call.number("times") ?? 1
             guard (1...SeriesWish.most).contains(times) else { throw EngineError(message: "times is 1 to \(SeriesWish.most). Nothing was sent.") }
             if times > 1, call.flag("submit") { throw EngineError(message: "With times every run is submitted anyway, so leave submit out. Nothing was sent.") }
-            if times > 1 { return try await sendSeries(times, untilBreak: call.flag("until_break"), from: arena, desk) }
-            let submits = call.flag("submit"), news = try await desk.sendInLine(from: arena, submits: submits), name = "tab \(number(of: arena, desk))"
+            // Read from the page before anything is pressed. It throws when the call names another scenario or other models.
+            let place = try await aim(call, arena, desk)
+            if times > 1 {
+                let said = try await sendSeries(times, untilBreak: call.flag("until_break"), from: arena, desk)
+                return "Sent from tab \(number(of: arena, desk)): \(place). \(said)"
+            }
+            let submits = call.flag("submit"), sent = try await desk.sendInLine(from: arena, submits: submits), name = "tab \(number(of: arena, desk))"
+            var news = sent
+            news.words = "Sent from \(name): \(place). \(sent.words)"
             if news.isInChat, !submits { return "\(news.words) The answer takes a while: tabs says when it is there, and steps or form with \(name) reads it. write then puts in the next message of the same chat, and submit hands the chat to the judge when you are done with it." }
             return "\(news.words) The answer takes a while, and the run is submitted to the judge by itself when it is over. \(news.one == nil ? "tabs says whether the run is still going, and attempts with refresh reads how it ended." : "results with tab \(number(of: arena, desk)) waits for how it ended.") Then go on with the next."
         default: return nil
         }
+    }
+
+    /// Where the form of a tab goes if it is sent now, as the page has it: the scenario's code and the models, in words for the
+    /// answer. Throws, with nothing pressed, when the call names a scenario or models and the page has others. A call that names
+    /// neither is sent as ever. Codes only, never a scenario's title.
+    private func aim(_ call: ToolCall, _ arena: ArenaModel, _ desk: Desk) async throws -> String {
+        let name = "tab \(number(of: arena, desk))"
+        // While something is being sent from here the page is not read: what comes next refuses by itself, and says why.
+        if arena.series?.isGoing != true, !arena.isSending, arena.page != nil {
+            do {
+                try await arena.inLine {
+                    guard let page = arena.page else { return }
+                    arena.form = try await page.form()
+                    arena.saw(try await page.glance())
+                }
+            } catch is CancellationError { throw CancellationError() } catch {
+                throw EngineError(message: "Nothing was sent: the page of \(name) could not be read. \(error.localizedDescription)")
+            }
+        }
+        let here = arena.formScenario, models = arena.modelsUnderTest
+        let code = here?.code ?? arena.code ?? "a scenario the app cannot name"
+        let wantedScenario = call.text("scenario"), wantedModels = (call.text("model").map { [$0] } ?? []) + (call.list("models") ?? [])
+        var isWrong = false
+        if let wantedScenario {
+            let key = ShortCode.of(wantedScenario.lowercased()).lowercased()   // as find reads a name
+            isWrong = here.map { ![$0.code.lowercased(), $0.name.lowercased(), $0.id.lowercased()].contains(key) } ?? true
+        }
+        // Several that were ticked on the page itself are not known by name, so they cannot be said to be the ones asked for.
+        if !wantedModels.isEmpty, Set(wantedModels.map { $0.lowercased() }) != Set(models.map { $0.lowercased() }) { isWrong = true }
+        guard isWrong else { return "\(code) to \(models.isEmpty ? "models that were ticked on the page itself" : models.joined(separator: ", "))" }
+        // What was asked for by its code too, when this challenge has it.
+        let asked: [String] = [wantedScenario.map { wanted -> String in
+            let key = ShortCode.of(wanted.lowercased()).lowercased()
+            return arena.challenge?.scenarios.first { [$0.code.lowercased(), $0.name.lowercased(), $0.id.lowercased()].contains(key) }?.code ?? ShortCode.of(wanted)
+        }, wantedModels.isEmpty ? nil : wantedModels.joined(separator: ", ")].compactMap(\.self)
+        throw EngineError(message: "Nothing was sent: \(name) is on \(code) with \(models.isEmpty ? "models the app does not know by name" : models.joined(separator: ", ")), and you asked for \(asked.joined(separator: " with ")). go_to or set_models puts it right.")
     }
 }

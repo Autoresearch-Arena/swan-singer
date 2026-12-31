@@ -1,6 +1,7 @@
 // Author: Claude Opus 5.6 Low
 //         Tabs of assistants by Claude Opus 5.6 Low, on behalf of Mark Barney (29-December-2026)
-// Date: 29-December-2026
+//         A way from the All Tabs menu and the Arena menu to the list of what is running, by Claude Mythos 5.2, on behalf of Mark Barney (31-December-2026)
+// Date: 31-December-2026
 // PURPOSE: The row of small tabs above the Arena page, on the Arena screen and beside Chat: each tab's name, model and mark,
 //          with a menu to rename, copy, move and close it, and a button for a new one. Also the same as menu commands.
 //          A tab that an assistant opened has the assistants' bolt, filled while one works in it.
@@ -31,6 +32,9 @@ struct ArenaTabRow: View {
             }
             if tabs.list.count > 3 {
                 Menu("All Tabs", systemImage: "chevron.down") {
+                    // The same tabs as a list with room for more, on the Arena screen. See RunningList.
+                    Button("Show What Is Running") { desk.screen = .arena; tabs.showsList = true }
+                    Divider()
                     ForEach(Array(tabs.list.enumerated()), id: \.element.tab) { at, model in
                         Button("\(at + 1)  \([model.title, model.modelName].compactMap(\.self).joined(separator: ", ")): \(([model.state.words] + desk.assistants.words(on: model)).joined(separator: ", "))") { tabs.show(model) }
                     }
@@ -182,6 +186,11 @@ struct TabCommands: View {
         Button("Next Tab") { show(); tabs.step(1) }.keyboardShortcut("]", modifiers: [.command, .shift]).disabled(tabs.list.count == 1)
         Button("Previous Tab") { show(); tabs.step(-1) }.keyboardShortcut("[", modifiers: [.command, .shift]).disabled(tabs.list.count == 1)
         Button("Close Tab") { show(); tabs.close(tabs.front) }.keyboardShortcut("w", modifiers: [.control, .command]).disabled(tabs.list.count == 1)
+        Divider()
+        // The list lies over the Arena screen only, so this goes there also from beside Chat.
+        // From another screen it always brings the list up: coming to the Arena screen with many tabs would do that anyway.
+        let isUp = desk.screen == .arena && tabs.showsList
+        Button(isUp ? "Back to the Page" : "Show What Is Running") { desk.screen = .arena; tabs.showsList = !isUp }.keyboardShortcut("l", modifiers: [.control, .command])
     }
 
     /// The tabs are on two screens. From any other, these go to the Arena, so nothing happens where you cannot see it.

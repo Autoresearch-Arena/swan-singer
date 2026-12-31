@@ -1,13 +1,19 @@
 // Author: Claude Opus 5.6 Low; text from before goes back by High; a page loaded again while someone waits for it by Low, on behalf of Mark Barney
 //         Chat pages of every kind by Claude Opus 5.6 Low, on behalf of Mark Barney (28-December-2026)
 //         No limit on tabs, pages that rest, and who opened a tab, by Claude Opus 5.6 Low, on behalf of Mark Barney (29-December-2026)
-// Date: 29-December-2026
+//         An assistant's tab that closes by itself once it is done, by Claude Mythos 5.2, on behalf of Mark Barney (31-December-2026)
+//         Whether the list of what is running shows, and Close finished, by Claude Mythos 5.2, on behalf of Mark Barney (31-December-2026)
+// Date: 31-December-2026
 // PURPOSE: The tabs on the Arena screen, one for each try: their order, which one is in front, making, copying, moving and
 //          closing them, and keeping them between launches. Also whose page is on the screen, because the page's menus take
 //          only real clicks: a tab behind that needs those shows its page for that moment, while you stay in your own tab.
 //          A page is opened when its tab is first shown or used, never all of them at the start. Only the tabs that hold text from
 //          before are opened after a start, one after the other and without taking the screen. There can be as many tabs as you
 //          like: a page that nobody has used for half an hour and that holds nothing is let go of, and opens again when it is needed.
+//          A tab that an assistant opened closes by itself once its run was handed to the judge and nobody needs it any more
+//          (closeWhenDone). Your own tabs are never closed by that, and the setting assistantTabsClose switches it off.
+//          Also whether the Arena screen shows the list of everything that is running (RunningList) in place of a page, and
+//          what its Close finished buttons do, which is the same rule as closing by itself without the wait.
 // SRP/DRY check: Pass - one tab is ArenaModel and ArenaTab, what tabs share is ArenaShared, the row of tabs is ArenaTabRow.
 import AppKit
 import SwanCore
@@ -44,6 +50,21 @@ final class ArenaTabs {
     private static let key = "arenaTabs"
     @ObservationIgnored private var saved: Kept?
 
+    /// The setting that lets an assistant's tab close by itself when it is done. On until you switch it off.
+    static let closesKey = "assistantTabsClose"
+    var closesWhenDone: Bool { shared.settings.object(forKey: Self.closesKey) as? Bool ?? true }
+    /// The assistants' tabs whose run was handed to the judge, each with what says whether somebody still needs the tab.
+    @ObservationIgnored private var handedIn: [UUID: () -> Bool] = [:]
+    /// What the last few tabs that closed by themselves were called, and when, so that assistants can be told why numbers moved.
+    @ObservationIgnored private(set) var closedByThemselves: [(title: String, date: Date)] = []
+
+    /// With more tabs than this, the Arena screen opens on the list of what is running and not on a page. It is no limit: there
+    /// can be as many tabs as you like.
+    static let crowd = 8
+    /// True while the Arena screen shows the list of what is running in place of a page. It is so when the app opens with more than
+    /// one tab, and again each time you come to the Arena screen with a crowd of them. Bringing a tab to the front ends it.
+    var showsList: Bool
+
     /// `forms` is the folder where the text in the pages' forms is kept. Without one it is only in memory.
     init(settings: UserDefaults = .standard, forms: URL? = nil) {
         shared = ArenaShared(settings: settings, forms: forms.map(FormStore.init))
@@ -67,6 +88,8 @@ final class ArenaTabs {
         list = tabs.map { ArenaModel(shared: shared, kept: $0) }
         let front = saved?.front
         frontTab = tabs.first { $0.id == front }?.id ?? tabs[0].id
+        // One tab alone needs no list.
+        showsList = tabs.count > 1
         shared.tabs = self
     }
 
@@ -80,6 +103,7 @@ final class ArenaTabs {
             while true {
                 try? await Task.sleep(for: .seconds(60))
                 guard let self else { return }
+                await closeDone()
                 await restIdle()
             }
         }
@@ -130,8 +154,11 @@ final class ArenaTabs {
 
     // MARK: Making and moving
 
-    func show(_ model: ArenaModel) {
+    /// `keepsList` is for a tab that only comes to the front because the one before it was closed: nobody asked to see it, so
+    /// the list of what is running stays up.
+    func show(_ model: ArenaModel, keepsList: Bool = false) {
         guard list.contains(where: { $0 === model }) else { return }
+        if !keepsList { showsList = false }
         let isNew = frontTab != model.tab
         front.lastUsed = .now   // it was in use until now
         frontTab = model.tab
@@ -271,7 +298,77 @@ final class ArenaTabs {
         let model = list[at]
         list.remove(at: at)
         model.end()
-        if frontTab == tab { show(list[min(at, list.count - 1)]) } else { keep() }
+        if frontTab == tab { show(list[min(at, list.count - 1)], keepsList: true) } else { keep() }
+    }
+
+    /// Called as you come to the Arena screen: with a crowd of tabs you see all of them first, not the one that happened to be in front.
+    func arrive() { if list.count > Self.crowd { showsList = true } }
+
+    // MARK: An assistant's tab that is done
+
+    /// Called when a tab's run was handed to the judge. A tab that an assistant opened is closed by itself from then on, as soon as
+    /// nothing would be lost by it; one of yours is left alone. `needed` is asked each time and says whether somebody still needs
+    /// the tab: the assistants' desk answers it, because it knows which verdicts are still to come and whether results has told the
+    /// end. Nothing closes here at once: the minute's round in `start` does it, so a tab is never gone in the middle of a call.
+    func closeWhenDone(_ model: ArenaModel, needed: @escaping () -> Bool = { false }) {
+        guard model.openedBy != nil, !model.isClosed else { return }
+        handedIn[model.tab] = needed
+    }
+
+    /// Closes the assistants' tabs that are done. `idle` is how long nobody must have used the tab: an assistant that has just read
+    /// its results may still want its steps or its form by the same number.
+    func closeDone(idle: TimeInterval = 180) async {
+        handedIn = handedIn.filter { id, _ in list.contains { $0.tab == id } }
+        guard closesWhenDone else { return }
+        for model in list {
+            guard let needed = handedIn[model.tab] else { continue }
+            await closeIfDone(model, idle: idle, needed: needed, byItself: true)
+        }
+    }
+
+    /// The one rule for letting go of a finished tab, for the minute's round and for the Close finished buttons alike. True when it closed.
+    @discardableResult
+    private func closeIfDone(_ model: ArenaModel, idle: TimeInterval, needed: () -> Bool, byItself: Bool) async -> Bool {
+        guard isDone(model, idle), !needed() else { return false }
+        let used = model.lastUsed
+        // Looking at the page takes a moment, in which someone may have begun to use the tab. Text that was not sent, a run that
+        // is going and a run that was not handed in all keep it open.
+        guard await model.unsent() == nil, model.lastUsed == used, isDone(model, idle), !needed() else { return false }
+        handedIn[model.tab] = nil
+        // Only these are told to assistants as closed by themselves. What you closed with a button is not.
+        if byItself { closedByThemselves = Array((closedByThemselves + [(title: model.title, date: Date.now)]).suffix(5)) }
+        drop(model.tab)
+        return true
+    }
+
+    /// Whether a tab's run is with the judge or has its verdict. Known from the hand-in while the app has been open, and otherwise
+    /// from the tab's own mark, because what was handed in before the last start is not remembered here.
+    func isSubmitted(_ model: ArenaModel) -> Bool {
+        handedIn[model.tab] != nil || [TabState.finished, .broke, .held].contains(model.state)
+    }
+
+    /// The Close finished buttons of the list of what is running. Closes those of `models` whose run was submitted and that hold
+    /// nothing unsent, by the same rule as closing by itself, with three differences because you pressed for it: there is no wait,
+    /// the setting that switches closing by itself off does not count, and a verdict that is still to come does not keep a tab,
+    /// since verdicts are read for the try and not for the tab. `working` says whether an assistant is at work in a tab right now;
+    /// such a tab stays. The tab in front and the last tab at a challenge stay too. Gives how many were closed.
+    @discardableResult
+    func closeFinished(_ models: [ArenaModel], working: (ArenaModel) -> Bool) async -> Int {
+        var closed = 0
+        for model in models where !model.isClosed && isSubmitted(model) {
+            if await closeIfDone(model, idle: 0, needed: { working(model) }, byItself: false) { closed += 1 }
+        }
+        return closed
+    }
+
+    /// What can be told without looking at the page.
+    private func isDone(_ model: ArenaModel, _ idle: TimeInterval) -> Bool {
+        guard list.count > 1, !model.isClosed, !model.isInFront, clicking !== model, !model.busy, !model.isSending, !model.isSubmitting, model.series?.isGoing != true,
+              -model.lastUsed.timeIntervalSinceNow >= idle else { return false }
+        // A chat that can go on is over only when it was handed in as it is now.
+        if let chat = model.glance?.chat, chat.begun, chat.goesOn, !chat.submitted { return false }
+        // Results, attempts and steps by id find their challenge by a tab that is at it. The last one there stays, or they would find nothing.
+        return list.contains { $0 !== model && $0.challengeSlug == model.challengeSlug }
     }
 
     // MARK: The screen

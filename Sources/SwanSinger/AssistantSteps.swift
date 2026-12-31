@@ -1,6 +1,7 @@
 // Author: Claude Opus 5.6 High, corrected by Claude Opus 5.6 Low, on behalf of Mark Barney
 //         Chat pages of every kind by Claude Opus 5.6 Low, on behalf of Mark Barney (28-December-2026)
-// Date: 28-December-2026
+//         A sealed challenge's steps as kinds and lengths, by Claude Mythos 5.2, on behalf of Mark Barney (31-December-2026)
+// Date: 31-December-2026
 // PURPOSE: What the assistants' tool for the steps of a run does: a short list, one step in full, or that the run is still
 //          going, with what it did so far where the page tells which run it is.
 // SRP/DRY check: Pass - its name and inputs are AssistantToolsSteps in SwanCore; taking calls is AssistantDesk; finding the
@@ -54,13 +55,28 @@ extension AssistantDesk {
     }
 
     private func tell(_ attempt: PastAttempt, _ call: ToolCall, _ desk: Desk) async throws -> String {
+        // An attempt found by its id can be at another challenge than the tab in front.
+        try seal(attempt.challenge)
         let detail = try await desk.compare.side(attempt).detail, sent = detail.sent
         let steps = try await desk.steps.steps(of: attempt, messages: detail.messagesSent, again: call.flag("refresh"))
         let marks = await Task.detached { StepMark.find(in: steps, sent: sent) }.value, one = attempt.summary
         return try "\([one.scenario, one.model, one.outcome.rawValue, "attempt \(one.id)"].filter { !$0.isEmpty }.joined(separator: ", "))\n\(Self.words(steps, marks, call))"
     }
 
+    /// A run of a sealed challenge: how many steps, and for each its kind, the tool it used and how long what was said and what
+    /// came back is. What the agent said, what a tool was given and what it gave are all text, and searching them would tell
+    /// which words are there.
+    private static func counted(_ steps: RunSteps) -> String {
+        let count = steps.numbered.count, head = "\(steps.isGoing ? "Still going, " : "")\(count == 1 ? "1 step" : "\(count) steps"), \(steps.tools.count) of them tools. What was said and done is sealed."
+        let rows = steps.list.map { step in
+            let sizes = [step.text.isEmpty ? nil : "\(step.text.count) characters", step.inputs.isEmpty ? nil : "given \(step.given.count) characters", step.output.map { "came back, \($0.count) characters" }].compactMap(\.self)
+            return "\(step.number.map { "\($0)." } ?? "-") \(([step.title] + sizes).joined(separator: ", "))"
+        }
+        return ([head, ""] + rows).joined(separator: "\n")
+    }
+
     private static func words(_ steps: RunSteps, _ marks: [RunStep.ID: StepMark], _ call: ToolCall) throws -> String {
+        if isHushed { return counted(steps) }
         if let number = call.number("step") {
             let found = steps.step(number)
             guard !found.isEmpty else { throw EngineError(message: "There is no step \(number). \(steps.headline)") }

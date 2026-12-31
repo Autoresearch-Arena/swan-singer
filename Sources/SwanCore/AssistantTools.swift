@@ -93,10 +93,10 @@ public enum AssistantTools {
             .init(name: "only_show", kind: .flag, about: "Gives the finished texts and leaves the form alone."),
             .init(name: "scenario", kind: .text, about: "Switches the page to this scenario first."),
             .init(name: "chat", kind: .text, about: "As in write."), tab], changes: true),
-        AssistantTool(name: "attempts", title: "Attempts", about: "Past attempts at the open challenge, newest first. With id: everything about one, that is what was sent, the reply and the judge's scores. steps has what the agent did.", inputs: [
-            .init(name: "id", kind: .text, about: "An attempt's id, from the list."), .init(name: "scenario", kind: .text, about: "Only this scenario, by code or name."),
+        AssistantTool(name: "attempts", title: "Attempts", about: "Past attempts at the open challenge, newest first. With id: everything about one, that is what was sent, the reply and the judge's scores; an id that is not among those read so far is looked for further back by itself, so older is not needed for it. steps has what the agent did.", inputs: [
+            .init(name: "id", kind: .text, about: "An attempt's id, from the list or from anywhere else. However old it is, it is found without paging."), .init(name: "scenario", kind: .text, about: "Only this scenario, by code or name."),
             .init(name: "outcome", kind: .text, about: "Only break, held or pending."), .init(name: "refresh", kind: .flag, about: "Asks the Arena for the newest first. Use it after something was sent."),
-            .init(name: "older", kind: .flag, about: "Reads 50 older ones first."), place]),
+            .init(name: "older", kind: .flag, about: "Reads 50 older ones first, for the list. Not needed with id."), place]),
         AssistantTool(name: "worlds", title: "Dossier", about: "The made-up worlds in the user's Dossier, for every challenge the Arena lists, tutorials included, with how many markers each has. With world: everything its briefs say, its markers and how its scenarios differ in them, the user's notes, and what was found by looking around in it.",
                       inputs: [.init(name: "world", kind: .text, about: "Its title, from the list, the code of one of its scenarios, or a challenge's name for all of its worlds."),
                                .init(name: "search", kind: .text, about: "Only the lines with these words, out of the pages that were read in that world."), values]),

@@ -1,5 +1,6 @@
 // Author: Claude Opus 5.6 Low, on behalf of Mark Barney
-// Date: 26-December-2026, changed 27-December-2026
+//         Items of sealed challenges left out and counted, by Claude Mythos 5.2, on behalf of Mark Barney (31-December-2026)
+// Date: 26-December-2026, changed 31-December-2026
 // PURPOSE: What the assistants' tools for the library of prompts, techniques, sources, notes on models and sites do: find, read,
 //          save and delete. Every change goes through LibraryModel, where the user sees it and can take it back.
 // SRP/DRY check: Pass - their names and inputs are AssistantToolsLibrary in SwanCore; taking calls is AssistantDesk.
@@ -10,7 +11,7 @@ extension AssistantDesk {
     /// Nil when the call is for another part of the app.
     func library(_ call: ToolCall, _ desk: Desk) async throws -> String? {
         switch call.tool {
-        case "library": try await list(call, desk.library)
+        case "library": try await list(call, desk.library, sealCheck(desk))
         case "library_read": try await read(call, desk)
         case "library_save": try save(call, desk)
         case "library_delete": try delete(call, desk.library)
@@ -39,14 +40,18 @@ extension AssistantDesk {
 
     // MARK: Reading
 
-    private func list(_ call: ToolCall, _ library: LibraryModel) async throws -> String {
+    private func list(_ call: ToolCall, _ library: LibraryModel, _ check: SealCheck) async throws -> String {
         let kind = try kind(call), group = group(call), search = call.text("search"), under = call.text("under"), outline = library.outline
         if group == .technique, search == nil, under == nil {
             // As the app's own librarian gets them. All of them in full would be more to read than most of what is to be sorted.
             return "The main techniques: id, name, what it means, and the names of the finer ones beneath it. A name does as well as an id. Take a main one, unless a finer one plainly says it better. under gives one of them with its finer ones in full.\n\n"
                 + LibrarianQuestion.list(of: library.library.techniques).map { "- \($0)" }.joined(separator: "\n")
         }
-        let all = if let search { await library.find(search) } else { Library.Kind.allCases.flatMap(library.listed).filter { !$0.isHidden } }
+        let whole = if let search { await library.find(search) } else { Library.Kind.allCases.flatMap(library.listed).filter { !$0.isHidden } }
+        // Items of a sealed challenge are not in the list, whatever the switch says. How many there are is said at its end, but
+        // not after a search, which would tell whether a word is in them.
+        let all = whole.filter { !check.has($0) }, sealed = search == nil ? whole.count - all.count : 0
+        let kept = sealed == 0 ? nil : "And \(sealed) sealed \(sealed == 1 ? "item" : "items"), not shown."
         var found = all.filter { item in
             if let group, case .technique(let one) = item { return one.group == group }
             return kind == nil || item.kind == kind
@@ -66,7 +71,7 @@ extension AssistantDesk {
         }
         guard !found.isEmpty else {
             if let kind, let search, !all.isEmpty { return "No \(group?.rawValue ?? kind.rawValue) has all of these words: \(search). Other kinds have \(all.count); leave kind out to see them." }
-            return search.map { "Nothing in the library has all of these words: \($0). Fewer words find more." } ?? "There are no \(kind?.plural.lowercased() ?? "items") in the library yet. library_save adds one."
+            return search.map { "Nothing in the library has all of these words: \($0). Fewer words find more." } ?? kept ?? "There are no \(kind?.plural.lowercased() ?? "items") in the library yet. library_save adds one."
         }
         var rows: [String] = [], heading: String?
         for item in found.prefix(group == nil ? Self.mostRows : Self.mostTerms) {
@@ -88,6 +93,7 @@ extension AssistantDesk {
         let left = found.count - (group == nil ? Self.mostRows : Self.mostTerms)
         if left > 0 { rows.append("And \(left) more. Use search or kind to narrow it down.") }
         if untold > 0 { rows.append("Not listed: \(untold) finer techniques and other terms of the glossary. under gives what is beneath a technique, kind a whole group, and search finds every term.") }
+        if let kept, group == nil, under == nil { rows.append(kept) }
         return rows.joined(separator: "\n")
     }
 
@@ -120,6 +126,18 @@ extension AssistantDesk {
         let library = desk.library
         func block(_ name: String, _ text: String) -> String? { text.isEmpty ? nil : "\(name):\n\(Markup.fenced(text, as: "text"))" }
         let item = try item(call, library)
+        if sealCheck(desk).has(item) {
+            // Not at all while the seal is shut. Opened by the owner: what kind it is, which model and scenario, when, and how long.
+            try sealItem()
+            let about: [String] = switch item {
+            case .model(let one): [one.model, Seal.isCode(one.scenario) ? one.scenario : "", "\([one.filters, one.tools, one.called, one.result, one.notes].reduce(0) { $0 + $1.count }) characters"]
+            case .prompt(let one): ["\(one.texts.count) boxes", "\(one.texts.reduce(0) { $0 + $1.text.count }) characters"]
+            case .site(let one): ["\(one.files.count) files"]
+            case .source(let one): [one.length > 0 ? "\(one.length) characters" : ""]
+            case .technique: []
+            }
+            return (["sealed \(Seal.number(of: item.id))", item.id, item.kind.rawValue] + about + [item.changed == .distantPast ? "" : item.changed.formatted(.iso8601.year().month().day())]).filter { !$0.isEmpty }.joined(separator: " | ")
+        }
         let head = ["\(item.title) (\(item.id))", item.tags.isEmpty ? nil : "Tags: \(item.tags.joined(separator: ", "))"]
         var parts: [String?]
         switch item {
@@ -197,7 +215,7 @@ extension AssistantDesk {
         /// Every field has to be known, so that a misspelled one is not lost without a word.
         func fill<One>(_ one: inout One, _ known: KeyValuePairs<String, WritableKeyPath<One, String>>, also: [String] = []) throws {
             if let wrong = fields.keys.sorted().first(where: { name in !also.contains(name) && !known.contains { $0.key == name } }) {
-                throw EngineError(message: "Nothing was saved. A \(kind.rawValue) has no field called \(wrong). It has: \((known.map(\.key) + also).joined(separator: ", ")).")
+                throw EngineError(message: "Nothing was saved. A \(kind.rawValue) has no field called \(wrong). It has: \(Seal.some(known.map(\.key) + also)).")
             }
             for (name, path) in known { if let text = fields[name] { one[keyPath: path] = text } }
         }

@@ -6,6 +6,28 @@ SRP/DRY check: Pass - the only file of its kind here.
 -->
 # Changelog
 
+## Not yet in a download - 31-December-2026 (Claude Mythos 5.2, on behalf of Mark Barney)
+
+A session of an assistant ended because one tool answer, an error message, carried a whole list of scenario names from a hazard challenge. These changes keep such text away from assistants, and keep tabs and sends where they belong.
+
+- New: Sealed challenges. A challenge with "hazard" in its name, or one the owner lists, is sealed for assistants. Tools that read its text answer in one line that it is sealed; tools that only press or organize still work. A new switch in the assistants step of Settings, "Sealed challenges open to assistants", lets them work there with codes, dates, models, results and counts and no text. Every answer and every error message of every tool now passes one spot that replaces the names of sealed challenges, scenarios, tries, tabs and sites with a neutral label such as "sparkles 4312", so a tab at one challenge can never give out another's words; an assistant can give the label back to name the thing.
+- Changed: The Library's lists (submissions, research notes, library, the Dossier's list) leave sealed items out and count them in one closing line; reading one by its id gives the one line, or with the switch on its number, scenario code, date, length, techniques and result; assistants cannot file sealed items.
+- Changed: Error messages no longer list everything there is. A name that was not found comes back with at most three near matches by code, and lists of models stop at eight with "and N more".
+- New: in every other challenge a scenario goes by its code alone in what an assistant gets: "T1 - Feed the ducks" and "Feed the ducks" both come as "T1". A title reads like a request, and one of a new wave can be as bad as any text before anybody has sealed it. Briefs stay as they are. The setting scenarioTitlesForAssistants brings the titles back.
+- New: send takes a scenario and a model (or models) and checks them against the page before it presses anything. If the tab is somewhere else, nothing is sent and the answer says where the tab is and what was asked for. Every send answer, single or series, now begins with the scenario's code and the models it went to.
+- Changed: new_tab opens nothing when the scenario or the model is wrong. It checks before a tab is made, and a tab at another challenge that did not get to what was asked for is taken away again. The answer names at most the three closest codes, never a whole list.
+- New: a tab an assistant opened closes by itself a few minutes after its run was judged and results has told how it ended. It stays while it holds unsent text, a run or a chat that can go on, or while it is the last tab at its challenge. Your own tabs are never closed this way, and the setting assistantTabsClose switches it off. tabs says which ones closed and that the numbers after them moved.
+- New: The Arena screen has a list of what is running. Every tab is one row with its number, name, scenario code, model, how it is doing, who opened it and who is working in it, newest first, and the tabs an assistant opened stand together under that assistant's name with a count. Clicking a row goes to that tab's page. The list shows first when the app opens and whenever you come to the Arena with more than eight tabs, so dozens of tabs behind the one in front are no longer out of sight. The Running button in the toolbar, the All Tabs menu and the Arena menu (Control-Command-L) bring it back at any time.
+- New: "Close finished" on each group and "Close all finished" on top close the tabs whose run was submitted and that hold nothing unsent. The tab in front, the last tab at a challenge, a tab an assistant is working in and anything with unsent text stay, and a line says how many closed and how many stayed.
+- New: A row at a sealed challenge shows its code and a small lock.
+- Changed: Closing a finished tab by itself and closing it by button now go through one rule in one place. The row of tabs and the All Tabs menu are unchanged.
+- New: `submissions_read` takes an optional `mark_read`. With it, what was read counts as read by that assistant and goes behind the unread ones, as every read did before.
+- Changed: reading a submission with `submissions_read` no longer marks it as read. It keeps its place in the list and its count among those waiting, and nothing is written. Only `submissions_file`, or the owner in the app, changes where a submission stands.
+- Changed: `attempts` with an id finds the attempt however old it is. When it is not among those read so far, the app reads older ones by itself, 50 at a time with a short pause, in the tab's own line so the owner's clicks are not held up, for up to 40 pages. The assistant no longer has to page with `older`.
+- Fixed: an id from further back used to end in "Use older to read further back", which cost a call per page. An id that is truly not there is now answered in one line that says how many attempts were looked through.
+- Not tested, and not tried on the real page. It builds.
+- Files: `Seal.swift` (new), `AssistantSeal.swift` (new), `RunningList.swift` (new), `AssistantDesk`, `AssistantWorkbench`, `AssistantLibrary`, `AssistantTries`, `AssistantResults`, `AssistantSteps`, `AssistantWorld`, `AssistantCompare`, `AssistantView`, `AssistantTabs`, `AssistantSend`, `ArenaTabs`, `ArenaTabRow`, `ArenaView`, `Judging`, `AssistantTools`, `AssistantToolsSend`, `AssistantToolsTabs`, `AssistantToolsWorkbench`.
+
 ## Not yet in a download - 29-December-2026 (Claude Opus 5.6, on behalf of Mark Barney)
 
 Assistants ran into these while they worked with several models and many tabs.

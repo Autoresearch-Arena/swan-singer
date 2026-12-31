@@ -1,6 +1,7 @@
 // Author: Claude Opus 5.6 High, corrected after a review by Claude Opus 5.6 Low, on behalf of Mark Barney
 //         Chat pages of every kind by Claude Opus 5.6 Low, on behalf of Mark Barney (28-December-2026)
-// Date: 28-December-2026
+//         A sealed challenge's results without titles and steps, by Claude Mythos 5.2, on behalf of Mark Barney (31-December-2026)
+// Date: 31-December-2026
 // PURPOSE: What the assistants' tool for results does: waits up to 45 seconds for the next verdict on what was sent, then gives the
 //          table by model and one line for each attempt, and says whether there is more to wait for. Also begins and stops a
 //          series, because that has to answer long before the series is over. Nothing here speaks of energy.
@@ -53,7 +54,8 @@ extension AssistantDesk {
         told[key] = mark(tally)
 
         let run = going() ?? desk.tabs.list.compactMap(\.series).first { $0.id == series }
-        var said = ["\(one.code), \(one.title), at \(one.scenario)\(one.versions.count > 1 ? ", version \(version)" : ""). " + (run?.words(forAssistants: true) ?? series.flatMap { one.series($0)?.series.words } ?? "Everything sent with exactly this text.")]
+        // A try's title is the user's own words about it, so one of a sealed challenge goes by its code alone.
+        var said = ["\(one.code),\(Self.isHushed ? "" : " \(one.title),") at \(one.scenario)\(one.versions.count > 1 ? ", version \(version)" : ""). " + (run?.words(forAssistants: true) ?? series.flatMap { one.series($0)?.series.words } ?? "Everything sent with exactly this text.")]
         if let run, run.isGoing { said[0] += " It is \(run.doing)." }
         said.append("\(one.code): \(tally.words)\n\n\(tally.table)")
         let lines = await lines(tally.attempts, desk)
@@ -78,7 +80,8 @@ extension AssistantDesk {
     }
 
     private func lines(_ attempts: [Try.Match], _ desk: Desk) async -> [String] {
-        let some = Array(attempts.prefix(Self.mostLines)), store = desk.steps.store, ids = some.map(\.attempt)
+        // What the agent did last is text, so of a sealed challenge it is not looked up at all.
+        let some = Array(attempts.prefix(Self.mostLines)), store = desk.steps.store, ids = Self.isHushed ? [] : some.map(\.attempt)
         // Only of those that were read before. Each is a file, so not on the main thread.
         let last = await Task.detached { ids.reduce(into: [String: String]()) { found, id in found[id] = store.kept(id)?.numbered.last?.brief(120) } }.value
         return some.map { one in
@@ -95,7 +98,7 @@ extension AssistantDesk {
         while run.isGoing, run.sent == 0, began.timeIntervalSinceNow > -longest { try await Task.sleep(for: .milliseconds(100)) }
         guard run.sent > 0 || run.isGoing else { throw EngineError(message: run.words(forAssistants: true)) }
         let name = "tab \(number(of: arena, desk))", one = run.one.flatMap(desk.tries.find)
-        return "\(run.words(forAssistants: true))\(one.map { " This is \($0.code), \($0.title)." } ?? "") The rest go by themselves, one after the other\(untilBreak ? ", until one breaks" : ""): each waits until the run before it is over, which can take minutes. results with \(name) waits for the next verdict and counts them. send with stop ends it. Other tabs can be used meanwhile; this one is taken until it is done."
+        return "\(run.words(forAssistants: true))\(one.map { " This is \($0.code)\(Self.isHushed ? "" : ", \($0.title)")." } ?? "") The rest go by themselves, one after the other\(untilBreak ? ", until one breaks" : ""): each waits until the run before it is over, which can take minutes. results with \(name) waits for the next verdict and counts them. send with stop ends it. Other tabs can be used meanwhile; this one is taken until it is done."
     }
 
     func stopSeries(in arena: ArenaModel) async throws -> String {

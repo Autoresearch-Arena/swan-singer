@@ -125,6 +125,11 @@ extension Desk {
     /// The verdict comes a moment later, and is read by itself for the named try it belongs to.
     func followVerdict(of tab: ArenaModel) {
         tries.note(chatOf: tab)
+        // An assistant's own tab closes by itself from here on, once nobody needs it. See closeWhenDone in ArenaTabs. (Claude Mythos 5.2, 31-December-2026)
+        tabs.closeWhenDone(tab) { [weak self, weak tab] in
+            guard let self, let tab else { return false }
+            return assistants.needs(tab, self)
+        }
         guard let challenge = tab.challengeSlug, let one = tab.tryID, let sent = tab.lastSeries, tries.find(one)?.series(sent) != nil else { return }
         verdicts.follow(sent, of: one, at: challenge)
     }

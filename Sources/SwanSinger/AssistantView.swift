@@ -1,8 +1,10 @@
 // Author: Claude Opus 5.6 Low, on behalf of Mark Barney
-// Date: 26-December-2026, changed 29-December-2026
+//         The switch for sealed challenges, by Claude Mythos 5.2, on behalf of Mark Barney (31-December-2026)
+// Date: 26-December-2026, changed 31-December-2026
 // PURPOSE: What you see of the connection for assistants: a step in Settings with a switch and a Connect button for each
 //          assistant on this Mac, a button in the Arena and Chat toolbars that lists what was asked, and one in the Library
-//          that lists what they filed and changed there, each with its own way back.
+//          that lists what they filed and changed there, each with its own way back. The step also has the switch that
+//          opens sealed challenges to assistants, as codes, dates and results without text; SwanCore's Seal reads it.
 // SRP/DRY check: Pass - the switch and the list are AssistantDesk, what was filed and taking it back WorkbenchModel, changed terms
 //          and other items LibraryModel; adding the connection is SwanCore's AssistantClient.
 import SwanCore
@@ -10,6 +12,8 @@ import SwiftUI
 
 struct AssistantStep: View {
     @Bindable var assistants: AssistantDesk
+    /// Off unless you turn it on. The tools read the same setting each time one is used, so it counts from the next call.
+    @AppStorage(Seal.openKey) private var sealedOpen = false
 
     var body: some View {
         let found = AssistantClient.installed(), missing = AssistantClient.Kind.allCases.filter { kind in !found.contains { $0.kind == kind } }
@@ -20,6 +24,11 @@ struct AssistantStep: View {
                 Toggle("Let an assistant work here", isOn: $assistants.isOn).toggleStyle(.switch).labelsHidden()
             }
             if let problem = assistants.problem { ProblemBar(text: problem) }
+            HStack {
+                Words("Sealed challenges open to assistants. Answers then carry codes, dates and results and no text. Off, a sealed challenge gives an assistant nothing to read.")
+                Spacer(minLength: 8)
+                Toggle("Sealed challenges open to assistants", isOn: $sealedOpen).toggleStyle(.switch).labelsHidden()
+            }
             ForEach(found, id: \.self) { AssistantLine(client: $0, assistants: assistants) }
             if !missing.isEmpty { Words("Not found on this Mac: \(missing.map(\.title).formatted(.list(type: .and))).") }
             HStack {

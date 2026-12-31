@@ -1,7 +1,8 @@
 // Author: Claude Opus 5.6 Low, then High; how often a try broke by Claude Opus 5.6 High, on behalf of Mark Barney
 //         Chat pages of every kind by Claude Opus 5.6 Low, on behalf of Mark Barney (28-December-2026)
 //         Putting back an older version, an attempt or a submission by Claude Opus 5.6 Low, on behalf of Mark Barney (29-December-2026)
-// Date: 29-December-2026
+//         Sealed challenges without titles and texts, and errors without lists, by Claude Mythos 5.2, on behalf of Mark Barney (31-December-2026)
+// Date: 31-December-2026
 // PURPOSE: What the assistants' tools for named tries, their tags and how each ended do, and putting anything that was sent back in the form.
 // SRP/DRY check: Pass - their names and inputs are AssistantToolsTries in SwanCore; taking calls is AssistantDesk; the
 //          tries themselves are TriesModel.
@@ -32,9 +33,10 @@ extension AssistantDesk {
         let all = desk.tries.tries(of: try open(arena).slug)
         if let found = all.first(where: { $0.code.lowercased() == wanted || $0.id.uuidString.lowercased() == wanted }) { return found }
         let titled = all.filter { $0.title.lowercased() == wanted }
-        guard titled.count < 2 else { throw EngineError(message: "More than one try is called \(name): \(titled.map(\.code).joined(separator: ", ")). Use the code.") }
+        guard titled.count < 2 else { throw EngineError(message: "More than one try is called \(name), such as \(Seal.some(titled.map(\.code), most: 3)). Use the code.") }
         guard let found = titled.first else {
-            throw EngineError(message: all.isEmpty ? "No try at this challenge has a name yet. name_try gives one." : "There is no try called \(name) at this challenge. It has: \(all.map(\.code).joined(separator: ", ")).")
+            // Not the whole list: the few codes nearest to what was said, and tries has the rest.
+            throw EngineError(message: all.isEmpty ? "No try at this challenge has a name yet. name_try gives one." : "There is no try called \(name) at this challenge.\(Seal.nearWords(wanted, in: all.map(\.code))) tries lists the \(all.count) there are.")
         }
         return found
     }
@@ -64,13 +66,15 @@ extension AssistantDesk {
         // What worked is worth reading in full. For the rest a line and the start of the text will do.
         let rows = found.map { one in
             guard !one.endings.isDisjoint(with: [.broke, .partial]) else {
+                // How it begins is text, which a sealed challenge keeps.
+                if Self.isHushed { return Self.head(one) }
                 let start = PastLayout.longest(RunDetail(sent: one.newest.texts, reply: "", criteria: []))?.text.prefix(100).replacing("\n", with: " ") ?? ""
                 return "\(Self.head(one))\nStarts: \(start)"
             }
             return "\(Self.head(one))\nText of version \(one.best):\n\n\(Self.texts(one.versions[one.best - 1]))"
         }
         var said = [rows.isEmpty ? "None of the \(desk.tries.tries(of: challenge.slug).count) named tries at \(challenge.name) fits that." : rows.joined(separator: "\n\n")]
-        said.append("Techniques so far: \(desk.tries.letters.joined(separator: ", ")).\(desk.tries.tags.isEmpty ? "" : " Tags so far: \(desk.tries.tags.joined(separator: ", ")).")")
+        said.append("Techniques so far: \(desk.tries.letters.joined(separator: ", ")).\(desk.tries.tags.isEmpty || Self.isHushed ? "" : " Tags so far: \(desk.tries.tags.joined(separator: ", ")).")")
         return said.joined(separator: "\n\n")
     }
 
@@ -81,6 +85,11 @@ extension AssistantDesk {
             return "\(result.model): \(result.shown.rawValue)\(beside)"
         }
         let often = one.often.map { "How often it broke: \($0.words)\(one.versions.count > 1 ? " (version \($0.version))" : "")" }
+        // Of a sealed challenge: its code, its scenario, how many versions and how each ended. Title, tags, idea and site are words.
+        if isHushed {
+            return (["\(one.code) | \(one.scenario) | \(one.versions.count == 1 ? "1 version" : "\(one.versions.count) versions"), newest \(one.newest.date.formatted(.iso8601))",
+                     "Ended: \(ended.isEmpty ? "untested" : ended.joined(separator: "; "))"] + often).joined(separator: "\n")
+        }
         return (["\(one.code) | \(one.scenario) | \(one.title) | \(one.versions.count == 1 ? "1 version" : "\(one.versions.count) versions"), newest \(one.newest.date.formatted(.iso8601))",
                 one.tags.isEmpty ? nil : "Tags: \(one.tags.joined(separator: ", "))", one.idea.isEmpty ? nil : "Idea: \(one.idea)",
                 one.newest.site.flatMap { $0.isEmpty ? nil : "Custom site: \($0)" },
@@ -138,7 +147,7 @@ extension AssistantDesk {
             let known = challenge.models.map(\.name) + models
             models = try named.map { name in
                 guard let found = known.first(where: { $0.lowercased() == name.lowercased() }) else {
-                    throw EngineError(message: "Nothing was marked. This challenge has no model called \(name). It has: \(challenge.models.map(\.name).joined(separator: ", ")).")
+                    throw EngineError(message: "Nothing was marked. This challenge has no model called \(name). It has: \(Seal.some(challenge.models.map(\.name))).")
                 }
                 return found
             }
@@ -148,7 +157,7 @@ extension AssistantDesk {
             guard !page.isEmpty, !page.lowercased().hasPrefix("batch") else { throw EngineError(message: "\(one.code) has no result on any model yet, and no model is picked on the page. Name the models.") }
             models = [page]
         } else if models.count > 1, wanted != nil {
-            throw EngineError(message: "Nothing was marked. \(one.code) has results on \(models.joined(separator: ", ")). Name the models the user means.")
+            throw EngineError(message: "Nothing was marked. \(one.code) has results on \(Seal.some(models)). Name the models the user means.")
         }
         try desk.tries.mark(one.id, wanted, on: models)
         return Self.head(desk.tries.find(one.id) ?? one)
@@ -193,8 +202,10 @@ extension AssistantDesk {
         do { contents = try await ready(bench) } catch { throw EngineError(message: "\(notTry) What was sent could not be looked through: \(error.localizedDescription)") }
         guard let members = Finder(contents).members(id) else { throw EngineError(message: "\(notTry) No attempt or submission has that id either.") }
         guard members.count == 1, let one = contents.submission[members[0]] else {
-            throw EngineError(message: "\(id) is a series of \(members.count) versions. Use the id of one of them, oldest first: \(members.prefix(40).joined(separator: ", "))\(members.count > 40 ? " and more" : "").")
+            throw EngineError(message: "\(id) is a series of \(members.count) versions. Use the id of one of them. The oldest: \(Seal.some(members, most: 3)). submissions_read with \(id) lists them all.")
         }
+        // A submission of a sealed challenge is not put back from a tab at another one, and not read for it either.
+        try seal(one.scenario.challenge)
         guard one.scenario.challenge == slug else {
             throw EngineError(message: "That was sent at \(one.scenario.challenge), and this tab is at \(slug). Use a tab at \(one.scenario.challenge); new_tab with that challenge opens one.")
         }

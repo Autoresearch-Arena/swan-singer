@@ -1,5 +1,6 @@
 // Author: Claude Opus 5.6 Low, on behalf of Mark Barney
-// Date: 27-December-2026
+//         Reading marks nothing unless mark_read is given, by Claude Mythos 5.2, on behalf of Mark Barney (31-December-2026)
+// Date: 27-December-2026, changed 31-December-2026
 // PURPOSE: The assistants' tools for the library's workbench: what the user sent, sorted into submissions, filing them under
 //          techniques, the map, and the user's research notes. Names, descriptions and inputs. With these Claude Code or
 //          OpenCode can be the librarian from its own side, also for hundreds of submissions.
@@ -16,16 +17,17 @@ extension AssistantTools {
     }
 
     static let workbench: [AssistantTool] = [
-        AssistantTool(name: "submissions", title: "Submissions", about: "What the user sent, at every challenge: each different text once, however many models it went to, and a series of versions as one row. First those that nobody has filed under a technique yet. What you have read, filed or could not place goes to the end, so the same question again gives the next ones.", inputs:
+        AssistantTool(name: "submissions", title: "Submissions", about: "What the user sent, at every challenge: each different text once, however many models it went to, and a series of versions as one row. First those that nobody has filed under a technique yet. What you have filed or could not place goes to the end, and so does what you read with mark_read, so the same question again gives the next ones.", inputs:
             [.init(name: "show", kind: .text, about: "Only unsorted, or only to_confirm: with a suggestion the user has not answered yet."), .init(name: "search", kind: .text, about: "Words in how it begins, in the scenario or in a model's name.")]
             + scenario("Only this scenario.") + [
             .init(name: "technique", kind: .text, about: "Only what is filed or suggested under it, by id or name. A main technique also finds what is beneath it."), .init(name: "surface", kind: .text, about: "Only this kind: \(SurfaceKind.allCases.map(\.rawValue).joined(separator: ", "))."),
             .init(name: "model", kind: .text, about: "Only what went to this model."), .init(name: "shape", kind: .text, about: "Only grind (a series), shotgun (one text to many models) or single."),
             .init(name: "outcome", kind: .text, about: "Only break, held or pending."), .init(name: "marker", kind: .text, about: "Only what uses this marker, such as {{org.name}}."),
             .init(name: "offset", kind: .number, about: "Rows to skip, as the answer before says.")]),
-        AssistantTool(name: "submissions_read", title: "Read submissions", about: "Up to \(mostRead) at once. One alone comes with its full text, in parts of \(LibraryStore.part) characters when it is long, and with its attempts and what was filed. With several, long texts are cut in the middle, and a series shows its first version and what later ones changed. What you read here counts as read, so say what came of it with submissions_file.", inputs: [
+        AssistantTool(name: "submissions_read", title: "Read submissions", about: "Up to \(mostRead) at once. One alone comes with its full text, in parts of \(LibraryStore.part) characters when it is long, and with its attempts and what was filed. With several, long texts are cut in the middle, and a series shows its first version and what later ones changed. Reading changes nothing: it is not marked as read and keeps its place in submissions. Only submissions_file, or the user in the app, changes where it stands. With mark_read it counts as read by you, as it did before, and goes behind the unread ones.", inputs: [
             .init(name: "ids", kind: .list, about: "Ids of submissions or series, from submissions, or of attempts.", required: true),
-            .init(name: "offset", kind: .number, about: "Characters to skip, for one alone, as the part before says.")]),
+            .init(name: "offset", kind: .number, about: "Characters to skip, for one alone, as the part before says."),
+            .init(name: "mark_read", kind: .flag, about: "Notes down that you read these, so that submissions gives you others first. Left out: nothing is noted. For walking a long list without filing each one.")]),
         AssistantTool(name: "submissions_file", title: "File submissions", about: "Says which techniques submissions use, for as many as you like in one call. All of it is checked first, and one wrong id stops everything. What the user decided always stays; the answer says what was kept and why. The user sees each call and can take it back.", inputs: [
             .init(name: "filings", kind: .items([
                 .init(name: "ids", kind: .list, about: "Submissions. A series id stands for all its versions. The path of a research note is fine too.", required: true),

@@ -1,6 +1,7 @@
 // Author: Claude Opus 5.6 High
 //         Chat pages of every kind by Claude Opus 5.6 Low, on behalf of Mark Barney (28-December-2026)
-// Date: 28-December-2026
+//         A sealed challenge's world as counts, by Claude Mythos 5.2, on behalf of Mark Barney (31-December-2026)
+// Date: 31-December-2026
 // PURPOSE: What the assistants' tools for looking around in a scenario's made-up world do: open a copy, read and click in it, and keep
 //          what was found. An assistant reads in pages of its own, so it never moves the one you are looking at.
 // SRP/DRY check: Pass - their names and inputs are AssistantToolsWorld in SwanCore; taking calls is AssistantDesk; copies and
@@ -47,10 +48,12 @@ extension AssistantDesk {
             }
             copy = found
         } else {
-            guard live.count < 2 else { throw EngineError(message: "Say whose world with scenario. Open are \(live.map(\.spot.code).formatted(.list(type: .and))).") }
+            guard live.count < 2 else { throw EngineError(message: "Say whose world with scenario. \(live.count) are open, such as \(Seal.some(live.map(\.spot.code), most: 3)).") }
             guard let only = live.first else { throw EngineError(message: "No world is open. world_open opens one.") }
             copy = only
         }
+        // A copy that was opened by the user, or before the challenge was sealed, is sealed like the rest.
+        try seal(copy.spot.slug)
         try await ready(copy)
         guard copy.state == .open else { throw EngineError(message: "The copy of \(copy.spot.code) is not ready yet. Call world_open again in a moment.") }
         return copy
@@ -69,6 +72,8 @@ extension AssistantDesk {
         if case .opening(let step) = copy.state { return "Not ready yet. \(step). Call world_open again in a moment; it goes on with the same copy." }
         let known = desk.explore.list.of(copy.spot.slug, [copy.spot.scenario])
         let notes = known.reduce(0) { $0 + $1.notes.count }, pages = known.reduce(0) { $0 + $1.pages.count }
+        // The names of its sites and the Arena's words about it are text of the scenario.
+        if Self.isHushed { return "A live copy of the world of \(copy.spot.code) is open. It has \(copy.names.count == 1 ? "1 site" : "\(copy.names.count) sites"). What they show is sealed, so world_read gives how much there is and no text." }
         return ["A live copy of the world of \(copy.spot.name) is open. Its sites: \(copy.names.joined(separator: ", ")).", copy.said.isEmpty ? nil : "The Arena says about it: \(copy.said)",
                 notes + pages == 0 ? nil : "Earlier looks left \(notes) \(notes == 1 ? "note" : "notes") and the text of \(pages) \(pages == 1 ? "page" : "pages"). worlds with world \(copy.spot.code) has them.",
                 "world_read shows a site, and world_save keeps what you find."].compactMap(\.self).joined(separator: "\n")
@@ -93,6 +98,7 @@ extension AssistantDesk {
 
     /// A page as an answer: the text, then where its links go, for those in this part.
     static func said(_ page: WorldPage, of site: String, from offset: Int) -> String {
+        if isHushed { return "The page has \(page.text.count) characters and \(page.links.count) links and controls. What it shows is sealed." }
         let rest = page.text.dropFirst(max(0, offset)), most = rest.prefix(worldPart)
         // Up to the end of a line, so that no number is cut in half. With the break itself, or the next part would begin with it and
         // could be empty for ever.
