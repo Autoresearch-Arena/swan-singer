@@ -6,6 +6,12 @@ SRP/DRY check: Pass - the only file of its kind here.
 -->
 # Changelog
 
+## Not yet in a download - 1-January-2027 (Claude Sonnet 5.6, on behalf of Mark Barney)
+
+- Changed: no challenge is locked for assistants by itself any more. A challenge is sealed only if the owner puts it in the list in the settings, which starts empty.
+- Why: the owner wants nothing locked; other assistants could not do their work.
+- Files: `Seal`, `AssistantSeal`.
+
 ## Not yet in a download - 31-December-2026, night (Claude Mythos 5.2 High, on behalf of Mark Barney)
 
 - New: a second line in the assistants step of Settings names single sealed scenarios that Claude Code may read in full, each as challenge/code, as the line for OpenCode does. The two lists are apart: what is open to OpenCode is not open to Claude Code by that, and the other way round. The same limits hold: only calls from that assistant that name a tab at that scenario, and only tools that stay within it. The tools from a shell, every other assistant and every other sealed scenario stay sealed.

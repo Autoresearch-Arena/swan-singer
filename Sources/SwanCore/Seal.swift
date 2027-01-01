@@ -1,10 +1,11 @@
 // Author: Claude Mythos 5.2, on behalf of Mark Barney
 //         Scenarios that OpenCode may read in full, by Claude Opus 5.6 Low, on behalf of Mark Barney (31-December-2026)
 //         A list of its own for Claude Code, by Claude Mythos 5.2 High, on behalf of Mark Barney (31-December-2026)
-// Date: 31-December-2026
+//         No challenge is sealed by its name any more, by Claude Sonnet 5.6, on behalf of Mark Barney (1-January-2027)
+// Date: 31-December-2026, changed 1-January-2027
 // PURPOSE: Which challenges are sealed for assistants, and what stands in an answer in place of their words. A challenge is
-//          sealed when its short name or its name has "hazard" in it, or when the owner put its short name in the list kept in
-//          the app's settings ("sealedChallenges"). A second setting ("sealedOpenToAssistants") lets assistants work there with
+//          sealed only when the owner put its short name in the list kept in the app's settings ("sealedChallenges"), which
+//          is empty unless the owner fills it. A second setting ("sealedOpenToAssistants") lets assistants work there with
 //          codes, dates and results and no text. A third ("sealedFreeForOpenCode") names single scenarios whose text OpenCode
 //          alone may read, for an owner whose own model works on them there, and a fourth ("sealedFreeForClaude") does the
 //          same for Claude Code, for a scenario the owner works on with it by name. Gives every sealed thing a neutral label that is the same after every start,
@@ -55,7 +56,8 @@ public enum Seal {
     /// The same with the owner's list handed in, for many at once and for anything that must not read the settings.
     public static func isSealed(slug: String?, name: String?, listed: Set<String>) -> Bool {
         let slug = slug?.lowercased() ?? "", name = name?.lowercased() ?? ""
-        return slug.contains("hazard") || name.contains("hazard") || (!slug.isEmpty && listed.contains(slug))
+        // Nothing is sealed by itself (owner, 1-January-2027). Only what the owner put in the list.
+        return !slug.isEmpty && listed.contains(slug)
     }
 
     // MARK: Labels

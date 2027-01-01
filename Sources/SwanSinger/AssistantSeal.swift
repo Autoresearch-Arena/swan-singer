@@ -38,7 +38,7 @@ struct SealCheck: Sendable {
     func has(_ slug: String) -> Bool { slugs.contains(slug) || Seal.isSealed(slug: slug, name: nil, listed: listed) }
     func names(_ text: String) -> Bool {
         let text = text.lowercased()
-        return text.contains("hazard") || words.contains { text.contains($0) }
+        return words.contains { text.contains($0) }
     }
     func has(_ note: ResearchNote) -> Bool { note.scenarios.contains { has($0.challenge) } || names(note.path) || names(note.title) }
     /// The glossary is the app's own and never sealed. Anything else is sealed by the challenge it is for, or by a title, folder
