@@ -1,5 +1,6 @@
 // Author: Claude Opus 5.6 Low, one place more by High, when attempts were read and which names stay by Low on behalf of Mark Barney
-// Date: 27-December-2026
+//         Two windows, yours and the agents', by Claude Opus 5.6, on behalf of Mark Barney
+// Date: 27-December-2026, changed 1-January-2027
 // PURPOSE: What the tabs on the Arena screen have in common. ArenaChallenge is what belongs to a challenge: its data and your
 //          attempts, read from the Arena once however many tabs have it open. ArenaShared is what belongs to all tabs: how the
 //          screen is laid out, whether the Arena asked to slow down, which names you left standing in your texts, and who wants

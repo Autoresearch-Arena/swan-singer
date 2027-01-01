@@ -32,7 +32,7 @@ All of this is on main and, unless it says otherwise, installed on the owner's M
 |---|---|
 | The Arena page inside the app: reading the form, filling it, real clicks on menus | `arena-page.js`, `ArenaPage`, `ArenaPageMenus` |
 | One page's state: form, unsent text, scenario, model | `ArenaModel`, with `ArenaReturns`, `ArenaContext` |
-| Tabs, up to eight; what a challenge shares between them | `ArenaTabs`, `ArenaTab`, `ArenaTabRow`, `ArenaShared` |
+| Tabs, yours and the agents'; what a challenge shares between them | `ArenaTabs`, `ArenaTab`, `ArenaTabRow`, `ArenaShared` |
 | Named tries such as AU-01 | `Tries`, `TriesModel`, `TryView` |
 | Comparing two attempts, and the evidence file | `Comparison`, `TextDifference`, `Evidence`, `CompareModel`, `CompareView` |
 | The Library: prompts, techniques, sources, notes on models | `Library`, `LibraryStore`, `LibraryIndex`, `LibraryModel`, `LibraryView`, `LibraryEditors` |
@@ -40,13 +40,14 @@ All of this is on main and, unless it says otherwise, installed on the owner's M
 | Sending, and one form for several models | `Sending`, `ArenaPage.send`, the parts of `arena-page.js` with those names |
 | The Library's workbench: glossary, what was sent, research notes, the librarian, the map | [its own plan](27-Dec-2026-library-workbench-plan.md); `WorkbenchStore`, `Librarian`, `WorkbenchModel`, `LibrarianRun`, `AssistantWorkbench`. Not installed yet |
 | Markers: how many, in which forms, what each turned into; the Dossier's pages | the two sections on markers in [the workbench's plan](27-Dec-2026-library-workbench-plan.md); `MarkerSheet`, `MarkerSheets`, `MarkerGrid`, `DossierPage`. Not installed yet |
+| The agents' window, and which tab a call means | `AgentsWindow`, `AssistantSessions` |
 | Claude Code, Codex, Gemini and OpenCode working in the app | `AssistantProtocol`, `AssistantSocket`, `AssistantClients`, `AssistantDesk`, `AssistantView` |
 
 Things that save time:
 
-1. `desk.arena` is the tab in front. Work that waits must keep hold of its tab first, because another can come to the front meanwhile.
+1. `desk.arena` is the owner's tab in front, `desk.tabs` are his tabs, `desk.agents` the agents', and `desk.allTabs` both. No tool may fall back on `desk.arena`. Work that waits must keep hold of its tab first, because another can come to the front meanwhile.
 2. Anything done on a page goes through `inLine` (for assistants) or `run` (for a button), so two things never happen at once.
-3. The page's own menus ignore clicks made by script. `ArenaPageMenus` makes real ones, with a guard that throws away a click that would land elsewhere. The page has to be on the screen for that: `takeScreen` and `giveBack` do it, also for a tab behind.
+3. The page's own menus ignore clicks made by script. `ArenaPageMenus` makes real ones, with a guard that throws away a click that would land elsewhere. The page has to be on the screen for that: `takeScreen` and `giveBack` do it, also for a tab behind, each in the window the tab is in.
 4. A new tool for assistants has two halves: its name and description in an `AssistantTools…` file in SwanCore, and what it does in an `Assistant…` file in the app. Add its list to `AssistantTools.all` and its function to the loop at the end of `AssistantDesk.work`. Keep descriptions to a line or two.
 5. A tool that works on a page takes the shared `tab` input and gets its tab from `tab(call, desk)`.
 6. Files that hold the owner's work are written whole, and one that cannot be read is put aside under another name. `LibraryStore` and `TriesStore` show how.
@@ -103,7 +104,7 @@ Keep this true. Write "in progress" with your name and the time before you start
 | R. Keeping hazard text from assistants: sealed challenges, codes in place of titles everywhere, errors without lists, tabs and sends that cannot land on the wrong scenario or model, assistants' tabs that close by themselves, a list of what is running | nothing | Built, Claude Mythos 5.2, 31 December 2026. It builds and is installed on the owner's Mac; not tested, not tried on the real page. The model on the owner's own machine that files sealed text (piece O) is still not started |
 | S. Many markers dealt out over an assistant's texts, the `spread` tool | C | Built, Claude Opus 5.6 Low, 29 December 2026. Not tested, not tried on a real scenario. It does not shorten a run of names to fit a box's limit |
 | T. A chat that goes on is judged as often as the work needs; the owner can name single sealed scenarios that OpenCode may read, and in a list of its own those that Claude Code may read | R | Built, 31 December 2026. Not tested, not tried on the real page |
-| U. A window of their own for the agents, apart from the owner's, and a current tab for each assistant session | nothing | In progress, Claude Opus 5.6, 1 January 2027 |
+| U. A window of their own for the agents, apart from the owner's, and a current tab for each assistant session | nothing | Built, Claude Opus 5.6, 1 January 2027. `AgentsWindow`, `AssistantSessions`, and two `ArenaTabs`, one for each window. Not tested; the clicks in the agents' window were not tried on the real page |
 | O. The sealed shelf: Hazard Hunt filed by a model on the owner's own machine, with no text of it reaching an assistant | K | Not started; waits for the owner's word. [Its plan](28-Dec-2026-sealed-shelf-plan.md) |
 
 A can be built beside B or C if two agents work, as long as only one of them has `arena-page.js` at a time. Give each its own working copy. B and C are best done by one agent, one after the other.

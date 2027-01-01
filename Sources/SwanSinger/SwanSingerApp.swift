@@ -1,5 +1,6 @@
 // Author: Claude Opus 5.6 (Low, later Max and High, then Low); Tone, the assistants' connection, the Library, its workbench and the Compare window wired in by Claude Opus 5.6 Low, the last look before a quit by High, on behalf of Mark Barney
-// Date: 27-December-2026
+//         Two windows, yours and the agents', by Claude Opus 5.6, on behalf of Mark Barney
+// Date: 27-December-2026, changed 1-January-2027
 // PURPOSE: App entry: one window with every screen in the sidebar, the Compare and Settings windows, and the menu commands.
 // SRP/DRY check: Pass - wiring only; each screen lives in its own file, and what they share is Desk.
 import AppKit

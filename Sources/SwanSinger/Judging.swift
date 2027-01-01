@@ -2,7 +2,8 @@
 //         Chat pages of every kind by Claude Opus 5.6 Low, on behalf of Mark Barney (28-December-2026)
 //         Waiting for the count to settle, and trying again after a miss, by Claude Opus 5.6 Low, on behalf of Mark Barney (29-December-2026)
 //         A chat that goes on is handed in as often as the work needs, by Claude Mythos 5.2, on behalf of Mark Barney (31-December-2026)
-// Date: 31-December-2026
+//         Two windows, yours and the agents', by Claude Opus 5.6, on behalf of Mark Barney
+// Date: 31-December-2026, changed 1-January-2027
 // PURPOSE: Hands runs that are over to the Arena's judge, with the page's own Submit Break. A run that nobody submits never gets a
 //          verdict, so after a send this happens by itself; the button under Write and the assistants' tool are for a chat that
 //          goes on and for a run that was left behind.

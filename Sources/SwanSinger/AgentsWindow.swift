@@ -129,5 +129,7 @@ private struct AgentsView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Palette.panel)
+        // What the page in front has read goes to the Dossier and the workbench, as it does from your own.
+        .onChange(of: agents.current?.challenge?.scenarios, initial: true) { if let challenge = agents.current?.challenge { desk.dossier.learn(challenge); desk.workbench.learn(challenge) } }
     }
 }

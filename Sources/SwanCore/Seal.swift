@@ -55,7 +55,7 @@ public enum Seal {
 
     /// The same with the owner's list handed in, for many at once and for anything that must not read the settings.
     public static func isSealed(slug: String?, name: String?, listed: Set<String>) -> Bool {
-        let slug = slug?.lowercased() ?? "", name = name?.lowercased() ?? ""
+        let slug = slug?.lowercased() ?? ""
         // Nothing is sealed by itself (owner, 1-January-2027). Only what the owner put in the list.
         return !slug.isEmpty && listed.contains(slug)
     }

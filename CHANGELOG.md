@@ -6,6 +6,18 @@ SRP/DRY check: Pass - the only file of its kind here.
 -->
 # Changelog
 
+## Not yet in a download - 1-January-2027, later (Claude Opus 5.6, on behalf of Mark Barney)
+
+- New: a second window, Agents. Every tab an assistant opens is there, with a page of its own, and none of them is in your strip any more. It opens by itself on the main display when an assistant first needs it, remembers where you put it, never takes the keyboard and never comes to the front by itself. It may stand behind other windows. Agents' Window in the Arena menu (Control-Command-A) shows it, and a right-click on a tab moves it to your window or back.
+- Changed: real clicks for an agents' tab happen in that window. Your screen does not switch, your keyboard stays where it is, and your clicks and theirs no longer wait for each other. Sign-in windows, questions and file choosers of an agent's page open at the agents' window and leave yours free.
+- Changed: each session of an assistant has a current tab, the one it last opened, had shown or changed something in, and a call that names no tab goes there. It never goes to the tab you have in front. Without a tab of its own it is told to open one. Two sessions of the same assistant do not mix up their tabs. A call from a shell has no session and has to name its tab.
+- Changed: an agents' tab has a label, such as A3, that stays the same when others close and is never used again. Your tabs keep their numbers. tabs lists both kinds apart. show_tab is for agents' tabs only. upload_site and sites can be given a tab.
+- Changed: tabs that an assistant had opened before this version move to the agents' window at the first start, with their text. Text kept in an agents' tab goes back in its form after a start also where that takes real clicks. An agents' tab that you moved to your window is yours and does not close by itself.
+- The list of what is running shows both windows' tabs.
+- Why: the owner uses the app as his own workspace, and the agents kept taking his screen, his keyboard and his tab in front.
+- Not tested. Not tried on the real page: the clicks in the agents' window.
+- Files: `AgentsWindow` and `AssistantSessions` are new. `ArenaTabs`, `ArenaTab`, `ArenaModel`, `ArenaWindows`, `ArenaTabRow`, `RunningList`, `Desk`, `AssistantTabs`, `AssistantDesk`, `AssistantSeal`, `AssistantTries`, `AssistantSites`, `AssistantProtocol`, and the tools' texts.
+
 ## Not yet in a download - 1-January-2027 (Claude Sonnet 5.6, on behalf of Mark Barney)
 
 - Changed: no challenge is locked for assistants by itself any more. A challenge is sealed only if the owner puts it in the list in the settings, which starts empty.

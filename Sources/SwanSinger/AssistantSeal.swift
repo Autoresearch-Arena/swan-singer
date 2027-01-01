@@ -1,7 +1,8 @@
 // Author: Claude Mythos 5.2, on behalf of Mark Barney
-// Date: 31-December-2026
+// Date: 1-January-2027
 //         Codes in place of titles for every other challenge, by Claude Mythos 5.2, on behalf of Mark Barney (31-December-2026)
 //         The scenarios OpenCode may read in full, by Claude Opus 5.6 Low, on behalf of Mark Barney (31-December-2026)
+//         Both windows' tabs, and the session's own tab, by Claude Opus 5.6, on behalf of Mark Barney (1-January-2027)
 //         The same for Claude Code, from a list of its own, by Claude Mythos 5.2 High, on behalf of Mark Barney (31-December-2026)
 // PURPOSE: The seal on the assistants' tools, as far as it needs what the app knows: which challenge a call is about, before
 //          any page is opened for it; which tools read a challenge's text and so do not run while it is sealed; the names of
@@ -62,10 +63,10 @@ extension AssistantDesk {
     /// Tools that read or show a challenge's text. While it is sealed and not opened by the owner, they do not run for it.
     static let readers: Set<String> = ["challenge", "scenario", "form", "attempts", "tries", "results", "steps", "compare", "save_evidence", "worlds", "world_open", "world_read",
                                        "world_click", "world_save", "put_back_try", "copy_tab", "library", "library_read", "submissions", "submissions_read", "map", "research_notes"]
-    /// Tools that mean the tab in front when they name none.
+    /// Tools that mean the session's current tab when they name none.
     private static let onTab: Set<String> = ["status", "challenge", "scenario", "form", "go_to", "write", "spread", "attempts", "tries", "name_try", "mark", "put_back_try", "results", "steps",
                                              "set_models", "send", "submit", "use_site", "world_open", "new_tab", "copy_tab"]
-    /// Of those, the ones that go to the tab whose challenge has the scenario they name. See place.
+    /// Of those, the ones that go to the tab whose challenge has what they name. See `known` in AssistantSessions.
     private static let placed: Set<String> = ["challenge", "scenario", "attempts", "tries", "mark", "world_open"]
 
     /// True while the call at hand is about a sealed challenge. Then a tool gives codes, models, dates, results and counts,
@@ -77,7 +78,7 @@ extension AssistantDesk {
         var names: [String: String] = [:]
         for one in desk.challenges.list { names[one.slug] = one.name }
         for world in desk.dossier.worlds where names[world.slug, default: ""].isEmpty { names[world.slug] = world.challenge }
-        for tab in desk.tabs.list { if let slug = tab.challengeSlug { names[slug] = tab.challenge?.name ?? names[slug] ?? "" } }
+        for tab in desk.allTabs { if let slug = tab.challengeSlug { names[slug] = tab.challenge?.name ?? names[slug] ?? "" } }
         let contents = desk.workbench.contents
         for slug in contents.challenges + contents.scenarios.map(\.ref.challenge) + Array(Seal.listed) where names[slug] == nil { names[slug] = "" }
         return names
@@ -106,8 +107,8 @@ extension AssistantDesk {
     /// the same one. Any doubt leaves the seal on.
     func isFree(_ call: ToolCall, _ desk: Desk) -> Bool {
         let free = Seal.free(for: call.by)
-        guard !free.isEmpty, Self.withinOne.contains(call.tool), let name = call.text("tab")?.lowercased() else { return false }
-        let same = desk.tabs.list.filter { $0.tabName.lowercased() == name }
+        guard !free.isEmpty, Self.withinOne.contains(call.tool), let name = call.text("tab") else { return false }
+        let same = tabs(called: name, desk)   // a label or a name; a number can move
         guard same.count == 1, let slug = same[0].challengeSlug, let scenario = same[0].scenario, free.contains("\(slug)/\(scenario.code)".lowercased()),
               same[0].form == nil || same[0].formScenario?.id == scenario.id else { return false }
         if let said = call.text("scenario")?.lowercased() {
@@ -127,16 +128,16 @@ extension AssistantDesk {
 
     /// The challenge a call is about, by its short name, from what the call says and what is open, without opening or reading
     /// any page: the tab it names, the challenge, world or scenario it names, whose attempt or world copy it means, and for a
-    /// tool that works in a tab the one in front. Nil for a call that is about no challenge, such as transform.
+    /// tool that works in a tab the session's current one. Nil for a call that is about no challenge, such as transform.
     func home(of call: ToolCall, _ desk: Desk) -> String? {
-        let tabs = desk.tabs.list, check = sealCheck(desk)
+        let check = sealCheck(desk)
         /// Of several, a sealed one, so that a doubt never opens anything.
         func one(of slugs: [String]) -> String? { slugs.first { check.has($0) } ?? slugs.first }
-        // As the tools find a tab: by its name first, then by its number.
+        // As the tools find a tab: by its label or name first, then by its number.
         if let name = call.text("tab") ?? call.number("tab").map(String.init) {
-            let same = tabs.filter { $0.tabName.lowercased() == name.lowercased() }
+            let same = tabs(called: name, desk), yours = desk.tabs.list
             if !same.isEmpty { return one(of: same.compactMap(\.challengeSlug)) }
-            if let number = call.number("tab"), tabs.indices.contains(number - 1) { return tabs[number - 1].challengeSlug }
+            if let number = call.number("tab"), yours.indices.contains(number - 1) { return yours[number - 1].challengeSlug }
             return nil
         }
         if let said = call.text("challenge")?.lowercased() {
@@ -163,11 +164,10 @@ extension AssistantDesk {
         default: break
         }
         guard Self.onTab.contains(call.tool) else { return nil }
-        if Self.placed.contains(call.tool), let name = call.text("scenario").map({ ShortCode.of($0.lowercased()).lowercased() }) {
-            let found = tabs.filter { tab in tab.challenge?.scenarios.contains { [$0.code.lowercased(), $0.name.lowercased(), $0.id.lowercased()].contains(name) } == true }
-            if !found.isEmpty, !found.contains(where: { $0 === desk.arena }) { return one(of: found.compactMap(\.challengeSlug)) }
-        }
-        return desk.arena.challengeSlug
+        // When more than one challenge fits, the tool itself asks which is meant and reads nothing.
+        if Self.placed.contains(call.tool), let found = try? known(call, desk) { return found.challengeSlug }
+        // new_tab opens where the user is when the session has no tab.
+        return (current(call, desk) ?? (call.tool == "new_tab" ? desk.arena : nil))?.challengeSlug
     }
 
     /// Everything of sealed challenges that has a name the app knows, each with the label that is said in its place, and for
@@ -179,7 +179,7 @@ extension AssistantDesk {
         guard !sealed.isEmpty else { return ([], [:]) }
         let contents = desk.workbench.contents, worlds = desk.dossier.worlds
         var read: Set<String> = [], briefs: [Challenge] = []
-        for tab in desk.tabs.list { if let challenge = tab.challenge, read.insert(challenge.slug).inserted { briefs.append(challenge) } }
+        for tab in desk.allTabs { if let challenge = tab.challenge, read.insert(challenge.slug).inserted { briefs.append(challenge) } }
 
         // What others are called too.
         var shared: Set<String> = []
@@ -213,7 +213,7 @@ extension AssistantDesk {
         for one in contents.scenarios where sealed[one.ref.challenge] != nil { scenario(one.ref.challenge, code: one.ref.code, name: one.title) }
         for (ref, name) in contents.onlyNames where sealed[ref.challenge] != nil { scenario(ref.challenge, code: ref.code, name: name) }
         for copy in desk.explore.live where sealed[copy.spot.slug] != nil { for site in copy.names { add(site, "\(copy.spot.slug)/site/\(site)", means: site) } }
-        for tab in desk.tabs.list { if let slug = tab.challengeSlug, sealed[slug] != nil, !tab.tabName.isEmpty { add(tab.tabName, "\(slug)/tab/\(tab.tabName)", means: tab.tabName) } }
+        for tab in desk.allTabs { if let slug = tab.challengeSlug, sealed[slug] != nil, !tab.tabName.isEmpty { add(tab.tabName, "\(slug)/tab/\(tab.tabName)", means: tab.tabName) } }
         for slug in sealed.keys {
             // What the user called a try, and their note on the thinking behind it.
             for one in desk.tries.tries(of: slug) { for text in [one.title, one.idea] { add(text, "\(slug)/try/\(one.code)") } }
@@ -240,7 +240,7 @@ extension AssistantDesk {
             if title.split(separator: " ").count > 1, let bare = Seal.Name(title, label: code) { names.insert(bare) }
         }
         var read: Set<String> = []
-        for tab in desk.tabs.list {
+        for tab in desk.allTabs {
             guard let challenge = tab.challenge, !check.has(challenge.slug), read.insert(challenge.slug).inserted else { continue }
             for one in challenge.scenarios { add(one.name, code: one.code) }
         }

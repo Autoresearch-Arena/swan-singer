@@ -1,5 +1,6 @@
 // Author: Claude Opus 5.6 Low, on behalf of Mark Barney
-// Date: 27-December-2026
+//         Two windows, yours and the agents', by Claude Opus 5.6, on behalf of Mark Barney
+// Date: 27-December-2026, changed 1-January-2027
 // PURPOSE: Fetches the Arena's own list of challenges once a day, and the briefs of each challenge once, so that the tutorials and
 //          everything else you can send to are in the Dossier without being opened first. For those you took part in it reads your
 //          attempts too, so that the Library has them. It asks through a page of yours that is open and signed in, one thing at a time

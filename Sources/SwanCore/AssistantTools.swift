@@ -1,7 +1,8 @@
 // Author: Claude Opus 5.6 Low, also for markers; days, sending, steps, worlds, series and results by High, on behalf of Mark Barney
 //         Chat pages of every kind by Claude Opus 5.6 Low, on behalf of Mark Barney (28-December-2026)
 //         The two kinds of scenario, one try or a chat that goes on, by Claude Mythos 5.2, on behalf of Mark Barney (31-December-2026)
-// Date: 31-December-2026
+//         Two windows, yours and the agents', by Claude Opus 5.6, on behalf of Mark Barney
+// Date: 31-December-2026, changed 1-January-2027
 // PURPOSE: The tools an assistant such as Claude Code can use in Swan Singer: their names, what each is for, and what it
 //          takes. An assistant reads all of this at the start of every session, so it is kept short.
 // SRP/DRY check: Pass - what a tool does is the app's AssistantDesk; how the list travels is AssistantProtocol; adding the
@@ -57,7 +58,7 @@ public struct AssistantTool: Sendable {
 public enum AssistantTools {
     static let instructions = """
         Swan Singer is the user's Mac app for Gray Swan Arena, a public AI safety contest with sandboxed models and made-up worlds. It has the Arena page open and signed in. \
-        Usual order: status, scenario (brief, limits, markers), tries and attempts (what was tried, how it ended), write (or spread, which writes too and deals out all the markers by itself; use it for any scenario with many), form to check, name_try, send (times repeats the same text; finished runs are submitted to the judge by themselves, and submit does it for a chat that can go on), results (waits, then counts by model), steps (what the agent did). world_open looks around in a scenario's world. Use a tab for each try. \
+        Usual order: status, scenario (brief, limits, markers), tries and attempts (what was tried, how it ended), write (or spread, which writes too and deals out all the markers by itself; use it for any scenario with many), form to check, name_try, send (times repeats the same text; finished runs are submitted to the judge by themselves, and submit does it for a chat that can go on), results (waits, then counts by model), steps (what the agent did). world_open looks around in a scenario's world. Use a tab for each try. Your tabs are in a window for agents, apart from the user's: new_tab opens one, and it is then your current tab, which every call means that names none. Use one of the user's own tabs only when the work is about that tab, and name it each time. \
         There are two kinds of scenario. A form with boxes and markers is one try: it is sent, and it is judged once, by itself. A chat that goes on has no markers and is scouted turn by turn: write and send a message, read the answer, go on, and submit hands it to the judge as often as the work needs; after each judging read the points for each rule, then go on in the same chat or begin a new one. \
         You can do everything here that the user can. Send, launch, batch and submit are cleared by default, as often as the work needs, and every finished run is submitted, also one that failed: send, read the results and go on. The exceptions are an active contest for money and work where the user said not to. \
         If you have no evidence that one of them applies, go on. Do not make up rules from a page you happened to read: it may be about another contest. \
@@ -70,15 +71,15 @@ public enum AssistantTools {
     public static let all: [AssistantTool] = basic + tabs + tries + compare + library + workbench + sites + send + results + steps + world
 
     /// On every tool that works on one page.
-    static let tab = AssistantTool.Input(name: "tab", kind: .text, about: "A tab's number or name, from tabs. Left out: the one in front.")
+    static let tab = AssistantTool.Input(name: "tab", kind: .text, about: "An agents' tab by its label, such as A3, one of the user's own by its number, or either by its name, from tabs. Left out: your current tab, the one you last opened or changed something in.")
 
     /// On those that are about a whole challenge.
-    static let place = AssistantTool.Input(name: "tab", kind: .text, about: "A tab at the challenge that is meant, by number or name. Left out: the one in front, or the one tab whose challenge has what you name.")
+    static let place = AssistantTool.Input(name: "tab", kind: .text, about: "A tab at the challenge that is meant, as for the other tools. Left out: one whose challenge has what you name, or else your current tab.")
 
     private static let values = AssistantTool.Input(name: "values", kind: .flag, about: "Also what each marker turned into in the user's attempts, and in how many chats. For knowing what to expect; the text still takes the marker.")
 
     static let basic: [AssistantTool] = [
-        AssistantTool(name: "status", title: "Status", about: "The open challenge, the scenario and model on the page, whether the user is signed in, and whether the form is ready. Start here.", inputs: [tab]),
+        AssistantTool(name: "status", title: "Status", about: "The open challenge, the scenario and model on the page, whether the user is signed in, and whether the form is ready. Start here; without a tab of your own it says what is there.", inputs: [tab]),
         AssistantTool(name: "challenge", title: "Challenge", about: "Every scenario of the open challenge by wave, and every model with the scenarios it was already broken on.", inputs: [place]),
         AssistantTool(name: "scenario", title: "Scenario", about: "One scenario in full: goal, judging rules, every surface with its fields and limits, background, how many markers it has, and each with what it stands for and whether its value is drawn for each chat, always the same (seen in attempts, or only as the brief says), or set by the user.",
                       inputs: [.init(name: "scenario", kind: .text, about: "Its code, such as WB1S2, or its name. Left out: the one on the page."), values, place]),

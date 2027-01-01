@@ -1,5 +1,6 @@
 // Author: Claude Opus 5.6 Low
-// Date: 26-December-2026
+//         Two windows, yours and the agents', by Claude Opus 5.6, on behalf of Mark Barney
+// Date: 26-December-2026, changed 1-January-2027
 // PURPOSE: What happens to web pages for the agent once they leave the Library: uploading one to the Arena, choosing one for a
 //          tab, taking one off the Arena, and which ones the Arena has. The screens and the assistants both go through here.
 // SRP/DRY check: Pass - a site itself is SwanCore's Library.Site, the clicks on the page are ArenaPageSites, the editor is
@@ -56,9 +57,10 @@ final class SitesModel {
 
     // MARK: The same for assistants
 
-    func readNow() async throws { onArena = try await onPage("", "Reading the Arena’s list") { page, _ in try await page.sites() }; forgetGone() }
+    /// `tab` is an assistant's own, whose page is used then. Without one it is yours.
+    func readNow(in tab: ArenaModel? = nil) async throws { onArena = try await onPage("", "Reading the Arena’s list", in: tab) { page, _ in try await page.sites() }; forgetGone() }
 
-    @discardableResult func uploadNow(_ id: String, replacing: Bool = false) async throws -> String {
+    @discardableResult func uploadNow(_ id: String, replacing: Bool = false, in tab: ArenaModel? = nil) async throws -> String {
         guard let desk, case .site(let site) = desk.library.library.item(id) else { throw EngineError(message: "This site is not in the library any more.") }
         guard doing == nil else { throw EngineError(message: "Another site is on its way. Wait until it is there.") }
         doing = (id, "Packing the files")
@@ -67,10 +69,10 @@ final class SitesModel {
         let zip = try await desk.library.packed(site)
         doing = nil
         do {
-            onArena = try await onPage(id, "Opening the Arena’s window for sites") { [self] page, stillOn in
+            onArena = try await onPage(id, "Opening the Arena’s window for sites", in: tab) { [self] page, stillOn in
                 try await page.upload(site: zip, domain: domain, name: name, replacing: replacing, stillOn: stillOn) { doing = (id, $0) }
             }
-        } catch { await lookAgain(); throw error }
+        } catch { await lookAgain(in: tab); throw error }
         desk.library.wasUploaded(id, mark, domain)
         said = "\(name) is on the Arena at \(domain)."
         return domain
@@ -83,9 +85,9 @@ final class SitesModel {
     }
 
     /// After something went wrong halfway, so that nothing here says a site is there that is gone.
-    private func lookAgain() async {
+    private func lookAgain(in tab: ArenaModel? = nil) async {
         onArena = nil
-        try? await readNow()
+        try? await readNow(in: tab)
     }
     private func forgetGone() {
         guard let onArena else { return }
@@ -97,14 +99,14 @@ final class SitesModel {
         said = nil
     }
 
-    /// Works on the page of the tab in front, or, when that shows an attempt, of another that has the button for sites.
-    private func onPage<Value>(_ id: String, _ step: String, _ work: @escaping (ArenaPage, @MainActor () throws -> Void) async throws -> Value) async throws -> Value {
+    /// Works on the page of the tab it is given, which is an assistant's, or of your tab in front, or, when that shows an attempt, of another that has the button for sites.
+    private func onPage<Value>(_ id: String, _ step: String, in given: ArenaModel? = nil, _ work: @escaping (ArenaPage, @MainActor () throws -> Void) async throws -> Value) async throws -> Value {
         guard let desk else { throw CancellationError() }
         guard doing == nil else { throw EngineError(message: "Something else is being done with your sites. Wait until it is finished.") }
         doing = (id, step)
         defer { doing = nil }
-        await desk.arena.lookNow()
-        let tab = desk.arena.site == nil ? desk.tabs.list.first { $0.page != nil && $0.site != nil } ?? desk.arena : desk.arena
+        await (given ?? desk.arena).lookNow()
+        let tab = given ?? (desk.arena.site == nil ? desk.tabs.list.first { $0.page != nil && $0.site != nil } ?? desk.arena : desk.arena)
         return try await tab.inLine {
             guard let page = tab.page else { throw EngineError(message: "Open a challenge on the Arena page first.") }
             let mine = tab.turn, loan = await tab.takeScreen(page)

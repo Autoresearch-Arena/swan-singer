@@ -1,7 +1,8 @@
 // Author: Claude Opus 5.6 High, corrected after a review by Claude Opus 5.6 Low, on behalf of Mark Barney
 //         Asked by challenge by Claude Opus 5.6 Low, on behalf of Mark Barney (28-December-2026)
 //         A chat that was judged before is read again after each hand-in, by Claude Mythos 5.2, on behalf of Mark Barney (31-December-2026)
-// Date: 31-December-2026
+//         Two windows, yours and the agents', by Claude Opus 5.6, on behalf of Mark Barney
+// Date: 31-December-2026, changed 1-January-2027
 // PURPOSE: Waits for the verdicts on what was sent. Reads the newest attempts now and then, one question at a time for all
 //          series together, more slowly the longer nothing changes. When the Arena asks to slow down it leaves it alone for
 //          minutes. Gives up after a while and says so. The attempts it reads join the named tries as any others do.

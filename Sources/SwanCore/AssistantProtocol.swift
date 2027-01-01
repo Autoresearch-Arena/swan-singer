@@ -203,13 +203,16 @@ public enum AssistantHelper {
 
       SwanSinger --tool                       lists every tool with its inputs
       SwanSinger --tool tabs                  uses one that needs no input
-      SwanSinger --tool send '{"tab":"2"}'    uses one with inputs, as one JSON object
+      SwanSinger --tool send '{"tab":"A3"}'   uses one with inputs, as one JSON object
+
+    Each call stands by itself, so name the tab in every one that works in a tab: an agents' tab by its label, such as A3, or one of
+    the user's own by its number. new_tab opens one and says its label.
 
     Usual order: status, scenario, write, form, send, results. A finished run is submitted to the judge by itself; submit does it
     for one that was left behind. An assistant that keeps a connection starts SwanSinger --assistant.
     """
 
-    /// One tool, from a shell: `--tool send '{"tab":"2"}'`. For an assistant that has no connection, or an older one. Prints the
+    /// One tool, from a shell: `--tool send '{"tab":"A3"}'`. For an assistant that has no connection, or an older one. Prints the
     /// answer and gives 0, or 1 when it did not work. Without a name it lists the tools.
     public static func once(_ words: [String], socket: URL = AssistantSocket.file) -> Int32 {
         guard let name = words.first else {

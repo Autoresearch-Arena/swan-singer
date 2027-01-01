@@ -1,5 +1,6 @@
 // Author: Claude Opus 5.6 High; markers by Claude Opus 5.6 Low, on behalf of Mark Barney
-// Date: 27-December-2026
+//         Two windows, yours and the agents', by Claude Opus 5.6, on behalf of Mark Barney
+// Date: 27-December-2026, changed 1-January-2027
 // PURPOSE: What the agent did in the attempts that were opened. Each is looked up once: among those kept, then in the results
 //          you save yourself, then on the Arena, with one request that only reads. What the Arena gave is kept, unless the run
 //          is still going. The screens, Compare and the assistants all ask here.

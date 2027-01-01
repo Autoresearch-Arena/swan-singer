@@ -2,7 +2,8 @@
 //         Chat pages of every kind by Claude Opus 5.6 Low, on behalf of Mark Barney (28-December-2026)
 //         A sealed challenge's results without titles and steps, by Claude Mythos 5.2, on behalf of Mark Barney (31-December-2026)
 //         A chat that goes on and is judged more than once, by Claude Mythos 5.2, on behalf of Mark Barney (31-December-2026)
-// Date: 31-December-2026
+//         Two windows, yours and the agents', by Claude Opus 5.6, on behalf of Mark Barney
+// Date: 31-December-2026, changed 1-January-2027
 // PURPOSE: What the assistants' tool for results does: waits up to 45 seconds for the next verdict on what was sent, then gives the
 //          table by model and one line for each attempt, and says whether there is more to wait for. Also begins and stops a
 //          series, because that has to answer long before the series is over. Nothing here speaks of energy.
@@ -24,7 +25,7 @@ extension AssistantDesk {
         let one: Try, series: Try.Series.ID?, name: String
         /// For the chat in the tab: that it has more in it than was handed in, and whether it is this tab's own and goes on.
         var notHandedIn: String?, isOwnChat = false
-        if let id = call.text("id") { (one, series, name) = (try findTry(id, desk), nil, "id") } else {
+        if let id = call.text("id") { (one, series, name) = (try findTry(id, call, desk), nil, "id") } else {
             let arena = try await tab(call, desk)
             name = "tab \(number(of: arena, desk))"
             if let run = arena.series, run.one == nil {   // nothing of it went in, or not yet

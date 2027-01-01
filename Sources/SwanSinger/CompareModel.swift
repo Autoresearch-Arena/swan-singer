@@ -1,6 +1,7 @@
 // Author: Claude Opus 5.6 Low, High for what the agents did
 //         Attempts of tabs behind by Claude Opus 5.6 Low, on behalf of Mark Barney (28-December-2026)
-// Date: 28-December-2026
+//         Two windows, yours and the agents', by Claude Opus 5.6, on behalf of Mark Barney
+// Date: 28-December-2026, changed 1-January-2027
 // PURPOSE: State behind the Compare window: finds two attempts among those on the Arena screen and the past ones, has them
 //          compared off the main thread, and saves and checks evidence files.
 // SRP/DRY check: Pass - comparing is SwanCore's Comparison, the file is Evidence, where attempts are kept is PastModel.

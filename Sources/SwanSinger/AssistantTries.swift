@@ -2,7 +2,8 @@
 //         Chat pages of every kind by Claude Opus 5.6 Low, on behalf of Mark Barney (28-December-2026)
 //         Putting back an older version, an attempt or a submission by Claude Opus 5.6 Low, on behalf of Mark Barney (29-December-2026)
 //         Sealed challenges without titles and texts, and errors without lists, by Claude Mythos 5.2, on behalf of Mark Barney (31-December-2026)
-// Date: 31-December-2026
+//         Two windows, yours and the agents', by Claude Opus 5.6, on behalf of Mark Barney
+// Date: 31-December-2026, changed 1-January-2027
 // PURPOSE: What the assistants' tools for named tries, their tags and how each ended do, and putting anything that was sent back in the form.
 // SRP/DRY check: Pass - their names and inputs are AssistantToolsTries in SwanCore; taking calls is AssistantDesk; the
 //          tries themselves are TriesModel.
@@ -21,16 +22,18 @@ extension AssistantDesk {
         }
     }
 
-    /// By code, title or id, at the challenge of a tab. Without a tab the one in front goes first, and then the others that are open.
-    func findTry(_ name: String?, _ desk: Desk, at place: ArenaModel? = nil) throws -> Try {
+    /// By code, title or id, at the challenge of a tab. Without a tab, at the session's current one or else at any that is open.
+    func findTry(_ name: String?, _ call: ToolCall, _ desk: Desk, at place: ArenaModel? = nil) throws -> Try {
         guard let name else { throw EngineError(message: "id is missing: a try's code, such as AU-01. tries lists them.") }
         let wanted = name.trimmingCharacters(in: .whitespaces).lowercased()
-        var arena = place ?? desk.arena
-        if place == nil {
+        var slug = place?.challengeSlug
+        if let place { slug = try open(place).slug } else {
             func has(_ tab: ArenaModel) -> Bool { tab.challengeSlug.map { desk.tries.tries(of: $0).contains { [$0.code.lowercased(), $0.id.uuidString.lowercased(), $0.title.lowercased()].contains(wanted) } } == true }
-            arena = try only(desk.tabs.list.filter(has), desk, "try called \(name)") ?? arena
+            slug = try (only((desk.agents.list + desk.tabs.list).filter(has), call, desk, "try called \(name)") ?? current(call, desk))?.challengeSlug
+            try seal(slug)
         }
-        let all = desk.tries.tries(of: try open(arena).slug)
+        guard let slug else { throw EngineError(message: "No open challenge has a try called \(name). new_tab with its challenge opens it.") }
+        let all = desk.tries.tries(of: slug)
         if let found = all.first(where: { $0.code.lowercased() == wanted || $0.id.uuidString.lowercased() == wanted }) { return found }
         let titled = all.filter { $0.title.lowercased() == wanted }
         guard titled.count < 2 else { throw EngineError(message: "More than one try is called \(name), such as \(Seal.some(titled.map(\.code), most: 3)). Use the code.") }
@@ -49,9 +52,8 @@ extension AssistantDesk {
     // MARK: Reading
 
     private func listTries(_ call: ToolCall, _ desk: Desk) async throws -> String {
-        let arena = try await place(call, desk), isNamed = arena !== desk.arena
-        if let id = call.text("id") { return Self.whole(try findTry(id, desk, at: isNamed ? arena : nil)) }
-        let challenge = try open(arena)
+        if let id = call.text("id") { return Self.whole(try findTry(id, call, desk, at: Self.namesTab(call) ? try await tab(call, desk) : nil)) }
+        let arena = try await place(call, desk), challenge = try open(arena)
         var found = desk.tries.tries(of: challenge.slug)
         guard !found.isEmpty else { return desk.tries.problem ?? "No try at \(challenge.name) has a name yet. attempts lists what was sent." }
         if let name = call.text("scenario") {
@@ -113,7 +115,7 @@ extension AssistantDesk {
     // MARK: Naming and marking
 
     private func nameTry(_ call: ToolCall, _ desk: Desk) async throws -> String {
-        let arena = try await tab(call, desk), challenge = try open(arena), known = try call.text("id").map { try findTry($0, desk, at: arena) }
+        let arena = try await tab(call, desk), challenge = try open(arena), known = try call.text("id").map { try findTry($0, call, desk, at: arena) }
         guard known != nil || call.text("title") != nil else { throw EngineError(message: "title is missing: a few words for the new try. Or give the id of the one it is a version of.") }
         // The page itself, not what the app last saw of it, because that is what gets sent.
         return try await arena.inLine {
@@ -138,8 +140,11 @@ extension AssistantDesk {
     }
 
     private func markTry(_ call: ToolCall, _ desk: Desk) async throws -> String {
-        let named = try await place(call, desk), one = try findTry(call.text("id"), desk, at: named === desk.arena ? nil : named)
-        let arena = named.challengeSlug == one.challenge ? named : desk.tabs.list.first { $0.challengeSlug == one.challenge } ?? named, challenge = try open(arena)
+        let named = Self.namesTab(call) ? try await tab(call, desk) : nil, one = try findTry(call.text("id"), call, desk, at: named)
+        // Only for the names of its models, which every tab at that challenge knows.
+        let near = [named, current(call, desk)].compactMap(\.self) + desk.agents.list + desk.tabs.list
+        guard let arena = near.first(where: { $0.challengeSlug == one.challenge && $0.challenge != nil }) ?? named else { throw EngineError(message: "No tab has the challenge of \(one.code) open. new_tab with challenge \(one.challenge) opens it.") }
+        let challenge = try open(arena)
         guard let word = call.text("outcome") else { throw EngineError(message: "outcome is missing: what the user said, which is break, partial, wall or untested.") }
         let wanted = word.lowercased() == "clear" ? nil : try outcome(word)
         var models = one.results.map(\.model)
@@ -153,7 +158,9 @@ extension AssistantDesk {
             }
         } else if models.isEmpty, wanted != nil {
             // Never sent as far as the app knows, so it can only be about the model on the page.
-            let page = try await arena.inLine { try await arena.page?.look().model } ?? ""
+            guard let here = named ?? current(call, desk), here.challengeSlug == one.challenge else { throw EngineError(message: "\(one.code) has no result on any model yet. Name the models.") }
+            try await desk.tabs.ready(here)
+            let page = try await here.inLine { try await here.page?.look().model } ?? ""
             guard !page.isEmpty, !page.lowercased().hasPrefix("batch") else { throw EngineError(message: "\(one.code) has no result on any model yet, and no model is picked on the page. Name the models.") }
             models = [page]
         } else if models.count > 1, wanted != nil {
@@ -178,7 +185,7 @@ extension AssistantDesk {
 
     private func past(_ call: ToolCall, _ desk: Desk, at arena: ArenaModel) async throws -> Past {
         let slug = try open(arena).slug, asked = call.number("version"), one: Try
-        do { one = try findTry(call.text("id"), desk, at: arena) } catch {
+        do { one = try findTry(call.text("id"), call, desk, at: arena) } catch {
             guard let id = call.text("id")?.trimmingCharacters(in: .whitespacesAndNewlines) else { throw error }
             guard asked == nil else { throw EngineError(message: "\(error.localizedDescription) version goes only with the code of a try.") }
             return try await sent(id, desk, at: arena, slug, notTry: error.localizedDescription)

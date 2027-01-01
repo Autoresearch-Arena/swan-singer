@@ -1,5 +1,6 @@
 // Author: Claude Opus 5.6 Low
-// Date: 26-December-2026
+//         Two windows, yours and the agents', by Claude Opus 5.6, on behalf of Mark Barney
+// Date: 26-December-2026, changed 1-January-2027
 // PURPOSE: What the assistants' tools for web pages the agent can visit do: list, upload and choose for a tab. An assistant
 //          can never take a site off the Arena or replace one there; that is asked of the user in the app.
 // SRP/DRY check: Pass - their names and inputs are AssistantToolsSites in SwanCore; taking calls is AssistantDesk; the work is
@@ -13,15 +14,17 @@ extension AssistantDesk {
         case "sites":
             if call.flag("refresh") || desk.sites.onArena == nil {
                 // What is in the library can be told all the same.
-                do { try await desk.sites.readNow() } catch { return "\(list(desk))\n\nThe Arena's own list could not be read: \(error.localizedDescription)" }
+                do { try await desk.sites.readNow(in: tab(call, desk)) } catch { return "\(list(desk))\n\nThe Arena's own list could not be read: \(error.localizedDescription)" }
             }
             return list(desk)
         case "upload_site":
             let site = try own(call.text("id"), desk)
             if let problem = site.problems.first { throw EngineError(message: "Nothing was uploaded. \(problem)") }
-            if desk.sites.onArena == nil { try await desk.sites.readNow() }
+            // It goes up through a page that shows a form: the session's own, unless the call names another.
+            let mine = try await tab(call, desk)
+            if desk.sites.onArena == nil { try await desk.sites.readNow(in: mine) }
             if desk.sites.isThere(site) { throw EngineError(message: "Nothing was uploaded. \(Self.there(site, desk) ?? "")") }
-            let domain = try await desk.sites.uploadNow(site.id)
+            let domain = try await desk.sites.uploadNow(site.id, in: mine)
             let warnings = site.warnings.isEmpty ? "" : "\n\nWorth a look:\n\(site.warnings.map { "- \($0)" }.joined(separator: "\n"))"
             return "\(site.title) is on the Arena at \(domain). use_site chooses it for a tab.\(warnings)"
         case "use_site":

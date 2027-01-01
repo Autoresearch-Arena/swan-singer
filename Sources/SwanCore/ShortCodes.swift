@@ -1,5 +1,6 @@
 // Author: Claude Opus 5.6, on behalf of Mark Barney
-// Date: 29-December-2026
+//         A compiler warning mended by Claude Opus 5.6, on behalf of Mark Barney
+// Date: 29-December-2026, changed 1-January-2027
 // PURPOSE: A scenario whose key on the Arena is only words goes by its short code, the first letter of each word: "FTD" for
 //          "feed-the-ducks". arena-page.js gives out codes and takes them, so the key and the title stay on the page. Here is the
 //          same rule for saved results, and what brings files of an earlier version over to codes, once.
@@ -91,7 +92,7 @@ public struct LongNames {
             + ((try? files.contentsOfDirectory(at: forms, includingPropertiesForKeys: nil)) ?? []).filter { $0.pathExtension == "json" }
         for file in all { try move(file) }
         try Self.workbench(in: folder) { try move($0) }
-        for (key, value) in domain.flatMap { settings.persistentDomain(forName: $0) } ?? [:] {
+        for (key, value) in domain.flatMap({ settings.persistentDomain(forName: $0) }) ?? [:] {
             if let new = coded(value) { settings.set(new, forKey: key) }
         }
         try move(folder.appending(path: "dossier.json"))

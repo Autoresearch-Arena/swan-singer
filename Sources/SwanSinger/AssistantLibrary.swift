@@ -1,6 +1,7 @@
 // Author: Claude Opus 5.6 Low, on behalf of Mark Barney
 //         Items of sealed challenges left out and counted, by Claude Mythos 5.2, on behalf of Mark Barney (31-December-2026)
-// Date: 26-December-2026, changed 31-December-2026
+//         Two windows, yours and the agents', by Claude Opus 5.6, on behalf of Mark Barney
+// Date: 26-December-2026, changed 1-January-2027
 // PURPOSE: What the assistants' tools for the library of prompts, techniques, sources, notes on models and sites do: find, read,
 //          save and delete. Every change goes through LibraryModel, where the user sees it and can take it back.
 // SRP/DRY check: Pass - their names and inputs are AssistantToolsLibrary in SwanCore; taking calls is AssistantDesk.
@@ -261,9 +262,10 @@ extension AssistantDesk {
             var one = if case .model(let old) = old { old } else { Library.ModelNote() }
             try fill(&one, ["challenge": \.challenge, "scenario": \.scenario, "model": \.model, "filters": \.filters, "tools": \.tools, "called": \.called, "result": \.result, "notes": \.notes])
             // The names past attempts go by, whichever of its names the assistant used.
-            if old == nil, one.challenge.isEmpty { one.challenge = desk.arena.challenge?.slug ?? "" }
+            let here = current(call, desk)
+            if old == nil, one.challenge.isEmpty { one.challenge = here?.challenge?.slug ?? "" }
             // Only what it wrote now: the user may have a name of their own there.
-            if old == nil || fields["scenario"] != nil, one.challenge == desk.arena.challenge?.slug, !one.scenario.isEmpty { one.scenario = try find(one.scenario, desk.arena).code }
+            if old == nil || fields["scenario"] != nil, !one.scenario.isEmpty, let there = ([here].compactMap(\.self) + desk.allTabs).first(where: { $0.challenge?.slug == one.challenge }) { one.scenario = try find(one.scenario, there).code }
             try needs(one.model, "a model in fields")
             if old == nil, let there = library.library.models.first(where: { ($0.challenge, $0.scenario, $0.model) == (one.challenge, one.scenario, one.model) }) {
                 throw EngineError(message: "Nothing was saved. There is a note on \(there.title) already: \(there.id). Read it, then save with that id.")

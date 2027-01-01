@@ -1,7 +1,8 @@
 // Author: Claude Opus 5.6 Low; series by Claude Opus 5.6 High, on behalf of Mark Barney
 //         Chat pages of every kind by Claude Opus 5.6 Low, on behalf of Mark Barney (28-December-2026)
 //         Each hand-in of a chat that goes on is written down, by Claude Mythos 5.2, on behalf of Mark Barney (31-December-2026)
-// Date: 31-December-2026
+//         Two windows, yours and the agents', by Claude Opus 5.6, on behalf of Mark Barney
+// Date: 31-December-2026, changed 1-January-2027
 // PURPOSE: The named tries as the app holds them: the list for every screen, and each change to it, written down at once.
 //          Told about every batch of attempts the Arena page gives, and joins them to the tries that sent them. Also says
 //          which try the form holds. Works from a scenario and texts, so a page in a tab can use it as well as the only page.

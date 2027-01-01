@@ -4,73 +4,68 @@
 //         A new tab that opens nothing when its scenario or model is wrong, and who still needs a finished tab, by Claude Mythos 5.2,
 //         on behalf of Mark Barney (31-December-2026)
 //         The mark of a chat that goes on, in words that say so, by Claude Mythos 5.2, on behalf of Mark Barney (31-December-2026)
-// Date: 31-December-2026
-// PURPOSE: What the assistants' tools for the tabs that hold one try each do, and which tab any other tool means. An
-//          assistant works in tabs behind yours; only show_tab changes the one in front. new_tab checks the scenario and the
+//         The agents' window, and the session's own tab, by Claude Opus 5.6, on behalf of Mark Barney (1-January-2027)
+// Date: 1-January-2027
+// PURPOSE: What the assistants' tools for the tabs that hold one try each do. An assistant works in
+//          tabs of the agents' window, and nothing it does changes what your own window shows. new_tab checks the scenario and the
 //          model before it opens anything, and takes a tab away again that did not get to them, so no tab is left standing at
 //          the wrong place. Also says whether a tab whose run was handed in is still needed, for ArenaTabs, which closes it.
-// SRP/DRY check: Pass - their names and inputs are AssistantToolsTabs in SwanCore; taking calls is AssistantDesk; making,
+// SRP/DRY check: Pass - their names and inputs are AssistantToolsTabs in SwanCore; taking calls is AssistantDesk; which tab a
+//          call means is AssistantSessions; making,
 //          copying and closing is ArenaTabs.
 import Foundation
 import SwanCore
 
 extension AssistantDesk {
-    func number(of model: ArenaModel, _ desk: Desk) -> Int { (desk.tabs.list.firstIndex { $0 === model } ?? 0) + 1 }
-
-    /// The tab a call names, by number or name, with its page open and where it should be. Without a name, the one in front.
+    /// The tab a call names, by number or name, with its page open and where it should be. Without a name, the session's
+    /// current one. A tool that changes something in a tab makes that tab the current one.
     func tab(_ call: ToolCall, _ desk: Desk) async throws -> ArenaModel {
-        let found = try named(call, desk) ?? desk.arena
+        let changes = AssistantTools.all.contains { $0.name == call.tool && $0.changesTab }
+        guard let found = try named(call, desk) ?? current(call, desk) else { throw noTab(call, desk) }
         touch(found)
+        if changes { choose(found, call, desk) }
         // Between two sends the form belongs to the series. send says for itself what goes and what does not.
-        if found.series?.isGoing == true, call.tool != "send", AssistantTools.all.contains(where: { $0.name == call.tool && $0.changesTab }) {
+        if found.series?.isGoing == true, call.tool != "send", changes {
             throw EngineError(message: "A series is being sent from tab \(number(of: found, desk)), so nothing was changed there. Use another tab, wait with results, or end it with send and stop.")
         }
         try await desk.tabs.ready(found)
         return found
     }
 
-    private func named(_ call: ToolCall, _ desk: Desk) throws -> ArenaModel? {
-        let all = desk.tabs.list, number = call.number("tab")
-        guard let name = call.text("tab") ?? number.map(String.init) else { return nil }
-        let same = all.filter { $0.tabName.lowercased() == name.lowercased() }
-        if same.count == 1 { return same[0] }
-        if same.count > 1 { throw EngineError(message: "More than one tab is called \(name). Use its number: \(same.map { "\(self.number(of: $0, desk))" }.joined(separator: ", ")).") }
-        if let number, all.indices.contains(number - 1) { return all[number - 1] }
-        // A number that was right a moment ago can be past the end now.
-        let moved = recentlyClosed(desk).isEmpty ? "" : " Finished tabs of assistants close by themselves, so the numbers may have moved."
-        throw EngineError(message: "There is no tab \(name). There \(all.count == 1 ? "is 1" : "are \(all.count)"); tabs lists them.\(moved)")
-    }
-
     /// What the tabs were called that closed by themselves in the last ten minutes.
-    private func recentlyClosed(_ desk: Desk) -> [String] { desk.tabs.closedByThemselves.filter { $0.date.timeIntervalSinceNow > -600 }.map(\.title) }
+    func recentlyClosed(_ desk: Desk) -> [String] { desk.agents.closedByThemselves.filter { $0.date.timeIntervalSinceNow > -600 }.map(\.title) }
 
     /// Nil when the call is for another part of the app.
     func tabs(_ call: ToolCall, _ desk: Desk) async throws -> String? {
-        let tabs = desk.tabs
+        let agents = desk.agents
         switch call.tool {
         case "tabs":
-            for look in tabs.list.map({ tab in Task { await tab.lookNow() } }) { await look.value }
-            let gone = recentlyClosed(desk)
-            return tabs.list.map { line($0, desk) }.joined(separator: "\n")
-                + (gone.isEmpty ? "" : "\n\nClosed by themselves in the last ten minutes, after their runs were judged and read: \(gone.joined(separator: ", ")). The tabs after each moved down by one number.")
+            for look in desk.allTabs.map({ tab in Task { await tab.lookNow() } }) { await look.value }
+            let gone = recentlyClosed(desk), mine = current(call, desk)
+            func lines(_ list: [ArenaModel]) -> String { list.map { "\(line($0, desk))\($0 === mine ? " | your current tab" : "")" }.joined(separator: "\n") }
+            return ["Agents' tabs, in the agents' window. Each keeps its label:\n\(agents.list.isEmpty ? "none; new_tab opens one" : lines(agents.list))",
+                    "The user's own tabs, in the user's window, by number. A call uses one only when it names it:\n\(lines(desk.tabs.list))",
+                    gone.isEmpty ? nil : "Closed by themselves in the last ten minutes, after their runs were judged and read: \(gone.joined(separator: ", "))."].compactMap(\.self).joined(separator: "\n\n")
         case "new_tab":
             let name = call.text("name") ?? "", by = call.by ?? Self.unnamed, isAimed = call.text("scenario") != nil || call.text("model") != nil, new: ArenaModel
+            // Without a challenge it opens where the session is, or else where the user is. That is only looked up, and nothing is done there.
+            let here = current(call, desk) ?? desk.arena
             // Whatever can be checked before a tab is opened is checked here, so that a wrong name opens nothing.
             do {
-                if let other = try otherChallenge(call, desk) {
+                if let other = try otherChallenge(call, desk, than: here) {
                     // Another tab may be at that challenge already, and then its scenarios and models are known.
-                    if let known = tabs.list.first(where: { $0.challengeSlug == other && $0.challenge != nil })?.challenge { try check(call, known) }
-                    new = tabs.add(named: name, in: other, inFront: false, by: by)
+                    if let known = desk.allTabs.first(where: { $0.challengeSlug == other && $0.challenge != nil })?.challenge { try check(call, known) }
+                    new = agents.add(named: name, in: other, inFront: false, by: by)
                 } else {
-                    let challenge = try open(desk.arena)
+                    let challenge = try open(here)
                     try check(call, challenge)
-                    let scenario = try call.text("scenario").map { try self.scenario($0, in: challenge) } ?? find(nil, desk.arena)
-                    new = tabs.add(named: name, at: scenario.id, inFront: false, by: by)
+                    let scenario = try call.text("scenario").map { try self.scenario($0, in: challenge) } ?? find(nil, here)
+                    new = agents.add(named: name, at: scenario.id, inFront: false, by: by, like: here)
                 }
             } catch { throw EngineError(message: "Nothing was opened: \(error.localizedDescription)") }
             touch(new)
             do {
-                try await tabs.ready(new)
+                try await agents.ready(new)
                 if isAimed {
                     // A challenge that no tab was at can only be read now that its page is open.
                     let challenge = try open(new)
@@ -83,32 +78,39 @@ extension AssistantDesk {
                     }
                 }
             } catch {
-                guard isAimed else { throw EngineError(message: "Tab \(number(of: new, desk)) was opened, but: \(error.localizedDescription)") }
+                guard isAimed else {
+                    choose(new, call, desk)
+                    throw EngineError(message: "Tab \(number(of: new, desk)) was opened, but: \(error.localizedDescription)")
+                }
                 // A tab that is not at what was asked for is the one a later send goes wrong in, so it does not stay. It holds nothing yet.
-                tabs.drop(new.tab)
+                agents.drop(new.tab)
                 throw EngineError(message: "Nothing was opened: \(error is CancellationError ? "The page changed before the new tab was at what you asked for. Try again." : error.localizedDescription)")
             }
             if !isAimed { await new.lookNow() }
+            choose(new, call, desk)
             let at = number(of: new, desk)
-            let closes = tabs.closesWhenDone ? " It closes by itself a few minutes after its run has its verdict and results has told you how it ended. A chat that goes on keeps its tab open, submitted or not, because its next message and its next judging happen there. The tabs after a closed one move down by one number, so give send the scenario and model you mean." : ""
-            return "Opened \(line(new, desk))\nUse tab \(at) with write, form and the others.\(closes)"
+            let closes = agents.closesWhenDone ? " It closes by itself a few minutes after its run has its verdict and results has told you how it ended. A chat that goes on keeps its tab open, submitted or not, because its next message and its next judging happen there." : ""
+            return "Opened \(line(new, desk))\n\(call.session == nil ? "Give tab \(at) with every call that works in it." : "It is your current tab: write, form and the others work in it when they name no tab. \(at) names it.")\(closes)"
         case "copy_tab":
-            let source = try named(call, desk) ?? desk.arena
+            guard let source = try named(call, desk) ?? current(call, desk) else { throw noTab(call, desk) }
             touch(source)
-            let made = try await tabs.copy(source, times: call.number("copies") ?? 1, by: call.by ?? Self.unnamed)
+            let made = try await agents.copy(source, times: call.number("copies") ?? 1, by: call.by ?? Self.unnamed)
             let lines = made.map { copy in
                 let left = copy.problem ?? (copy.arrival?.needsForm == true ? copy.note : nil)
                 return line(copy, desk) + (left.map { ". \($0)" } ?? "")
             }
-            return lines.joined(separator: "\n")
+            if let last = made.last { choose(last, call, desk) }
+            return lines.joined(separator: "\n") + (call.session == nil || made.isEmpty ? "" : "\n\(number(of: made[made.count - 1], desk)) is your current tab now.")
         case "show_tab":
-            guard let model = try named(call, desk) else { throw EngineError(message: "Say which tab, by number or name.") }
-            if desk.screen == .chat { desk.chat.showsPage = true } else { desk.screen = .arena }
-            tabs.show(model)
-            return "In front: \(line(model, desk))"
+            guard let model = try named(call, desk) else { throw EngineError(message: "Say which tab, by label or name.") }
+            guard model.isAgents else { throw EngineError(message: "Tab \(number(of: model, desk)) is the user's own, and which of those is in front is theirs to choose. show_tab is for agents' tabs.") }
+            agents.show(model)
+            desk.agentsWindow.open()
+            choose(model, call, desk)
+            return "In front in the agents' window: \(line(model, desk))"
         case "close_tab":
-            guard let model = try named(call, desk) else { throw EngineError(message: "Say which tab, by number or name.") }
-            guard tabs.list.count > 1 else { throw EngineError(message: "This is the only tab, so it stays.") }
+            guard let model = try named(call, desk) else { throw EngineError(message: "Say which tab, by label, number or name.") }
+            guard model.isAgents || desk.tabs.list.count > 1 else { throw EngineError(message: "This is the user's only tab, so it stays.") }
             touch(model)
             // No run is lost with its tab. When it cannot be handed in, that is the reason not to close.
             await model.lookNow()
@@ -116,9 +118,9 @@ extension AssistantDesk {
             if !call.flag("discard"), let reason = await model.unsent() {
                 throw EngineError(message: "\(reason) Nothing was closed. Use discard if that may be lost.")
             }
-            let title = model.title, number = number(of: model, desk), isLast = number == tabs.list.count
-            tabs.drop(model.tab)
-            return "Closed \(title), which was tab \(number). \(tabs.list.count == 1 ? "1 tab is" : "\(tabs.list.count) tabs are") left\(isLast ? "" : ", and those after it have moved down by one number"). tabs lists them."
+            let title = model.title, number = number(of: model, desk), home = model.home ?? agents, moves = !model.isAgents && model !== desk.tabs.list.last
+            home.drop(model.tab)
+            return "Closed \(title), which was tab \(number). \(moves ? "The user's tabs after it have moved down by one number. " : "")tabs lists those that are left."
         default: return nil
         }
     }
@@ -193,14 +195,14 @@ extension AssistantDesk {
         return told[id] ?? 0 <= tally.decided * 2
     }
 
-    /// The short name of the challenge a call names, when that is not the one in front.
-    private func otherChallenge(_ call: ToolCall, _ desk: Desk) throws -> String? {
+    /// The short name of the challenge a call names, when that is not the one `here` is at.
+    private func otherChallenge(_ call: ToolCall, _ desk: Desk, than here: ArenaModel) throws -> String? {
         guard let name = call.text("challenge")?.lowercased() else { return nil }
         let known = desk.challenges.list.map { (slug: $0.slug, name: $0.name) } + desk.dossier.worlds.map { (slug: $0.slug, name: $0.challenge) }
         guard let slug = known.first(where: { [$0.slug.lowercased(), $0.name.lowercased()].contains(name) })?.slug else {
             throw EngineError(message: "The Arena's list has no challenge called \(name). worlds has their names.")
         }
-        return slug == desk.arena.challengeSlug ? nil : slug
+        return slug == here.challengeSlug ? nil : slug
     }
 
     private func line(_ model: ArenaModel, _ desk: Desk) -> String {

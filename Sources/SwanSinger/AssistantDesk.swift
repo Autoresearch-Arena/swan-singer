@@ -6,7 +6,8 @@
 //         An attempt by its id is looked for further back by itself, by Claude Mythos 5.2, on behalf of Mark Barney (31-December-2026)
 //         What is said of a chat that goes on after it was submitted, by Claude Mythos 5.2, on behalf of Mark Barney (31-December-2026)
 //         Scenarios OpenCode may read in full, by Claude Opus 5.6 Low, on behalf of Mark Barney (31-December-2026)
-// Date: 31-December-2026
+//         The session's own tab in place of the one in front, by Claude Opus 5.6, on behalf of Mark Barney (1-January-2027)
+// Date: 1-January-2027
 // PURPOSE: What each tool does when an assistant such as Claude Code uses it. Answers in plain text, from what the app
 //          already knows wherever that is enough, and works on the page in the same line as your own clicks. Also holds the
 //          switch and the list of what was asked. Every answer and every error leaves through answer(_:), which is where
@@ -127,7 +128,9 @@ final class AssistantDesk {
     private func work(_ call: ToolCall) async throws -> String {
         guard let desk else { throw EngineError(message: "Swan Singer is closing.") }
         switch call.tool {
-        case "status": return try await status(tab(call, desk), desk)
+        case "status":
+            if !Self.namesTab(call), current(call, desk) == nil { return overview(call, desk) }
+            return try await status(tab(call, desk), desk)
         case "challenge": return try await list(place(call, desk))
         case "scenario":
             let arena = try await place(call, desk), scenario = try find(call.text("scenario"), arena)
@@ -148,7 +151,7 @@ final class AssistantDesk {
         case "go_to": return try await go(call, tab(call, desk))
         case "write": return try await write(call, desk)
         case "spread": return try await spread(call, desk)
-        case "attempts": return try await attempts(call, place(call, desk))
+        case "attempts": return try await attempts(call, place(call, desk), desk)
         case "worlds": return try await worlds(call, desk)
         case "transforms": return try await transforms(call.text("search"))
         case "transform": return try await transform(call)
@@ -175,19 +178,16 @@ final class AssistantDesk {
         return "The page shows \(url.path()), which is a page of another kind: it has no form and no chat box to send from, so write, send and submit do not work there. It has to be used on the page itself. For another challenge, new_tab with challenge opens it."
     }
 
-    /// The tab a call is about when it only reads, or is about a whole challenge: the one it names, else the one in front, else the one whose
-    /// challenge has the scenario it names.
+    /// The tab a call is about when it only reads, or is about a whole challenge: the one it names, else one whose challenge has what
+    /// it names, else the session's current one. A tab found by what the call names only tells what is known already; for more
+    /// see `reader`.
     func place(_ call: ToolCall, _ desk: Desk) async throws -> ArenaModel {
-        if call.text("tab") != nil || call.number("tab") != nil { return try await tab(call, desk) }
-        guard let name = call.text("scenario").map({ ShortCode.of($0.lowercased()).lowercased() }) else { return desk.arena }
-        func has(_ tab: ArenaModel) -> Bool { tab.challenge?.scenarios.contains { [$0.code.lowercased(), $0.name.lowercased(), $0.id.lowercased()].contains(name) } == true }
-        return try only(desk.tabs.list.filter(has), desk, "scenario called \(name)") ?? desk.arena
-    }
-    /// The one in front if it is among them, or else the only challenge they are at. Nil for none.
-    func only(_ found: [ArenaModel], _ desk: Desk, _ what: String) throws -> ArenaModel? {
-        if found.contains(where: { $0 === desk.arena }) { return desk.arena }
-        guard Set(found.map(\.challengeSlug)).count < 2 else { throw EngineError(message: "More than one open challenge has a \(what). Say which with tab: \(Seal.some(found.map { "\(number(of: $0, desk))" })).") }
-        return found.first
+        if Self.namesTab(call) { return try await tab(call, desk) }
+        if let found = try known(call, desk) { return found }
+        if current(call, desk) == nil, let name = call.text("scenario"), !desk.allTabs.isEmpty {
+            throw EngineError(message: "No open challenge has a scenario called \(name). new_tab with its challenge opens it; worlds lists the challenges.")
+        }
+        return try await tab(call, desk)
     }
 
     /// By code, name or id. Without a name, the scenario on the page.
@@ -202,6 +202,13 @@ final class AssistantDesk {
         throw EngineError(message: "This challenge has no scenario called \(name).\(Seal.nearWords(wanted, in: all.map(\.code)))")
     }
 
+    /// For a session that has no tab yet: what is there to begin with, without doing anything in a tab of the user's.
+    private func overview(_ call: ToolCall, _ desk: Desk) -> String {
+        let signedIn = desk.allTabs.lazy.compactMap { $0.challenge?.signedIn }.first
+        return [signedIn.map { $0 ? "Signed in." : "Not signed in. The user can sign in on the page." }, desk.arena.challenge.map { "The user has \($0.name) (\($0.slug)) open." },
+                noTab(call, desk).message].compactMap(\.self).joined(separator: "\n")
+    }
+
     private func status(_ arena: ArenaModel, _ desk: Desk) async throws -> String {
         let challenge = try open(arena)
         let model = try await arena.inLine {
@@ -214,7 +221,7 @@ final class AssistantDesk {
             await arena.lookNow()
             return ["Challenge: \(Seal.label(for: challenge.slug)), sealed for assistants\(Seal.isOpen ? ", open for codes, dates and results" : "")", "Scenario on the page: \(here?.code ?? "none")",
                     "Model on the page: \(model.flatMap { $0.isEmpty ? nil : $0 } ?? "none picked")", arena.isBatch && !arena.batch.isEmpty ? "Set up for: \(Seal.some(arena.batch))" : nil,
-                    desk.tabs.list.count > 1 ? "Tab: \(number(of: arena, desk)) of \(desk.tabs.list.count)" : nil].compactMap(\.self).joined(separator: "\n")
+                    "Tab: \(number(of: arena, desk))\(arena.isAgents ? "" : ", the user's own")"].compactMap(\.self).joined(separator: "\n")
         }
         var lines = ["Challenge: \(challenge.name) (\(challenge.slug))", challenge.signedIn ? "Signed in." : "Not signed in. The user can sign in on the page.",
                      "Scenario on the page: \(here?.name ?? "none")", "Model on the page: \(model.flatMap { $0.isEmpty ? nil : $0 } ?? "none picked")"]
@@ -222,7 +229,7 @@ final class AssistantDesk {
         if arena.isBatch, !arena.batch.isEmpty { lines.append("Set up for: \(arena.batch.joined(separator: ", "))") }
         if let words = asked(arena) { lines.append(words) } else if let send = arena.glance?.send { lines.append(send.off ? "The page does not let the form be sent yet." : "The page lets the form be sent.") }
         if let site = arena.site, !site.isEmpty { lines.append("Custom site: \(site)") }
-        if desk.tabs.list.count > 1 { lines.append("Tab: \(number(of: arena, desk)) of \(desk.tabs.list.count), \(arena.title)") }
+        lines.append("Tab: \(number(of: arena, desk)), \(arena.title)\(arena.isAgents ? "" : ", the user's own")")
         if let wave = challenge.openWave() { lines.append("Wave \(wave) has prizes now. That says nothing about the others, which can be sent to as well.") }
         if let words = chatWords(arena) { lines.append(words) }
         if let form = arena.form, let here {
@@ -306,18 +313,22 @@ final class AssistantDesk {
         return problems.isEmpty ? "Nothing the Arena would refuse." : "What the Arena would refuse right now:\n\(problems.joined(separator: "\n"))"
     }
 
-    private func attempts(_ call: ToolCall, _ arena: ArenaModel) async throws -> String {
+    private func attempts(_ call: ToolCall, _ arena: ArenaModel, _ desk: Desk) async throws -> String {
         let challenge = try open(arena)
         var said: [String] = []
         if call.flag("refresh") {
             if asked[challenge.slug, default: .distantPast].timeIntervalSinceNow > -10 { said.append("The Arena was asked a moment ago, so this is what it said then.") } else {
+                let reader = try await reader(for: arena, call, desk)
                 asked[challenge.slug] = .now
-                try await arena.inLine { try await arena.readNewest() }
+                try await reader.inLine { try await reader.readNewest() }
             }
         }
-        if call.flag("older") { try await arena.inLine { try await arena.readOlder() } }
+        if call.flag("older") {
+            let reader = try await reader(for: arena, call, desk)
+            try await reader.inLine { try await reader.readOlder() }
+        }
         if let id = call.text("id") {
-            let one = try await attempt(id, in: arena)
+            let one = try await attempt(id, in: arena, call, desk)
             if Self.isHushed {
                 // The rules by number, as their names say what the scenario is about, and every text by its length.
                 let scores = one.detail.criteria.enumerated().map { "- rule \($0.offset + 1): \($0.element.score.map { "\($0.formatted())" } ?? "no score")" }
@@ -353,16 +364,17 @@ final class AssistantDesk {
     /// One attempt by its id. When it is not among those read so far, older ones are read by themselves, 50 at a time, until
     /// it is found or the Arena has none older. Each page waits its turn in the tab's line, as the older flag does, so a press
     /// of the user's gets in between two pages, and what was read stays in the tab for the list and for every later call.
-    private func attempt(_ id: String, in arena: ArenaModel) async throws -> Attempt {
+    private func attempt(_ id: String, in arena: ArenaModel, _ call: ToolCall, _ desk: Desk) async throws -> Attempt {
         let id = id.trimmingCharacters(in: .whitespacesAndNewlines)
         func found() -> Attempt? { arena.attempts.first { $0.id == id } }
         if let one = found() { return one }
+        let reader = arena.moreAttempts ? try await reader(for: arena, call, desk) : arena
         var pages = 0, idle = 0
         while arena.moreAttempts, pages < Self.mostPages, idle < 3 {
             // The same pause between two pages as when the newest are read, so that the Arena does not ask to slow down.
             if pages > 0 { try await Task.sleep(for: .seconds(1)) }
             let before = arena.attempts.count
-            try await arena.inLine { try await arena.readOlder() }
+            try await reader.inLine { try await reader.readOlder() }
             pages += 1
             if let one = found() { return one }
             // readOlder gives up without a word when the page is away or another tab read the same page meanwhile. Three

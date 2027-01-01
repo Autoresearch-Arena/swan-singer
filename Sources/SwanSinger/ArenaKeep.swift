@@ -1,7 +1,8 @@
 // Author: Claude Opus 5.6 High; the whole way of a kept text gone through once more by Claude Opus 5.6 Low, on behalf of Mark Barney
 //         Chat pages of every kind by Claude Opus 5.6 Low, on behalf of Mark Barney (28-December-2026)
 //         A text for a chat that is not this tab's asks for a new chat in so many words, by Claude Mythos 5.2, on behalf of Mark Barney (31-December-2026)
-// Date: 31-December-2026
+//         Two windows, yours and the agents', by Claude Opus 5.6, on behalf of Mark Barney
+// Date: 31-December-2026, changed 1-January-2027
 // PURPOSE: Keeps the text that is in the page's own form, tab by tab, for when the page or the app goes away before it was
 //          sent. Takes in every reading of the form, says when a text was sent, emptied or lost, and has it go back by itself
 //          once the page is there again. What could not go back stays, with a bar under Write to try again.

@@ -1,5 +1,6 @@
 // Author: Claude Opus 5.6 High, corrected after a review by Claude Opus 5.6 Low, on behalf of Mark Barney
-// Date: 27-December-2026
+//         Two windows, yours and the agents', by Claude Opus 5.6, on behalf of Mark Barney
+// Date: 27-December-2026, changed 1-January-2027
 // PURPOSE: Sending the same form several times, on the screen: the small number beside Send, the bar that says how far a series is
 //          and stops it, with the table of what came of it so far, and the same table for a named try.
 // SRP/DRY check: Pass - looks only. Sending is SeriesSending, its state SeriesRun, the counting SwanCore's TrySeries.
