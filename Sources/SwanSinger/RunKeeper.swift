@@ -137,15 +137,23 @@ final class RunKeeper {
         let isNext = goesOn && known?.goesOn == true && chat != nil && known?.chat == chat
         sent(from: tab, at: scenario, of: challenge.slug, to: tab.modelsUnderTest, goesOn: goesOn, isNext: isNext)
     }
+    /// Those that the page shows together. What was sent to the same several models at one scenario is one list there, whichever tab it
+    /// came from, and is loaded, looked at and handed in as one. Any other run is by itself.
+    private func together(with run: SentRun) -> [SentRun] {
+        guard run.models.count > 1 else { return [run] }
+        let models = Set(run.models)
+        return list.filter { $0.id == run.id || $0.waits && $0.challenge == run.challenge && $0.scenario == run.scenario && Set($0.models) == models }
+    }
     /// The page took a hand-in.
     func handedIn(_ tab: ArenaModel) {
         takeDownChat(tab)
         guard let run = shown(in: tab) else { return }
-        change(run.id) { ($0.state, $0.handed, $0.looks, $0.next, $0.trouble) = (.submitted, .now, 0, nil, nil) }
+        for one in together(with: run) { change(one.id) { ($0.state, $0.handed, $0.looks, $0.next, $0.trouble) = (.submitted, .now, 0, nil, nil) } }
     }
     /// Nothing could be done for it this time, so it is looked at again later, and later still each time.
     func missed(_ id: SentRun.ID, _ why: String?) {
-        change(id) {
+        guard let run = list.first(where: { $0.id == id }) else { return }
+        for one in together(with: run) { change(one.id) {
             let gaps = [60.0, 180, 600, 1200, 2400, 3600, 7200]
             $0.looks += 1
             $0.next = .now + gaps[min($0.looks, gaps.count) - 1]
@@ -153,7 +161,7 @@ final class RunKeeper {
             if $0.state == .answering { $0.state = .waiting }
             // Send was pressed and nothing of it ever showed up, neither on the page nor among the attempts.
             if $0.isInDoubt, $0.looks > 3 || $0.sent.timeIntervalSinceNow < -14 * 86_400 { $0.state = .unknown }
-        }
+        } }
     }
 
     // MARK: What the page shows
@@ -172,7 +180,7 @@ final class RunKeeper {
         takeDownChat(tab)
         guard let run = shown(in: tab), !run.isSettled else { return }
         let judgesItself = tab.challenge?.scenarios.first { $0.id == run.scenario }?.judgesItself == true
-        change(run.id) {
+        for one in together(with: run) { change(one.id) {
             let isNew = ($0.handed ?? .distantPast) < $0.sent   // not handed in since the last message
             if now.running || tab.isGrey {
                 // Loaded again while the judge has it, the page can show the button grey as well.
@@ -185,7 +193,7 @@ final class RunKeeper {
                 if isNew { $0.handed = .now }
                 $0.state = .submitted
             }
-        }
+        } }
     }
 
     // MARK: Going round
@@ -275,8 +283,10 @@ final class RunKeeper {
     private func place(of run: SentRun, _ desk: Desk) -> ArenaModel? { desk.allTabs.first { $0.tab == run.home } ?? desk.allTabs.first { $0.tab == run.tab } }
 
     private func needsPage(_ run: SentRun, _ desk: Desk) -> Bool {
-        guard run.waits, !opening.contains(run.id), run.next.map({ $0 <= .now }) ?? true, run.sent.timeIntervalSinceNow < -60 else { return false }
+        guard run.waits, !together(with: run).contains(where: { opening.contains($0.id) }), run.next.map({ $0 <= .now }) ?? true, run.sent.timeIntervalSinceNow < -60 else { return false }
         let tab = place(of: run, desk)
+        // Another tab has the list that it is in.
+        if run.models.count > 1, together(with: run).contains(where: { one in place(of: one, desk).map { $0.page != nil && ($0.isWatched || $0.showsRun) } ?? false }) { return false }
         if tab?.series?.isGoing == true || tab?.isSending == true { return false }
         if let tab, tab.page != nil, shown(in: tab)?.id == run.id, tab.isWatched || tab.showsRun || tab.busy { return false }
         // Handed in: then only its attempt is waited for, unless that does not come.
@@ -293,8 +303,13 @@ final class RunKeeper {
         opening.insert(run.id)
         Task {
             defer { opening.remove(run.id) }
-            let own = place(of: run, desk), isFree = own.map { $0.page == nil && $0.challengeSlug == run.challenge && $0.scenarioID == run.scenario && !$0.holdsText && shown(in: $0)?.id == run.id } ?? false
-            let tab = isFree ? own! : desk.agents.add(named: "for \(run.label ?? run.code)", in: run.challenge, at: run.scenario.isEmpty ? nil : run.scenario, inFront: false, by: Self.name)
+            let own = place(of: run, desk), isFree = own.map { $0.page == nil && $0.challengeSlug == run.challenge && $0.scenarioID == run.scenario && !$0.holdsText && (shown(in: $0)?.id == run.id || run.models.count > 1 && shown(in: $0).map { Set($0.models) == Set(run.models) } == true) } ?? false
+            // One the app opened for an earlier run that is done does for this one too.
+            let spare = isFree ? nil : desk.agents.list.first { tab in
+                tab.openedBy == Self.name && tab.page == nil && tab.challengeSlug == run.challenge && tab.scenarioID == run.scenario && !tab.holdsText && !list.contains { $0.home == tab.tab && !$0.isSettled }
+            }
+            if let spare { for one in list where one.home == spare.tab { change(one.id) { $0.home = nil } } }
+            let tab = isFree ? own! : spare ?? desk.agents.add(named: "for \(run.label ?? run.code)", in: run.challenge, at: run.scenario.isEmpty ? nil : run.scenario, inFront: false, by: Self.name)
             if !isFree { change(run.id) { $0.home = tab.tab } }
             opened[tab.tab] = .now
             tab.wantsChat = run.models.count < 2 ? run.chat : nil
@@ -373,7 +388,7 @@ final class RunKeeper {
                     let isChat = series.id == newest && tab.chat != nil && series.wanted == 1 && series.models.count == 1
                     (run.one, run.series, run.by, run.goesOn, run.handed) = (one.id, series.id, tab.openedBy, isChat, series.handedIn?.last)
                     run.chat = series.chat ?? (isChat ? tab.chatID : nil)
-                    run.state = isChat ? .open : send.timeIntervalSinceNow < -Self.old ? .unknown : .waiting
+                    run.state = isChat ? .open : send.timeIntervalSinceNow < -Self.old || run.scenario.isEmpty ? .unknown : .waiting
                     list.append(run)
                 }
             }
