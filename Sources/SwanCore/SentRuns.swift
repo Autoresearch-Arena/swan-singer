@@ -95,6 +95,8 @@ public struct SentRun: Codable, Sendable, Equatable, Identifiable {
     public var waits: Bool { ![.judged, .failed, .open, .unknown].contains(state) }
     /// How many attempts it makes.
     public var count: Int { max(1, models.count) }
+    /// How many of those have their verdict. An attempt that is listed without one is not among them.
+    public var decided: Int { outcomes.values.count { $0 != .pending } }
 }
 
 extension Array<SentRun> {
@@ -102,7 +104,7 @@ extension Array<SentRun> {
     /// Nil for none. A run with several models counts as that many.
     public var words: String? {
         guard !isEmpty else { return nil }
-        func left(_ states: SentRun.State...) -> Int { filter { states.contains($0.state) }.reduce(0) { $0 + Swift.max(0, $1.count - ($1.isSettled ? 0 : $1.outcomes.count)) } }
+        func left(_ states: SentRun.State...) -> Int { filter { states.contains($0.state) }.reduce(0) { $0 + Swift.max(0, $1.count - ($1.isSettled ? 0 : $1.decided)) } }
         let all = reduce(0) { $0 + $1.count }, ends = flatMap(\.outcomes.values)
         var said: [String] = []
         func add(_ count: Int, _ word: String) { if count > 0 { said.append("\(count) \(word)") } }

@@ -18,7 +18,7 @@ extension RunKeeper {
 
     /// For the end of an answer: what still has no verdict, in this tab and of everything the one who asks has sent.
     func waiting(in tab: ArenaModel, for call: ToolCall) -> String {
-        func count(_ runs: [SentRun]) -> Int { runs.filter(\.waits).reduce(0) { $0 + max(1, $1.count - $1.outcomes.count) } }
+        func count(_ runs: [SentRun]) -> Int { runs.filter(\.waits).reduce(0) { $0 + max(1, $1.count - $1.decided) } }
         let here = count(runs(of: tab)), mine = list.filter { call.session == nil ? $0.session == nil && $0.by == call.by : $0.session == call.session }.filter(\.waits), all = count(mine)
         if here == 0, all == 0 { return "No run of yours waits for a verdict." }
         let labels = mine.compactMap(\.label).reduce(into: [String]()) { if !$0.contains($1) { $0.append($1) } }
