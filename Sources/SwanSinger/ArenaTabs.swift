@@ -55,6 +55,8 @@ final class ArenaTabs {
     /// Told when another tab comes to the front.
     @ObservationIgnored var changed: () -> Void = {}
     @ObservationIgnored private var hasStarted = false
+    /// Opening the tabs with text from before, after a start.
+    @ObservationIgnored private var opening: Task<Void, Never>?
 
     /// True for the strip of the agents' window, which may be empty. Yours never is.
     let isAgents: Bool
@@ -163,7 +165,7 @@ final class ArenaTabs {
         hasStarted = true
         if !isAgents { front.start() }   // an agent's page opens when it is used
         keep()
-        Task { await openKept() }
+        opening = Task { await openKept() }
         Task { [weak self] in
             while true {
                 try? await Task.sleep(for: .seconds(60))
@@ -185,19 +187,20 @@ final class ArenaTabs {
     }
 
     /// After a start: the other tabs that hold text from before get it back too, without a visit. One page at a time, and none of them
-    /// takes the screen, so whatever needs real clicks on a page waits until you come to that tab. An agent's tab does not wait for
-    /// that: its clicks happen in the agents' window. Your own tab in front loads first, also before theirs.
+    /// takes the screen, so whatever needs real clicks on a page waits until you come to that tab, or for an agent's tab
+    /// until an assistant uses it, so a start alone never opens the agents' window. Yours come first, all of them, and then theirs.
     private func openKept() async {
         let yours = shared.tabs ?? self, lead = yours.front
+        if isAgents { await yours.opening?.value }
         guard (try? await yours.ready(lead)) != nil else { return }
         for model in list where model.page == nil && model.arrival?.kept != nil {
             // Without a sign-in, or when the Arena wants quiet, more pages are no help.
             guard !shared.slowed, lead.challenge?.signedIn != false else { return }
             guard !model.isClosed, model.page == nil else { continue }
-            model.arrival?.isQuiet = !isAgents
+            model.arrival?.isQuiet = true
             model.start()
             for _ in 0..<300 {
-                guard !model.isClosed, model.pageProblem == nil, let arrival = model.arrival, arrival.isQuiet || isAgents, !arrival.needsForm, !arrival.needsScreen else { break }
+                guard !model.isClosed, model.pageProblem == nil, let arrival = model.arrival, arrival.isQuiet, !arrival.needsForm, !arrival.needsScreen else { break }
                 try? await Task.sleep(for: .milliseconds(100))
             }
         }

@@ -28,6 +28,8 @@ final class AgentsWindow: NSObject, NSWindowDelegate {
         guard !window.isVisible else { return }
         settle(window)
         window.orderFront(nil)
+        // Should the Mac not do that for an app that is behind, it is told to. This takes no keyboard either.
+        if !window.isVisible { window.orderFrontRegardless() }
     }
 
     /// You asked to see it.
