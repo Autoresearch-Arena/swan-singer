@@ -70,7 +70,7 @@ extension ArenaModel {
         guard text.challenge == challengeSlug else { return keeping.stay() }
         guard arrival?.kept != text.id else { return }
         scenarioID = text.scenario
-        arrival = Arrival(model: arrival?.model ?? modelName ?? "", models: arrival?.models ?? batch, scenario: text.scenario, texts: text.texts, kept: text.id, isQuiet: !isInFront)
+        arrival = Arrival(model: arrival?.model ?? modelName ?? "", models: arrival?.models ?? batch, scenario: text.scenario, texts: text.texts, kept: text.id, isQuiet: !isInFront && !isAgents)
     }
 
     /// The last words typed on the page, before the app closes.

@@ -1,5 +1,6 @@
 // Author: Claude Opus 5.6 (Max, later High and Low); Tone, Compare, the Library, its workbench and the Arena's tabs wired in by Claude Opus 5.6 Low, kept forms, steps, worlds and verdicts by High, on behalf of Mark Barney
-// Date: 27-December-2026
+//         The agents' window and their tabs by Claude Opus 5.6, on behalf of Mark Barney
+// Date: 1-January-2027
 // PURPOSE: The one place that knows which screen is showing. It holds every screen's state, moves text between
 //          screens, and remembers where a text came from, so Put Back can return it to the same box in the Arena.
 // SRP/DRY check: Pass - what a screen does with a text is that screen's own business; which models to ask is ModelRoles.
@@ -70,7 +71,13 @@ final class Desk {
         didSet { if screen == .chat, oldValue != .chat { matchChat() } }
     }
     let roles = ModelRoles()
+    /// Your own tabs.
     let tabs: ArenaTabs
+    /// The agents' tabs, in the window they have for themselves.
+    let agents: ArenaTabs
+    let agentsWindow = AgentsWindow()
+    /// Every tab there is, yours first.
+    var allTabs: [ArenaModel] { tabs.list + agents.list }
     /// The tab in front. Work that takes a while keeps hold of the one it began in.
     var arena: ArenaModel { tabs.front }
     let transform = TransformModel()
@@ -111,6 +118,7 @@ final class Desk {
     /// `forms` is where the text in the Arena pages' forms is kept. Only the app itself gives one.
     init(settings: UserDefaults = .standard, forms: URL? = nil) {
         tabs = ArenaTabs(settings: settings, forms: forms)
+        agents = ArenaTabs(beside: tabs)
         workbench = WorkbenchModel(settings: settings)
         chat = ChatModel(roles: roles)
         dossier = DossierModel(roles: roles)
@@ -143,6 +151,10 @@ final class Desk {
         tape.know(dossier.worlds)
         tabs.changed = { [weak self] in if self?.screen == .chat { self?.matchChat() } }
         tabs.showPage = { [weak self] in self?.showPage() ?? {} }
+        agentsWindow.desk = self
+        // For a click of an agent's the agents' window has to be there, and nothing of yours changes.
+        agents.showPage = { [agentsWindow] in agentsWindow.open(); return {} }
+        agents.window = { [agentsWindow] in agentsWindow.window }
         tabs.shared.arrived = { [weak challenges] in challenges?.look() }
         tabs.shared.learned = { [weak past, weak tries] in past?.learned($0, of: $1); tries?.learned($0, of: $1) }
     }
@@ -153,6 +165,7 @@ final class Desk {
         guard !started else { return }
         started = true
         tabs.start()
+        agents.start()
         past.start()
         tries.start()
         assistants.start()
@@ -277,13 +290,13 @@ final class Desk {
         let arena: ArenaModel
         if let tab = tabs.shared.asked[id] {
             // The tab it was asked in was closed. The answer keeps its own buttons.
-            guard let asked = tabs.list.first(where: { $0.tab == tab }) else { return }
+            guard let asked = allTabs.first(where: { $0.tab == tab }) else { return }
             arena = asked
         } else { arena = self.arena }
         guard chat.fillsPage, chat.conversation(id)?.scenario == arena.tag, arena.tag != nil else { return }
         let fillings = arena.fillings(in: Markup.blocks(answer.text))
         guard !fillings.isEmpty else { return }
-        if screen == .chat, arena.isInFront { chat.showsPage = true }   // surfaces can only be added to a page that is showing
+        if screen == .chat, arena.isInFront, !arena.isAgents { chat.showsPage = true }   // surfaces can only be added to a page that is showing
         Task {
             // Whatever the page is doing has its turn first.
             for _ in 0..<50 where arena.busy { try? await Task.sleep(for: .milliseconds(200)) }

@@ -108,7 +108,7 @@ final class ChallengeShelf {
 
     /// Any tab's page will do, as all of them have the same sign-in.
     private var page: ArenaPage? {
-        desk?.tabs.list.lazy.compactMap(\.page).first { $0.view.url?.host() == ArenaPage.home.host() && !$0.view.isLoading }
+        desk?.allTabs.lazy.compactMap(\.page).first { $0.view.url?.host() == ArenaPage.home.host() && !$0.view.isLoading }
     }
 
     /// The page went away with the question. That says nothing about the challenge.

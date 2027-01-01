@@ -91,7 +91,7 @@ final class Verdicts {
         var due: [String: Date] = [:]
         for (id, wait) in waits {
             guard let one = desk.tries.find(wait.one), let found = one.series(id) else { waits[id] = nil; continue }   // the try was deleted
-            let tally = one.tally(of: id), isGoing = desk.tabs.list.contains { $0.series?.id == id && $0.series?.isGoing == true }
+            let tally = one.tally(of: id), isGoing = desk.allTabs.contains { $0.series?.id == id && $0.series?.isGoing == true }
             // A chat that was handed in again. Its attempt is as old as its first message, however long the chat went on, so the
             // reading goes back that far. Once the time is up it is let go of like any other.
             if wait.again != nil, wait.until >= .now {
@@ -120,12 +120,12 @@ final class Verdicts {
 
     /// The tries whose run is going on a page right now.
     private func running(_ desk: Desk) async -> Set<Try.ID> {
-        let wanted = Set(waits.values.map(\.one)), tabs = desk.tabs.list.filter { $0.page != nil && $0.tryID.map(wanted.contains) == true }
+        let wanted = Set(waits.values.map(\.one)), tabs = desk.allTabs.filter { $0.page != nil && $0.tryID.map(wanted.contains) == true }
         for tab in tabs { await tab.lookNow() }
         return Set(tabs.filter { $0.glance?.running == true }.compactMap(\.tryID))
     }
 
-    private func reader(_ challenge: String, _ desk: Desk) -> ArenaModel? { desk.tabs.list.first { $0.page != nil && $0.slug == challenge && $0.challenge != nil } }
+    private func reader(_ challenge: String, _ desk: Desk) -> ArenaModel? { (desk.agents.list + desk.tabs.list).first { $0.page != nil && $0.slug == challenge && $0.challenge != nil } }
 
     /// Leaves the page and its form alone, so it does not wait for what is being done there.
     private func ask(_ tab: ArenaModel, since: Date, _ desk: Desk) async {
@@ -162,7 +162,7 @@ final class Verdicts {
         for (id, wait) in waits where wait.challenge == challenge {
             guard let again = wait.again, again <= began else { continue }
             let chat = desk.tries.find(wait.one)?.series(id)?.series.chat
-            let attempt = chat.flatMap { chat in desk.tabs.list.lazy.flatMap(\.attempts).first { $0.summary.chat == chat } }
+            let attempt = chat.flatMap { chat in desk.allTabs.lazy.flatMap(\.attempts).first { $0.summary.chat == chat } }
             if attempt?.summary.outcome != .pending { waits[id]?.again = nil }
         }
     }

@@ -2,9 +2,11 @@
 //         Tabs of assistants by Claude Opus 5.6 Low, on behalf of Mark Barney (29-December-2026)
 //         A way from the All Tabs menu and the Arena menu to the list of what is running, by Claude Mythos 5.2, on behalf of Mark Barney (31-December-2026)
 //         The words of a mark say when a chat can go on, by Claude Mythos 5.2, on behalf of Mark Barney (31-December-2026)
-// Date: 31-December-2026
+//         The same row in the agents' window, and moving a tab between the two, by Claude Opus 5.6, on behalf of Mark Barney (1-January-2027)
+// Date: 1-January-2027
 // PURPOSE: The row of small tabs above the Arena page, on the Arena screen and beside Chat: each tab's name, model and mark,
 //          with a menu to rename, copy, move and close it, and a button for a new one. Also the same as menu commands.
+//          The agents' window has the same row with the agents' tabs, each with its label in front, and without a button for a new one.
 //          A tab that an assistant opened has the assistants' bolt, filled while one works in it.
 //          While it is showing, the open pages are looked at every few seconds for their marks; that asks the Arena for nothing.
 // SRP/DRY check: Pass - looks only; what the buttons do is ArenaTabs, what a mark says is ArenaTab.
@@ -27,26 +29,30 @@ struct ArenaTabRow: View {
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            if let busy = tabs.clicking, busy !== tabs.front {
+            if let busy = tabs.clicking, busy !== tabs.current {
                 Text("Filling in \(busy.title)").foregroundStyle(Palette.pending).lineLimit(1).fixedSize().padding(.horizontal, 4)
                     .help("Its page is on the screen for a moment, because menus on it take only real clicks. Yours comes back by itself.")
             }
             if tabs.list.count > 3 {
                 Menu("All Tabs", systemImage: "chevron.down") {
                     // The same tabs as a list with room for more, on the Arena screen. See RunningList.
-                    Button("Show What Is Running") { desk.screen = .arena; tabs.showsList = true }
-                    Divider()
+                    if !tabs.isAgents {
+                        Button("Show What Is Running") { desk.screen = .arena; tabs.showsList = true }
+                        Divider()
+                    }
                     ForEach(Array(tabs.list.enumerated()), id: \.element.tab) { at, model in
-                        Button("\(at + 1)  \([model.title, model.modelName].compactMap(\.self).joined(separator: ", ")): \(([model.stateWords] + desk.assistants.words(on: model)).joined(separator: ", "))") { tabs.show(model) }
+                        Button("\(tabs.isAgents ? model.label ?? "" : "\(at + 1)")  \([model.title, model.modelName].compactMap(\.self).joined(separator: ", ")): \(([model.stateWords] + desk.assistants.words(on: model)).joined(separator: ", "))") { tabs.show(model) }
                     }
                 }
                 .labelStyle(.iconOnly).menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().help("All \(tabs.list.count) tabs")
             }
-            Button("New Tab", systemImage: "plus") { tabs.add() }.labelStyle(.iconOnly).buttonStyle(.borderless)
-                .help("A tab for another try at this challenge (Control-Command-T)")
+            if !tabs.isAgents {
+                Button("New Tab", systemImage: "plus") { tabs.add() }.labelStyle(.iconOnly).buttonStyle(.borderless)
+                    .help("A tab for another try at this challenge (Control-Command-T)")
+            }
         }
         .font(.system(size: 11))
-        .padding(.horizontal, 6).frame(height: tabs.list.count == 1 ? 22 : 28)
+        .padding(.horizontal, 6).frame(height: tabs.list.count == 1 && !tabs.isAgents ? 22 : 28)
         .background(Palette.panel)
         .overlay(alignment: .bottom) { Palette.line.frame(height: 1) }
         .task { await tabs.watch() }
@@ -87,7 +93,7 @@ private struct TabButton: View {
     @State private var isOver = false
 
     var body: some View {
-        let isFront = tabs.front === model, isAlone = tabs.list.count == 1, state = model.state
+        let isFront = tabs.current === model, isAlone = tabs.list.count == 1 && !tabs.isAgents, state = model.state
         let isWorking = desk.assistants.worker(in: model) != nil, said = [model.stateWords] + desk.assistants.words(on: model)
         HStack(spacing: 4) {
             Button { tabs.show(model) } label: {
@@ -97,6 +103,7 @@ private struct TabButton: View {
                         Image(systemName: isWorking ? "bolt.horizontal.circle.fill" : "bolt.horizontal.circle").foregroundStyle(isWorking ? Palette.accent : Palette.quiet)
                             .font(.system(size: 10)).accessibilityHidden(true)
                     }
+                    if tabs.isAgents, let label = model.label { Text(label).foregroundStyle(Palette.quiet).monospacedDigit() }
                     Text(model.title).fontWeight(isFront && !isAlone ? .semibold : nil).lineLimit(1)
                     if showsModel, let name = model.modelName { Text(name).foregroundStyle(Palette.quiet).lineLimit(1) }
                 }
@@ -104,7 +111,7 @@ private struct TabButton: View {
                 .contentShape(.rect)
             }
             .buttonStyle(.plain)
-            .accessibilityLabel("\(model.title), \(said.joined(separator: ", "))").accessibilityAddTraits(isFront ? .isSelected : [])
+            .accessibilityLabel("\(tabs.isAgents ? "\(model.label ?? ""), " : "")\(model.title), \(said.joined(separator: ", "))").accessibilityAddTraits(isFront ? .isSelected : [])
             if !isAlone {
                 Button("Close Tab", systemImage: "xmark") { tabs.close(model) }.labelStyle(.iconOnly).buttonStyle(.plain)
                     .font(.system(size: 8, weight: .bold)).foregroundStyle(Palette.quiet)
@@ -163,7 +170,9 @@ private struct TabMenu: View {
         Button("Move Left") { tabs.move(model, by: -1) }.disabled(at == 0)
         Button("Move Right") { tabs.move(model, by: 1) }.disabled(at == tabs.list.count - 1)
         Divider()
-        Button("Close Tab") { tabs.close(model) }.disabled(tabs.list.count == 1)
+        Button(tabs.isAgents ? "Move to My Window" : "Move to the Agents’ Window") { tabs.moveAcross(model) }.disabled(!tabs.canMoveAcross(model))
+        Divider()
+        Button("Close Tab") { tabs.close(model) }.disabled(tabs.list.count == 1 && !tabs.isAgents)
     }
 
     private func copy(_ times: Int) {
@@ -184,14 +193,23 @@ struct TabCommands: View {
             tabs.shared.showPage = true   // one tab alone has its row only above the page, and the row asks for the name
             tabs.renaming = tabs.frontTab
         }
-        Button("Next Tab") { show(); tabs.step(1) }.keyboardShortcut("]", modifiers: [.command, .shift]).disabled(tabs.list.count == 1)
-        Button("Previous Tab") { show(); tabs.step(-1) }.keyboardShortcut("[", modifiers: [.command, .shift]).disabled(tabs.list.count == 1)
-        Button("Close Tab") { show(); tabs.close(tabs.front) }.keyboardShortcut("w", modifiers: [.control, .command]).disabled(tabs.list.count == 1)
+        let isAlone = tabs.list.count == 1 && desk.agents.list.isEmpty
+        Button("Next Tab") { here { $0.step(1) } }.keyboardShortcut("]", modifiers: [.command, .shift]).disabled(isAlone)
+        Button("Previous Tab") { here { $0.step(-1) } }.keyboardShortcut("[", modifiers: [.command, .shift]).disabled(isAlone)
+        Button("Close Tab") { here { if let now = $0.current { $0.close(now) } } }.keyboardShortcut("w", modifiers: [.control, .command]).disabled(isAlone)
         Divider()
+        Button("Agents’ Window") { desk.agentsWindow.show() }.keyboardShortcut("a", modifiers: [.control, .command])
         // The list lies over the Arena screen only, so this goes there also from beside Chat.
         // From another screen it always brings the list up: coming to the Arena screen with many tabs would do that anyway.
         let isUp = desk.screen == .arena && tabs.showsList
         Button(isUp ? "Back to the Page" : "Show What Is Running") { desk.screen = .arena; tabs.showsList = !isUp }.keyboardShortcut("l", modifiers: [.control, .command])
+    }
+
+    /// In the window you are in: while you work in the agents' window these mean its tabs.
+    private func here(_ work: (ArenaTabs) -> Void) {
+        if desk.agentsWindow.window?.isKeyWindow == true { return work(desk.agents) }
+        show()
+        work(desk.tabs)
     }
 
     /// The tabs are on two screens. From any other, these go to the Arena, so nothing happens where you cannot see it.

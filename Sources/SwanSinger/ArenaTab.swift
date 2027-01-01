@@ -4,7 +4,8 @@
 //         Which page may rest by Claude Opus 5.6 Low, on behalf of Mark Barney (29-December-2026)
 //         Who opened it by Claude Opus 5.6 Low, on behalf of Mark Barney (29-December-2026)
 //         The mark of a chat that goes on, which is judged more than once, by Claude Mythos 5.2, on behalf of Mark Barney (31-December-2026)
-// Date: 31-December-2026
+//         Which window it is in, and an agent's label, by Claude Opus 5.6, on behalf of Mark Barney (1-January-2027)
+// Date: 1-January-2027
 // PURPOSE: What makes an ArenaModel a tab among others: what is kept of it between launches, its title and mark, whether
 //          closing it would lose anything, and bringing a page that has just been opened to its scenario, model and text.
 //          A form is one try and is judged once. A chat that goes on is judged as often as the work needs, so its mark shows
@@ -35,6 +36,8 @@ struct KeptTab: Codable, Equatable {
     var isFirst: Bool?
     /// The assistant that opened it. Nil for one of yours.
     var openedBy: String?
+    /// What the agents call it, such as A3, for as long as it exists. Nil for one that never was in their window.
+    var label: String?
 }
 
 /// What a page is brought to once it has loaded. The scenario is the tab's own.
@@ -81,7 +84,10 @@ enum TabState: String {
 }
 
 extension ArenaModel {
-    var isInFront: Bool { shared.tabs.map { $0.front === self } ?? true }
+    /// In front of its own window, yours or the agents'.
+    var isInFront: Bool { home.map { $0.current === self } ?? true }
+    /// True while it is in the agents' window.
+    var isAgents: Bool { home?.isAgents == true }
 
     /// The scenario on the page. Before the page was looked at, the one you picked here.
     private var pageScenario: Challenge.Scenario? {
@@ -151,7 +157,7 @@ extension ArenaModel {
     /// Whether its page can be let go of for now: a tab behind, at a challenge, with nothing going on and no verdict to come.
     /// Text that was not sent is asked for with `unsent`.
     var canRest: Bool {
-        page != nil && challengeSlug != nil && !isInFront && shared.tabs?.clicking !== self && !busy && !isClosed && arrival == nil && series?.isGoing != true
+        page != nil && challengeSlug != nil && !isInFront && home?.clicking !== self && !busy && !isClosed && arrival == nil && series?.isGoing != true
             && [.empty, .broke, .held].contains(state) && !underTest.contains { $0.summary.outcome == .pending }
     }
 
@@ -270,9 +276,9 @@ extension ArenaModel {
 
     /// Real clicks need the page on the screen. This puts it there, also for a tab behind. Give the answer to `giveBack`.
     func takeScreen(_ page: ArenaPage) async -> Int? {
-        let loan = await shared.tabs?.lend(to: self)
+        let loan = await home?.lend(to: self)
         await pageOnScreen(page)
         return loan
     }
-    func giveBack(_ loan: Int?) { if let loan { shared.tabs?.takeBack(loan) } }
+    func giveBack(_ loan: Int?) { if let loan { home?.takeBack(loan) } }
 }

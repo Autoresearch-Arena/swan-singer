@@ -88,9 +88,10 @@ struct SwanSingerApp: App {
                     quitting.before = { [desk] in
                         // Side by side, as there are two seconds for all of it.
                         async let look: Void = desk.tabs.lastLook()
+                        async let agents: Void = desk.agents.lastLook()
                         async let worlds: Void = desk.explore.endAll()
                         async let librarian: Void = desk.workbench.librarian.quit()
-                        _ = await (look, worlds, librarian)
+                        _ = await (look, agents, worlds, librarian)
                     }
                 }
                 // Catches words typed in the half second before Quit. A program that is still answering would go on without the app,

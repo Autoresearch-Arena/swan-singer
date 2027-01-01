@@ -53,7 +53,7 @@ extension AssistantDesk {
         guard let version = series.flatMap({ one.series($0)?.version }) ?? one.sentLast else { throw EngineError(message: "\(one.code) was not sent yet, as far as is known. send does that.") }
         /// As it is now, because verdicts arrive while this waits.
         func now() -> (one: Try, tally: TryTally)? { desk.tries.find(one.id).map { ($0, series.map($0.tally(of:)) ?? $0.tally(version: version)) } }
-        func going() -> SeriesRun? { desk.tabs.list.compactMap(\.series).first { run in run.isGoing && run.one == one.id && (series == nil || run.id == series) } }
+        func going() -> SeriesRun? { desk.allTabs.compactMap(\.series).first { run in run.isGoing && run.one == one.id && (series == nil || run.id == series) } }
 
         // Whoever is not being waited for any more, or never was, as after a single send.
         for wait in one.versions[version - 1].series ?? [] where (series == nil || wait.id == series) && one.tally(of: wait.id).pending > 0 && !desk.verdicts.isWaiting(for: wait.id) {
@@ -72,7 +72,7 @@ extension AssistantDesk {
         told[key] = mark(tally)
         let isReading = readsAgain()
 
-        let run = going() ?? desk.tabs.list.compactMap(\.series).first { $0.id == series }
+        let run = going() ?? desk.allTabs.compactMap(\.series).first { $0.id == series }
         // A try's title is the user's own words about it, so one of a sealed challenge goes by its code alone.
         var said = ["\(one.code),\(Self.isHushed ? "" : " \(one.title),") at \(one.scenario)\(one.versions.count > 1 ? ", version \(version)" : ""). " + (run?.words(forAssistants: true) ?? series.flatMap { one.series($0)?.series.words } ?? "Everything sent with exactly this text.")]
         if let run, run.isGoing { said[0] += " It is \(run.doing)." }

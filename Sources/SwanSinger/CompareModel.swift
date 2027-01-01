@@ -41,7 +41,7 @@ final class CompareModel {
 
     /// As any open tab has read it, with its challenge.
     private func here(_ id: String) -> (slug: String, one: Attempt)? {
-        for tab in desk?.tabs.list ?? [] { if let slug = tab.challenge?.slug, let one = tab.attempts.first(where: { $0.id == id }) { return (slug, one) } }
+        for tab in desk?.allTabs ?? [] { if let slug = tab.challenge?.slug, let one = tab.attempts.first(where: { $0.id == id }) { return (slug, one) } }
         return nil
     }
 

@@ -63,7 +63,7 @@ final class TriesModel {
     @discardableResult func keep(_ texts: [NamedText], title: String? = nil, technique: String? = nil, tags: [String]? = nil, idea: String? = nil, site: String? = nil,
                                  at scenario: Challenge.Scenario, of challenge: String, id: Try.ID? = nil) throws -> (one: Try, news: TryList.News) {
         // Every tab on a challenge shares what was read of it.
-        let known = desk?.tabs.list.first { $0.challenge?.slug == challenge }?.attempts ?? []
+        let known = desk?.allTabs.first { $0.challenge?.slug == challenge }?.attempts ?? []
         let kept = try change { list in
             let kept = try list.keep(texts, title: title, technique: technique, tags: tags, idea: idea, site: site, scenario: scenario.code, challenge: challenge, id: id)
             list.match(known, of: challenge)
@@ -96,7 +96,7 @@ final class TriesModel {
     func mark(_ id: Try.ID, _ outcome: TryOutcome?, on models: [String]) throws { try change { try $0.mark(id, outcome, on: models) } }
     func delete(_ id: Try.ID) throws {
         try change { try $0.remove(id) }
-        for tab in desk?.tabs.list ?? [] where tab.tryID == id { hold(nil, in: tab) }
+        for tab in desk?.allTabs ?? [] where tab.tryID == id { hold(nil, in: tab) }
     }
 
     /// The Arena page has just given these. Nothing happens to one that fits no try.

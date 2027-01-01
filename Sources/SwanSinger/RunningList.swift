@@ -1,12 +1,14 @@
 // Author: Claude Mythos 5.2, on behalf of Mark Barney
 //         A chat that goes on reads as judged and open, not as finished, by Claude Mythos 5.2, on behalf of Mark Barney (31-December-2026)
-// Date: 31-December-2026
+//         The agents' tabs are in a window of their own and are listed here too, by Claude Opus 5.6, on behalf of Mark Barney (1-January-2027)
+// Date: 1-January-2027
 // PURPOSE: The list of what is running, on the Arena screen in place of a page: one row for every tab, newest first, with its
 //          number, name, scenario code, model, how it is doing, who opened it and who is at work in it. The tabs that assistants
 //          opened stand together under the assistant's name with a count, so that dozens of tabs behind the one in front can be
 //          seen at a glance. Clicking a row goes to that tab's page. Each group has a Close finished button and the top has
 //          Close all finished; both close only tabs whose run was submitted and that hold nothing unsent. A row at a sealed
 //          challenge has a small lock and is otherwise like any other, because this is the owner's own screen.
+//          The agents' tabs are in their own window and go by their labels; a click on such a row shows the tab there.
 //          Reads ArenaTabs (the tabs, and whether this list shows), AssistantDesk (who works where) and Seal in SwanCore
 //          (which challenges are sealed). Writes nothing itself: showing and closing are ArenaTabs. Put on the screen by ArenaView.
 // SRP/DRY check: Pass - looks only. The rule for closing is ArenaTabs.closeFinished, a tab's mark is TabState in ArenaTab,
@@ -16,26 +18,29 @@ import SwiftUI
 
 /// One row: a tab with the number the row of tabs and the assistants' tools know it by.
 struct RunningRow: Identifiable {
-    let number: Int
+    /// The place of one of yours, the label of an agent's.
+    let number: String
     let model: ArenaModel
     var id: UUID { model.tab }
 }
 
-/// The tabs one assistant opened, or your own when `by` is nil. Newest first.
+/// The tabs in the agents' window that one assistant opened, or those in your own window when `by` is nil. Newest first.
 struct RunningGroup: Identifiable {
     let by: String?
     var rows: [RunningRow]
     // An assistant could be called anything, so your own group gets a key no name can have.
     var id: String { by.map { "by \($0)" } ?? "" }
     var name: String { by ?? "Yours" }
+    /// For one that you moved to the agents' window.
+    private static let moved = "Moved there by you"
 
     /// A new tab goes to the end of the row of tabs, so the newest is the last one, and the list is read backwards. The group
     /// with the newest tab comes first.
     @MainActor static func all(of list: [ArenaModel]) -> [RunningGroup] {
         var groups: [RunningGroup] = []
         for (at, model) in list.enumerated().reversed() {
-            let row = RunningRow(number: at + 1, model: model)
-            if let found = groups.firstIndex(where: { $0.by == model.openedBy }) { groups[found].rows.append(row) } else { groups.append(RunningGroup(by: model.openedBy, rows: [row])) }
+            let row = RunningRow(number: model.isAgents ? model.label ?? "" : "\(at + 1)", model: model), by = model.isAgents ? model.openedBy ?? moved : nil
+            if let found = groups.firstIndex(where: { $0.by == by }) { groups[found].rows.append(row) } else { groups.append(RunningGroup(by: by, rows: [row])) }
         }
         return groups
     }
@@ -49,20 +54,22 @@ struct RunningList: View {
     @State private var isClosing = false
 
     var body: some View {
-        let groups = RunningGroup.all(of: tabs.list)
+        let groups = RunningGroup.all(of: tabs.list) + RunningGroup.all(of: desk.agents.list), all = desk.allTabs
         // Read once for all rows: asking the settings for every row of a long list would be slow.
         let sealed = Seal.listed
-        let running = tabs.list.count { $0.state == .running || $0.series?.isGoing == true }
-        let ofAssistants = tabs.list.filter { $0.openedBy != nil }
+        let running = all.count { $0.state == .running || $0.series?.isGoing == true }
+        let ofAssistants = desk.agents.list
         VStack(spacing: 0) {
             HStack(spacing: 8) {
                 Text("What is running").font(.headline)
-                Text("\(tabs.list.count) \(tabs.list.count == 1 ? "tab" : "tabs"), \(running) running").foregroundStyle(Palette.quiet).monospacedDigit()
+                Text("\(all.count) \(all.count == 1 ? "tab" : "tabs"), \(running) running").foregroundStyle(Palette.quiet).monospacedDigit()
                 if isClosing { ProgressView().controlSize(.small) }
                 Spacer()
                 Button("Close all finished") { close(ofAssistants, of: "assistants") }
                     .disabled(isClosing || !ofAssistants.contains { tabs.isSubmitted($0) })
                     .help("Close every assistant's tab whose run was submitted and that holds nothing unsent. Your own tabs stay.")
+                Button("Agents’ Window", systemImage: "macwindow.on.rectangle") { desk.agentsWindow.show() }
+                    .help("Show the window the agents work in")
                 Button("Back to the Page", systemImage: "rectangle.righthalf.inset.filled") { tabs.showsList = false }
                     .help("Show the page of the tab in front again")
             }
@@ -106,7 +113,8 @@ struct RunningList: View {
         said = nil
         Task {
             let assistants = desk.assistants
-            let closed = await tabs.closeFinished(models) { assistants.worker(in: $0) != nil }
+            let isWorking = { (model: ArenaModel) in assistants.worker(in: model) != nil }
+            let closed = await tabs.closeFinished(models.filter { !$0.isAgents }, working: isWorking) + desk.agents.closeFinished(models.filter(\.isAgents), working: isWorking)
             isClosing = false
             let left = models.count { !$0.isClosed && tabs.isSubmitted($0) }
             let stayed = left == 0 ? "" : " \(left) finished \(left == 1 ? "tab stays" : "tabs stay"): the one in front, the last one at a challenge, one an assistant is at work in, or one that still holds something."
@@ -124,11 +132,14 @@ private struct RunningRowView: View {
     @State private var isOver = false
 
     var body: some View {
-        let model = row.model, state = model.state, worker = desk.assistants.worker(in: model)
+        let model = row.model, state = model.state, isLast = tabs.list.count == 1 && !model.isAgents, worker = desk.assistants.worker(in: model)
         let words = Self.words(model, state)
         let people = [model.openedBy.map { "opened by \($0)" }, worker.map { "\($0) is working here" }].compactMap(\.self).joined(separator: ", ")
         HStack(spacing: 8) {
-            Button { tabs.show(model) } label: {
+            Button {
+                model.home?.show(model)
+                if model.isAgents { desk.agentsWindow.show() }
+            } label: {
                 HStack(spacing: 8) {
                     Text("\(row.number)").monospacedDigit().foregroundStyle(Palette.quiet).frame(width: 32, alignment: .trailing)
                     // The name the tab was given. Without one the code says what it is, as in the row of tabs.
@@ -156,9 +167,9 @@ private struct RunningRowView: View {
             .accessibilityLabel("Tab \(row.number), \([model.tabName, model.code ?? "no scenario", isSealed ? "sealed" : "", model.modelName ?? "", words, people].filter { !$0.isEmpty }.joined(separator: ", "))")
             .help("Show this tab's page")
             // Asks first when the tab holds something, as the cross in the row of tabs does.
-            Button("Close Tab", systemImage: "xmark") { tabs.close(model) }.labelStyle(.iconOnly).buttonStyle(.plain)
+            Button("Close Tab", systemImage: "xmark") { model.home?.close(model) }.labelStyle(.iconOnly).buttonStyle(.plain)
                 .font(.system(size: 9, weight: .bold)).foregroundStyle(Palette.quiet)
-                .opacity(isOver && tabs.list.count > 1 ? 1 : 0).disabled(tabs.list.count == 1)
+                .opacity(isOver && !isLast ? 1 : 0).disabled(isLast)
         }
         .font(.system(size: 12))
         .onHover { isOver = $0 }
@@ -206,6 +217,6 @@ struct RunningToggle: View {
 
     var body: some View {
         Toggle("Running", systemImage: "list.bullet.rectangle", isOn: Binding { tabs.showsList } set: { tabs.showsList = $0 })
-            .help("Show every tab and how it is doing, in place of the page (\(tabs.list.count) \(tabs.list.count == 1 ? "tab" : "tabs"))")
+            .help("Show every tab and how it is doing, in place of the page, yours and the agents’")
     }
 }

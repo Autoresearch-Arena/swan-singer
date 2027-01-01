@@ -47,7 +47,7 @@ final class ArenaShared {
     @ObservationIgnored let forms: FormStore?
     var showPage = true
     var simple: Bool {
-        didSet { settings.set(simple, forKey: "arenaSimple"); tabs?.list.forEach { $0.hidePanels() } }
+        didSet { settings.set(simple, forKey: "arenaSimple"); all.forEach { $0.hidePanels() } }
     }
     /// Names you left standing though a marker stands for them, by challenge and scenario. Kept between launches and for every tab: who
     /// tests a literal name uses it again in the next try, and is not to be asked each time.
@@ -64,7 +64,11 @@ final class ArenaShared {
     @ObservationIgnored var load: (WKWebView, URL) -> Void = { $0.load(URLRequest(url: $1)) }
     /// The tab each chat asked its last question in. Its answer fills that one, whichever is in front by then.
     @ObservationIgnored var asked: [UUID: UUID] = [:]
+    /// Your strip of tabs, and the agents'.
     @ObservationIgnored weak var tabs: ArenaTabs?
+    @ObservationIgnored weak var agents: ArenaTabs?
+    /// Every tab there is, yours first.
+    var all: [ArenaModel] { (tabs?.list ?? []) + (agents?.list ?? []) }
     /// How long the page may take to show a verdict, in seconds.
     @ObservationIgnored var verdictTime = 60.0
     /// How patient a tab is with a run of its own. The tests have less.

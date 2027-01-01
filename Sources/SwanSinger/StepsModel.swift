@@ -60,7 +60,7 @@ final class StepsModel {
         let store = store, folder = ResultsModel.savedFolder
         if !again, let known = await Task.detached(operation: { store.find(attempt, savedIn: folder) }).value, !Self.isBehind(known, messages) { return known }
         // One kept long ago can have been read again since, and has its chat then.
-        let fresh = desk?.tabs.list.lazy.flatMap(\.attempts).first { $0.id == attempt.id }?.summary.chat
+        let fresh = desk?.allTabs.lazy.flatMap(\.attempts).first { $0.id == attempt.id }?.summary.chat
         let saved = fresh == nil ? await Task.detached { store.chat(of: attempt, savedIn: folder) }.value : nil
         guard let chat = fresh ?? saved else {
             throw EngineError(message: "This attempt was kept before Swan Singer could look up steps. Under Attempts on the Arena screen, Get Result and Read 50 More read it again, and then its steps can be found.")
@@ -82,7 +82,7 @@ final class StepsModel {
     /// done there, and a result opened during a run still shows its steps.
     func ask(_ challenge: String, _ chat: String, again: Bool = false) async throws -> RunSteps {
         while isAsking { try await Task.sleep(for: .milliseconds(50)) }
-        guard let tabs = desk?.tabs, let page = tabs.front.page ?? tabs.list.lazy.compactMap(\.page).first else { throw EngineError(message: "Open the Arena on the Arena screen first. The steps are read from there.") }
+        guard let tabs = desk?.tabs, let page = tabs.front.page ?? tabs.shared.all.lazy.compactMap(\.page).first else { throw EngineError(message: "Open the Arena on the Arena screen first. The steps are read from there.") }
         guard again || !tabs.shared.slowed else { throw EngineError(message: "The Arena asked to slow down, so the steps were not read. Read them again in a few minutes.") }
         isAsking = true
         defer { isAsking = false }

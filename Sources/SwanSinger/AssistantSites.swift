@@ -57,7 +57,7 @@ extension AssistantDesk {
             return "- \(site.id) | \(Library.Item.site(site).title) | \(site.domain.isEmpty ? "no domain" : site.domain) | \(state)"
         }
         let all = desk.sites.onArena?.map { "- \($0.name) | \($0.domain)\($0.state.isEmpty ? "" : " | \($0.state)")" }
-        let tabs = desk.tabs.list.compactMap { tab in tab.site.flatMap { $0.isEmpty ? nil : "- tab \(number(of: tab, desk)): \($0)" } }
+        let tabs = desk.allTabs.compactMap { tab in tab.site.flatMap { $0.isEmpty ? nil : "- tab \(number(of: tab, desk)): \($0)" } }
         return ["In the library:\n\(own.isEmpty ? "none" : own.joined(separator: "\n"))",
                 all.map { "On the Arena, \($0.count) of \(ArenaSite.most):\n\($0.isEmpty ? "none" : $0.joined(separator: "\n"))" },
                 tabs.isEmpty ? nil : "Chosen:\n\(tabs.joined(separator: "\n"))"].compactMap(\.self).joined(separator: "\n\n")

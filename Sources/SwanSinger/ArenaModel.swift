@@ -6,7 +6,8 @@
 //         A page that rests, and a look at the page after a switch to one model, by Claude Opus 5.6 Low, on behalf of Mark Barney (29-December-2026)
 //         A page that rests, and who opened the tab, by Claude Opus 5.6 Low, on behalf of Mark Barney (29-December-2026)
 //         When a chat that goes on was last handed in, for its mark, by Claude Mythos 5.2, on behalf of Mark Barney (31-December-2026)
-// Date: 31-December-2026
+//         The window it is in, by Claude Opus 5.6, on behalf of Mark Barney (1-January-2027)
+// Date: 1-January-2027
 // PURPOSE: State behind the Arena screen: the page, the challenge read from it, the text you are writing for each
 //          field, and your attempts. The Arena is asked once when a challenge opens and once per button press;
 //          nothing repeats on a timer, except that Verdicts reads the newest again while something sent waits for its verdict.
@@ -33,14 +34,18 @@ final class ArenaModel {
     /// This tab, among the others.
     @ObservationIgnored let tab: UUID
     /// The name you gave it, or nothing.
-    var tabName: String { didSet { if tabName != oldValue { shared.tabs?.keep() } } }
+    var tabName: String { didSet { if tabName != oldValue { home?.keep() } } }
     /// The try it holds, once that has a name of its own.
-    var tryID: UUID? { didSet { if tryID != oldValue { shared.tabs?.keep() } } }
+    var tryID: UUID? { didSet { if tryID != oldValue { home?.keep() } } }
     /// It goes on using the places where unsent text was kept before there were tabs.
     @ObservationIgnored let isFirst: Bool
     /// The assistant that opened it. Nil for one of yours.
     @ObservationIgnored let openedBy: String?
     @ObservationIgnored let shared: ArenaShared
+    /// The strip of tabs it is in: yours or the agents'. Nil only outside of one, as in some tests.
+    @ObservationIgnored weak var home: ArenaTabs?
+    /// See KeptTab.
+    @ObservationIgnored var label: String?
     /// The challenge this tab has open, with your attempts at it. Shared with the other tabs that have it open.
     private var known: ArenaChallenge?
     var challenge: Challenge? { known?.challenge }
@@ -48,10 +53,11 @@ final class ArenaModel {
     var challengeSlug: String? { known?.slug }
     var attempts: [Attempt] { known?.attempts ?? [] }
     var moreAttempts: Bool { known?.moreAttempts ?? true }
-    var scenarioID = "" { didSet { if scenarioID != oldValue { shared.tabs?.keep() } } }
+    var scenarioID = "" { didSet { if scenarioID != oldValue { home?.keep() } } }
     /// Which side of the scenario is showing.
     var pane = Tab.brief
-    var showPage: Bool { get { shared.showPage } set { shared.showPage = newValue } }
+    /// Whether your Arena screen shows the page. Nothing in an agent's tab changes that.
+    var showPage: Bool { get { shared.showPage } set { if !isAgents { shared.showPage = newValue } } }
     var simple: Bool { get { shared.simple } set { shared.simple = newValue } }
     var form: ArenaForm? { didSet { adoptOldDrafts(); if let form { glance?.note(form); hasRead = true } } }
     /// What you typed here, by scenario and field, until the page has it. Kept if the app closes.
@@ -69,14 +75,14 @@ final class ArenaModel {
     /// The model under test, and what the page shows while it is not showing a form.
     var seen: (model: String, text: String)? { didSet { if let seen { glance?.model = seen.model } } }
     /// The models the form was set up for here, when there are several. The page itself only says how many.
-    var batch: [String] = [] { didSet { if batch != oldValue { shared.tabs?.keep() } } }
+    var batch: [String] = [] { didSet { if batch != oldValue { home?.keep() } } }
     /// What a prompt from the library still has to say in this chat, and the text the chat has to begin with for that.
     var followUps: [String] = []
     @ObservationIgnored var followUpsAfter: String?
     /// The chat this tab began, by its id in the try it holds.
-    var chat: UUID? { didSet { if chat != oldValue { chatID = nil; shared.tabs?.keep() } } }
+    var chat: UUID? { didSet { if chat != oldValue { chatID = nil; home?.keep() } } }
     /// The Arena's id for that chat, from the page's address, once it has one. Another one there is another chat.
-    var chatID: String? { didSet { if chatID != oldValue { shared.tabs?.keep() } } }
+    var chatID: String? { didSet { if chatID != oldValue { home?.keep() } } }
     /// What that chat began with, for copies.
     @ObservationIgnored var opening: KeptForm?
     /// Models from before, until the page is set up for them again. Tried once for each time the page is loaded.
@@ -148,7 +154,7 @@ final class ArenaModel {
     @ObservationIgnored let lastModel: String
     @ObservationIgnored let lastCode: String
     /// The site the form had when there last was one, for copies and for the next launch.
-    @ObservationIgnored private(set) var lastSite: String { didSet { if lastSite != oldValue { shared.tabs?.keep() } } }
+    @ObservationIgnored private(set) var lastSite: String { didSet { if lastSite != oldValue { home?.keep() } } }
     /// The site from before, until the page has it again. Tried once for each time the page is loaded.
     var wantsSite: String
     @ObservationIgnored var didTrySite = false
@@ -179,6 +185,7 @@ final class ArenaModel {
         self.shared = shared
         (tab, tabName, tryID, isFirst, openedBy) = (kept.id, kept.name ?? "", kept.tryID, kept.isFirst == true, kept.openedBy)
         (lastModel, lastCode, lastSite, wantsSite) = (kept.model ?? "", kept.code ?? "", kept.site ?? "", kept.site ?? "")
+        label = kept.label
         drawer = ArenaDrawer(memory: shared.drawer)
         let last = kept.isFirst == true ? "" : ".\(kept.id)"
         drafts = shared.settings.dictionary(forKey: "arenaDrafts" + last) as? [String: String] ?? [:]
@@ -199,7 +206,7 @@ final class ArenaModel {
     /// What is kept of this tab between launches. The unsent text has places of its own.
     var kept: KeptTab {
         KeptTab(id: tab, name: tabName.isEmpty ? nil : tabName, tryID: tryID, slug: known?.slug, scenario: scenarioID.isEmpty ? nil : scenarioID,
-                code: code, model: modelName, models: batch.isEmpty ? nil : batch, site: lastSite.isEmpty ? nil : lastSite, chat: chat, chatID: chatID, isFirst: isFirst ? true : nil, openedBy: openedBy)
+                code: code, model: modelName, models: batch.isEmpty ? nil : batch, site: lastSite.isEmpty ? nil : lastSite, chat: chat, chatID: chatID, isFirst: isFirst ? true : nil, openedBy: openedBy, label: label)
     }
     private func keep(_ texts: [String: String], at name: String) {
         guard !isClosed else { return }
@@ -216,7 +223,12 @@ final class ArenaModel {
             page.view.frame = NSRect(x: 0, y: 0, width: 1000, height: 800)
             let windows = ArenaWindows(began: { [weak self] in self?.pageProblem = nil; self?.abandon() },
                                        loaded: { [weak self] in self?.arrived() },
-                                       failed: { [weak self] problem, url in self?.pageProblem = problem; self?.failedURL = url })
+                                       failed: { [weak self] problem, url in self?.pageProblem = problem; self?.failedURL = url },
+                                       agents: { [weak self] in
+                                           guard let home = self?.home, home.isAgents else { return nil }
+                                           _ = home.showPage()   // it has to be there for a question to stand in it
+                                           return home.window()
+                                       })
             page.view.navigationDelegate = windows
             page.view.uiDelegate = windows
             (self.page, self.windows) = (page, windows)
@@ -261,7 +273,7 @@ final class ArenaModel {
         }
         if now != glance {
             glance = now
-            shared.tabs?.keep()
+            home?.keep()
         }
         // An empty form can come without a new address, or too late for the look that follows one. Copied text waits for it.
         if let arrival, arrival.needsForm, now.boxes > 0, now.scenario == arrival.scenario, scenarioID == arrival.scenario {
@@ -296,7 +308,7 @@ final class ArenaModel {
         page?.view.stopLoading()
         page?.view.removeFromSuperview()
         (page, windows, slug, form) = (nil, nil, nil, nil)
-        shared.tabs?.keep()
+        home?.keep()
     }
 
     /// Ends this tab for good: its page, and the unsent text it kept.
@@ -360,7 +372,7 @@ final class ArenaModel {
         defer { if page?.view.isLoading == false { arrived() } }
         // The last challenge stays readable while you are on another page; it is replaced when a new one opens.
         guard let now else { return willComeBack() }
-        if isInFront { shared.settings.set(Self.address(now), forKey: "arenaChallenge") }   // for a version without tabs
+        if isInFront, !isAgents { shared.settings.set(Self.address(now), forKey: "arenaChallenge") }   // for a version without tabs
         // What this page was still to be brought to belongs to the challenge you left.
         if known?.slug != now {
             keeping.park("You went to another challenge before it was sent.")
@@ -368,7 +380,7 @@ final class ArenaModel {
             (known, form, attemptID, arrival) = (shared.challenge(now), nil, nil, nil)
             (wantsSite, lastSite, wantsModels, batch, followUps, chat) = ("", "", [], [], [], nil)
         }
-        shared.tabs?.keep()
+        home?.keep()
     }
 
     /// Only changes what the page shows. It asks the Arena for nothing.
@@ -679,7 +691,7 @@ final class ArenaModel {
             pages += 1
         }
         learned(found, challenge.slug)
-        for tab in shared.tabs?.list ?? [] { tab.keeping.learn(found, in: challenge, by: tab.modelsUnderTest) }
+        for tab in shared.all { tab.keeping.learn(found, in: challenge, by: tab.modelsUnderTest) }
         let new = Set(found.map(\.id))
         if known.attempts.contains(where: { new.contains($0.id) }) {
             known.attempts = found + known.attempts.filter { !new.contains($0.id) }
@@ -886,7 +898,7 @@ final class ArenaModel {
         series?.cut("The page was loaded again.", isSendPressed: isSendPressed)
         turn += 1
         (busy, isLooking, isBehind) = (false, false, false)
-        shared.tabs?.takeBack(from: self)
+        home?.takeBack(from: self)
         if let placing { unfinished = Unfinished(past: placing.past, reason: "The page was loaded again before the attempt was back under Write. Press Use Again to carry on.",
                                                  texts: placing.texts) }
         (next, placing) = (nil, nil)

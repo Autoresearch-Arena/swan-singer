@@ -89,7 +89,7 @@ struct TryCounts: View {
                 TallyTable(tally: one.tally(version: version))
             }
         }
-        if let why = one.cutShort, !desk.tabs.list.contains(where: { $0.series?.isGoing == true && $0.series?.id == one.newestSeries?.id }) {
+        if let why = one.cutShort, !desk.allTabs.contains(where: { $0.series?.isGoing == true && $0.series?.id == one.newestSeries?.id }) {
             Text("The last time: \(why)").foregroundStyle(Palette.pending).fixedSize(horizontal: false, vertical: true)
         }
     }

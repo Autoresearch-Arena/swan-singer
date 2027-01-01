@@ -144,7 +144,7 @@ extension Desk {
         if isOwnChat { tries.note(handedIn: tab) }
         // An assistant's own tab closes by itself from here on, once nobody needs it. See closeWhenDone in ArenaTabs. One that shows a
         // chat that goes on stays open all the same: isDone there never lets go of it by itself. (Claude Mythos 5.2, 31-December-2026)
-        tabs.closeWhenDone(tab) { [weak self, weak tab] in
+        tab.home?.closeWhenDone(tab) { [weak self, weak tab] in
             guard let self, let tab else { return false }
             return assistants.needs(tab, self)
         }
