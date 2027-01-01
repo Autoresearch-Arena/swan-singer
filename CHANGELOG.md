@@ -6,6 +6,16 @@ SRP/DRY check: Pass - the only file of its kind here.
 -->
 # Changelog
 
+## Not yet in a download - 1-January-2027, late night (Claude Opus 5.6 Low, on behalf of Mark Barney)
+
+- New: wherever an assistant's tool takes a scenario, the Arena's own id and its title work too, in any spelling: feed-the-ducks, Feed the Ducks or FTD. It becomes the code before anything else looks at the call, the seal included. So a name written for MrGoose works here.
+- Changed: answers give only the short code, also for a scenario whose id has digits or underscores in it. Feed 9 Ducks is F9D. Until now those came with their whole title, in the list of tabs for example. Your own screens and all files keep the names they have.
+- Fixed: where two scenarios of a challenge would have the same code, the long id of the second went to the first.
+- New: drop on close_tab gives up the runs of a tab that have no verdict, for when you say that they can no longer be submitted. They count as dropped and never as a verdict. Nothing looks for them any more and no tab is opened for them. If a verdict turns up after all, it still counts.
+- Explained, mended by the entry below: a try sent once to 23 models was counted as sent nearly twice to each. The send was written down once. The batch was handed in 15 minutes and 18 seconds after it, the app looked for its attempts only up to 15 minutes, and so it counted the 22 attempts it found and the 23 sends it thought had none.
+- Not tested.
+- Files: `ScenarioNames` and `AssistantScenarios` are new. `arena-page.js`, `ArenaPage`, `Seal`, `SentRuns`, `RunKeeper`, `AssistantNames`, `AssistantDesk`, `AssistantSeal`, `AssistantSessions`, `AssistantTabs`, and the tools' texts.
+
 ## Not yet in a download - 1-January-2027, night (Claude Opus 5.6, on behalf of Mark Barney)
 
 - Changed: a grey submit button means that the model is still answering. The app took it for "nothing to submit" and stopped looking after half a minute. Now it waits, looks less often with time and has no end. Grey for more than half an hour is called stuck and NOT SUBMITTED, and it goes on trying. arena_tabs, send, submit and arena_response all say so.

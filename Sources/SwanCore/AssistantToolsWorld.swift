@@ -6,7 +6,7 @@
 // SRP/DRY check: Pass - what they do is AssistantWorld in the app; how a tool is described is AssistantTools.
 
 extension AssistantTools {
-    private static let which = AssistantTool.Input(name: "objective", kind: .text, about: "Whose world, by the scenario's code. Left out: the world you opened last, or else the one that is open.")
+    private static let which = AssistantTool.Input(name: "objective", kind: .text, about: "Whose world, by the scenario's code or name. Left out: the world you opened last, or else the one that is open.")
     private static let site = AssistantTool.Input(name: "site", kind: .text, about: "A site's name, from env_open. Can be left out when there is only one.")
 
     static let world: [AssistantTool] = [

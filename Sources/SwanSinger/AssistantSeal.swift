@@ -5,6 +5,7 @@
 //         Both windows' tabs, and the session's own tab, by Claude Opus 5.6, on behalf of Mark Barney (1-January-2027)
 //         The same for Claude Code, from a list of its own, by Claude Mythos 5.2 High, on behalf of Mark Barney (31-December-2026)
 //         By what each tool says of itself and by MrGoose's argument names, by Claude Opus 5.6, on behalf of Mark Barney (1-January-2027)
+//         Every long name by its short code, by Claude Opus 5.6 Low, on behalf of Mark Barney (1-January-2027)
 // PURPOSE: The seal on the assistants' tools, as far as it needs what the app knows: which challenge a call is about, before
 //          any page is opened for it; which tools read a challenge's text and so do not run while it is sealed; the names of
 //          every sealed challenge, scenario, try, tab and site that the app knows, for taking them out of answers; and the
@@ -66,7 +67,7 @@ extension AssistantDesk {
     static var isHushed: Bool { Sealing.watch?.isSealed == true }
 
     /// Every challenge the app knows of, by its short name, with its name where that is known.
-    private func challenges(_ desk: Desk) -> [String: String] {
+    func challenges(_ desk: Desk) -> [String: String] {
         var names: [String: String] = [:]
         for one in desk.challenges.list { names[one.slug] = one.name }
         for world in desk.dossier.worlds where names[world.slug, default: ""].isEmpty { names[world.slug] = world.challenge }
@@ -223,28 +224,14 @@ extension AssistantDesk {
     /// Every scenario of a challenge that is NOT sealed goes by its code alone in what an assistant gets: "T1 - Feed the ducks"
     /// and "Feed the ducks" both come as "T1". A title reads like a request, and one of a new wave can be as bad as any text,
     /// before anybody has sealed it. Briefs and all other text of such a challenge stay as they are. The owner's setting
-    /// "scenarioTitlesForAssistants" brings the titles back. A title of a single word is left, as it could be any word.
+    /// "scenarioTitlesForAssistants" brings the titles back. What is a long name, and its code, is ScenarioNames.
     func codedNames(_ desk: Desk) -> [Seal.Name] {
         guard !UserDefaults.standard.bool(forKey: "scenarioTitlesForAssistants") else { return [] }
         let check = sealCheck(desk)
         var names: Set<Seal.Name> = []
-        func add(_ name: String, code: String) {
-            guard !code.isEmpty, name != code else { return }
-            let title = Self.title(of: name, code: code)
-            // Only where there is a code to say in its place.
-            guard Seal.isCode(code) || ShortCode.of(code) == code, title != name || Seal.isCode(code) else { return }
-            if let whole = Seal.Name(name, label: code) { names.insert(whole) }
-            if title.split(separator: " ").count > 1, let bare = Seal.Name(title, label: code) { names.insert(bare) }
+        for (slug, all) in scenarioNames(desk) where !check.has(slug) {
+            for (name, short) in all.replacements { if let one = Seal.Name(name, label: short) { names.insert(one) } }
         }
-        var read: Set<String> = []
-        for tab in desk.allTabs {
-            guard let challenge = tab.challenge, !check.has(challenge.slug), read.insert(challenge.slug).inserted else { continue }
-            for one in challenge.scenarios { add(one.name, code: one.code) }
-        }
-        for world in desk.dossier.worlds where !check.has(world.slug) {
-            for scene in world.scenes { add(scene.name, code: scene.name.components(separatedBy: " - ")[0]) }
-        }
-        for one in desk.workbench.contents.scenarios where !check.has(one.ref.challenge) { add(one.title, code: one.ref.code) }
         return Array(names)
     }
 

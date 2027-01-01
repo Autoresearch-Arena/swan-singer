@@ -123,9 +123,9 @@ extension AssistantDesk {
     /// in a tab found so; see `reader`. Nil when the call names neither, or nothing open has it.
     func known(_ call: ToolCall, _ desk: Desk) throws -> ArenaModel? {
         let all = [current(call, desk)].compactMap(\.self) + desk.agents.list + desk.tabs.list
-        if let name = call.objective.map({ ShortCode.of($0.lowercased()).lowercased() }) {
-            func has(_ tab: ArenaModel) -> Bool { tab.challenge?.scenarios.contains { [$0.code.lowercased(), $0.name.lowercased(), $0.id.lowercased()].contains(name) } == true }
-            return try only(all.filter(has), call, desk, "scenario called \(name)")
+        if let name = call.objective {
+            func has(_ tab: ArenaModel) -> Bool { tab.challenge?.scenario(called: name) != nil }
+            return try only(all.filter(has), call, desk, "scenario called \(ShortCode.of(name))")
         }
         guard let id = call.text("attemptId")?.trimmingCharacters(in: .whitespacesAndNewlines) else { return nil }
         return all.first { $0.attempts.contains { $0.id == id } }

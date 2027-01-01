@@ -14,7 +14,7 @@ extension AssistantTools {
 
     private static func scenario(_ about: String) -> [AssistantTool.Input] {
         [.init(name: "challenge", kind: .text, about: "Only this challenge, by its short name."),
-         .init(name: "objective", kind: .text, about: "\(about) By code, or as challenge/code where two challenges have that code.")]
+         .init(name: "objective", kind: .text, about: "\(about) By code or name, or as challenge/code where two challenges have that code.")]
     }
 
     static let workbench: [AssistantTool] = [

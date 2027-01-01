@@ -57,6 +57,8 @@ public struct Challenge: Decodable, Sendable {
         public var message: Field?
         /// The Arena judges a run here by itself, so there is nothing to submit.
         public var judgesItself: Bool?
+        /// Marks of the Arena's own id and title, where those stay on the page. See ScenarioNames.
+        public var also: [UInt32]?
         /// Every marker once, with what it stands for.
         public var marks: [Marker] { Marker.all(markers, said: said ?? []) }
     }

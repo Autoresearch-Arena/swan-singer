@@ -2,6 +2,7 @@
 //         Scenarios that OpenCode may read in full, by Claude Opus 5.6 Low, on behalf of Mark Barney (31-December-2026)
 //         A list of its own for Claude Code, by Claude Mythos 5.2 High, on behalf of Mark Barney (31-December-2026)
 //         No challenge is sealed by its name any more, by Claude Sonnet 5.6, on behalf of Mark Barney (1-January-2027)
+//         A mark that recognises a long name, by Claude Opus 5.6 Low, on behalf of Mark Barney (1-January-2027)
 // Date: 31-December-2026, changed 1-January-2027
 // PURPOSE: Which challenges are sealed for assistants, and what stands in an answer in place of their words. A challenge is
 //          sealed only when the owner put its short name in the list kept in the app's settings ("sealedChallenges"), which
@@ -65,11 +66,9 @@ public enum Seal {
     /// A number from 1000 to 9999 that is the same for the same key on every Mac and after every start. Swift's own hash
     /// is drawn anew at each start, so this is FNV-1a, a short public recipe that needs no table to be kept. Two keys can
     /// get the same number; a label only has to say nothing, not to be the only one.
-    public static func number(of key: String) -> Int {
-        var hash: UInt32 = 2_166_136_261
-        for byte in key.lowercased().utf8 { hash = (hash ^ UInt32(byte)) &* 16_777_619 }
-        return Int(hash % 9000) + 1000
-    }
+    public static func number(of key: String) -> Int { Int(mark(of: key.lowercased()) % 9000) + 1000 }
+    /// The whole of that number, by which a name can be recognised without being kept. `mark` in arena-page.js makes the same.
+    static func mark(of text: String) -> UInt32 { text.utf8.reduce(2_166_136_261) { ($0 ^ UInt32($1)) &* 16_777_619 } }
 
     /// What stands in place of a sealed name, such as "sparkles 4312".
     public static func label(for key: String) -> String { "sparkles \(number(of: key))" }

@@ -125,14 +125,16 @@ extension AssistantDesk {
             touch(model)
             // No run is lost with its tab. When it cannot be handed in, that is the reason not to close.
             await model.lookNow()
-            if model.isUnjudged, model.series?.isGoing != true, await !desk.runs.hasFailed(model), await (try? model.inLine { try await model.submitToJudge() }) ?? 0 > 0 { desk.followVerdict(of: model) }
+            let drops = call.flag("drop")
+            if !drops, model.isUnjudged, model.series?.isGoing != true, await !desk.runs.hasFailed(model), await (try? model.inLine { try await model.submitToJudge() }) ?? 0 > 0 { desk.followVerdict(of: model) }
             if !call.flag("discard"), let reason = await model.unsent() {
                 throw EngineError(message: "\(reason) Nothing was closed. Use discard if that may be lost.")
             }
+            let dropped = drops ? desk.runs.drop(model) : 0
             let title = model.title, number = number(of: model, desk), home = model.home ?? agents, moves = !model.isAgents && model !== desk.tabs.list.last
             home.drop(model.tab)
             let still = desk.runs.list.filter { $0.tab == model.tab && $0.waits }.words.map { "From it: \($0). The app follows those without it. " } ?? ""
-            return "Closed \(title), which was tab \(number). \(still)\(moves ? "The user's tabs after it have moved down by one number. " : "")arena_tabs lists those that are left."
+            return "Closed \(title), which was tab \(number). \(drops ? "\(dropped) without a verdict \(dropped == 1 ? "was" : "were") dropped. " : "")\(still)\(moves ? "The user's tabs after it have moved down by one number. " : "")arena_tabs lists those that are left."
         default: return nil
         }
     }
@@ -150,10 +152,9 @@ extension AssistantDesk {
     /// By code, name or id, as `find` does. When there is none it names the three codes that come closest and never the whole list,
     /// which can be very long.
     private func scenario(_ name: String, in challenge: Challenge) throws -> Challenge.Scenario {
-        let wanted = ShortCode.of(name.lowercased()).lowercased()   // the Arena's own key does too
-        if let found = challenge.scenarios.first(where: { [$0.code.lowercased(), $0.name.lowercased(), $0.id.lowercased()].contains(wanted) }) { return found }
-        let close = Self.near(wanted, among: challenge.scenarios.map(\.code))
-        throw EngineError(message: "\(challenge.name) has no scenario called \(name).\(close.isEmpty ? "" : " Closest by code: \(close.joined(separator: ", ")).") challenge_sheet lists them all.")
+        if let found = challenge.scenario(called: name) { return found }
+        let close = Self.near(ShortCode.of(name.lowercased()), among: challenge.scenarios.map(\.code))
+        throw EngineError(message: "\(challenge.name) has no scenario called \(ShortCode.of(name)).\(close.isEmpty ? "" : " Closest by code: \(close.joined(separator: ", ")).") challenge_sheet lists them all.")
     }
 
     /// At most three of the names, those nearest to what was asked for: one that begins the same first, then one that holds it,

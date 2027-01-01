@@ -24,6 +24,7 @@ extension AssistantTools {
             .init(name: "keep", kind: .flag, about: "True only when the user asked to keep it open: then it does not close by itself. False lets go of that.")], changes: true, reads: false),
         AssistantTool(name: "close_tab", title: "Close tab", about: "Closes a tab. The labels of the others stay as they are. Do it once you have read how its runs ended. A run in it that is over is handed to the judge first, and one without a verdict is followed on. Refuses while it holds text that was not sent, or a model in it is still answering.", inputs: [
             .init(name: AssistantTool.slot, kind: .text, about: "Its label or name, or the number of one of the user's own.", required: true),
-            .init(name: "discard", kind: .flag, about: "True closes it all the same. Only when the user said so, or the text is your own.")], changes: true, reads: false),
+            .init(name: "discard", kind: .flag, about: "True closes it all the same. Only when the user said so, or the text is your own."),
+            .init(name: "drop", kind: .flag, about: "True also gives up its runs that have no verdict: they count as dropped, and the app stops trying. Only when the user said that they can no longer be submitted, such as at a closed scenario.")], changes: true, reads: false),
     ]
 }

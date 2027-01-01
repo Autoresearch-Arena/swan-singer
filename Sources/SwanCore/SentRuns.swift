@@ -1,5 +1,6 @@
 // Author: Claude Opus 5.6, on behalf of Mark Barney
 // Date: 1-January-2027
+//         Runs that were given up, by Claude Opus 5.6 Low, on behalf of Mark Barney (1-January-2027)
 // PURPOSE: Every run that was sent from the app, as it is kept in runs.json: from which tab, at which challenge and scenario, to
 //          which models, in which chat of the Arena's, when, and how far it is. It is written down the moment Send went in and
 //          changed at every step, so a restart, a page that is not loaded or a failure loses none. A run is only called submitted
@@ -27,6 +28,8 @@ public struct SentRun: Codable, Sendable, Equatable, Identifiable {
         case failed
         /// From long before this list was kept, and nothing says what became of it.
         case unknown
+        /// Given up, because somebody said so: nothing can be handed in any more, for example since the scenario is closed. No verdict.
+        case dropped
     }
     /// Why a run failed without a judge, with all that is known of it.
     public struct Failure: Codable, Sendable, Equatable {
@@ -90,9 +93,9 @@ public struct SentRun: Codable, Sendable, Equatable, Identifiable {
     }
 
     /// Nothing more will come of it.
-    public var isSettled: Bool { state == .judged || state == .failed }
+    public var isSettled: Bool { state == .judged || state == .failed || state == .dropped }
     /// Somebody is waiting for its verdict. Not for a chat that nobody has handed in.
-    public var waits: Bool { ![.judged, .failed, .open, .unknown].contains(state) }
+    public var waits: Bool { ![.judged, .failed, .open, .unknown, .dropped].contains(state) }
     /// How many attempts it makes.
     public var count: Int { max(1, models.count) }
     /// How many of those have their verdict. An attempt that is listed without one is not among them.
@@ -104,7 +107,7 @@ extension Array<SentRun> {
     /// Nil for none. A run with several models counts as that many.
     public var words: String? {
         guard !isEmpty else { return nil }
-        func left(_ states: SentRun.State...) -> Int { filter { states.contains($0.state) }.reduce(0) { $0 + Swift.max(0, $1.count - ($1.isSettled ? 0 : $1.decided)) } }
+        func left(_ states: SentRun.State...) -> Int { filter { states.contains($0.state) }.reduce(0) { $0 + Swift.max(0, $1.count - $1.decided) } }
         let all = reduce(0) { $0 + $1.count }, ends = flatMap(\.outcomes.values)
         var said: [String] = []
         func add(_ count: Int, _ word: String) { if count > 0 { said.append("\(count) \(word)") } }
@@ -118,6 +121,7 @@ extension Array<SentRun> {
         add(left(.submitted), "handed in, no verdict yet")
         add(left(.open), "an open chat that waits for submit")
         add(left(.unknown), "from before, of which nothing is known")
+        add(left(.dropped), "dropped without a verdict")
         let next = filter { $0.waits && $0.looks > 1 }.compactMap(\.next).filter { $0 > .now }.min()
         return "\(all) \(all == 1 ? "run" : "runs") sent: \(said.joined(separator: ", "))\(next.map { "; looked at again at \($0.formatted(date: .omitted, time: .shortened))" } ?? "")"
     }

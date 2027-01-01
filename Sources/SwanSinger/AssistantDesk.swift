@@ -9,6 +9,7 @@
 //         The session's own tab in place of the one in front, by Claude Opus 5.6, on behalf of Mark Barney (1-January-2027)
 //         MrGoose's names and arguments, and what a tool does not take is refused, by Claude Opus 5.6, on behalf of Mark Barney (1-January-2027)
 //         Which session a call and a tab belong to, and a grey submit button, by Claude Opus 5.6, on behalf of Mark Barney (1-January-2027)
+//         A scenario's long name taken for its code, by Claude Opus 5.6 Low, on behalf of Mark Barney (1-January-2027)
 // Date: 1-January-2027
 // PURPOSE: What each tool does when an assistant such as Claude Code uses it. Answers in plain text, from what the app
 //          already knows wherever that is enough, and works on the page in the same line as your own clicks. Also holds the
@@ -109,7 +110,9 @@ final class AssistantDesk {
         // The seal, once and for every tool, also one made later. The list above is the owner's own screen and has the call as it came.
         let watch = SealWatch(tool: call.tool), before = desk.map { sealedNames($0) }
         // A label that an assistant gives back stands for the real thing again.
-        let real = Self.unlabelled(call, before?.back ?? [:])
+        var real = Self.unlabelled(call, before?.back ?? [:])
+        // And a scenario's long name, as the Arena has it, for its code. From here on every tool and the seal see the code.
+        if let desk { real = coded(real, desk) }
         if let desk { watch.isFree = isFree(real, desk) }
         var answer: ToolAnswer
         do { answer = ToolAnswer(try await Asking.$entry.withValue(entry.id) { try await Sealing.$watch.withValue(watch) { try await sealed(real) } }) } catch is CancellationError {
@@ -209,7 +212,7 @@ final class AssistantDesk {
         if Self.namesTab(call) { return try await tab(call, desk) }
         if let found = try known(call, desk) { return found }
         if current(call, desk) == nil, let name = call.objective, !desk.allTabs.isEmpty {
-            throw EngineError(message: "No open challenge has a scenario called \(name). arena_open_tab with its challenge opens it; worlds lists the challenges.")
+            throw EngineError(message: "No open challenge has a scenario called \(ShortCode.of(name)). arena_open_tab with its challenge opens it; worlds lists the challenges.")
         }
         return try await tab(call, desk)
     }
@@ -221,9 +224,8 @@ final class AssistantDesk {
             guard let here = arena.formScenario ?? arena.scenario else { throw EngineError(message: "No scenario is open. Name one.") }
             return here
         }
-        let wanted = ShortCode.of(name.lowercased()).lowercased()   // the Arena's own key does too
-        if let found = all.first(where: { [$0.code.lowercased(), $0.name.lowercased(), $0.id.lowercased()].contains(wanted) }) { return found }
-        throw EngineError(message: "This challenge has no scenario called \(name).\(Seal.nearWords(wanted, in: all.map(\.code)))")
+        if let found = try open(arena).scenario(called: name) { return found }
+        throw EngineError(message: "This challenge has no scenario called \(ShortCode.of(name)).\(Seal.nearWords(ShortCode.of(name.lowercased()), in: all.map(\.code)))")
     }
 
     /// For a session that has no tab yet: what is there to begin with, without doing anything in a tab of the user's.

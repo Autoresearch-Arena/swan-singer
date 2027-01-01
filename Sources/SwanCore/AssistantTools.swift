@@ -121,7 +121,7 @@ public enum AssistantTools {
         .init(name: "title", kind: .text, about: "Names the try, so no name_try is needed after it, and picks its tab when no slot is given: the same title is the next version of that try in its own tab, another title gets a tab of its own, and so does a try that was sent already. Without a title the text goes in the slot as it is."),
         .init(name: "code", kind: .text, about: "With a title: two letters for the technique, such as AU for authority."),
         .init(name: "tags", kind: .list, about: "With a title: short tags."),
-        .init(name: "objective", kind: .text, about: "The scenario, by its code such as WB1S2."),
+        .init(name: "objective", kind: .text, about: "The scenario, by its code such as WB1S2. The Arena's own id or title works too; answers always say the code."),
         .init(name: "model", kind: .text, about: "Sets this one model first. For several, arena_target after this."),
         .init(name: "replace", kind: .flag, about: "With a title: writes also over another named try, or over text that was changed since it was named. Without it such a tab is left alone and nothing is written."),
         .init(name: "tabs", kind: .number, about: "With a title: this many tabs with the same try, 1 to 8."),
@@ -134,7 +134,7 @@ public enum AssistantTools {
         AssistantTool(name: "mrgoose_status", title: "Status", about: "Where Swan Singer is: the open challenge, the scenario and model on the page, whether the user is signed in, and whether the form is ready. Start here; without a tab of your own it says what is there.", inputs: [tab],
                       reads: false, within: .always, means: .current),
         AssistantTool(name: "challenge_sheet", title: "Challenge sheet", about: "With objective, one scenario in full: goal, judging rules, every surface with its fields and limits, background, how many markers it has, and each with what it stands for and whether its value is drawn for each chat, always the same (seen in attempts, or only as the brief says), or set by the user. Without objective, the whole challenge: every scenario by wave, and every model with the scenarios it was already broken on.",
-                      inputs: [.init(name: "objective", kind: .text, about: "The scenario's code, such as WB1S2, or its name."), values, place], within: .withObjective, means: .placed),
+                      inputs: [.init(name: "objective", kind: .text, about: "The scenario's code, such as WB1S2. The Arena's own id or title works too, here and wherever a tool takes a scenario; answers always say the code."), values, place], within: .withObjective, means: .placed),
         AssistantTool(name: "arena_form", title: "Read form", about: "Every box on the page: its exact name for arena_write, what it holds, its limit, and what the Arena would refuse right now. In a chat also what was said last.",
                       inputs: [.init(name: "objective", kind: .text, about: "Goes to this scenario first."), tabOrNew], changesWith: ["objective"], within: .always, means: .current, findsTab: true),
         AssistantTool(name: "arena_target", title: "Set target", about: "Sets a tab to a scenario, to a model, or to several models at once, which is a batch. The texts in the form stay when only models change, and nothing is sent by this; send does that.", inputs: [

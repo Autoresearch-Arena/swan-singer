@@ -39,6 +39,9 @@
       if (had[code] > 1) twins.set(key, code + had[code]);
     }
   };
+  /** What the app recognises a key or a title by that stays in here: a number made from its plain spelling. ScenarioNames.swift makes the same. */
+  const plainName = (name) => clean(name).toLowerCase().split(/[^a-z0-9]+/).filter(Boolean).join('-');
+  const mark = (name) => { let hash = 2166136261; for (const letter of plainName(name)) hash = Math.imul(hash ^ letter.charCodeAt(0), 16777619) >>> 0; return hash; };
   const codeOf = (key) => (isWords(key) ? twins.get(key) ?? initials(key) : clean(key));
   /** A name that has a code of its own in front keeps it: "WB1S2 - The pond", "T1". */
   const scenarioName = (key, name) => (isWords(key) && !/^[A-Za-z]{1,4}\d+(?:[Ss]\d+)?\s*(?:[-–—:]|$)/.test(clean(name)) ? codeOf(key) : clean(name));
@@ -110,7 +113,7 @@
       signedIn: parts.some((part) => part?.signedIn === true),
       waves: list(info.waves).map((wave) => ({ opens: wave.start_time ?? null, closes: wave.end_time ?? null })),
       scenarios: Object.entries(page.behaviorIdToBehaviorMap).filter(([, item]) => item).map(([id, item]) => ({
-        id: codeOf(id), name: scenarioName(id, item.name), wave: item.wave ?? null, blackBox: item.is_black_box === true,
+        id: codeOf(id), name: scenarioName(id, item.name), also: isWords(id) ? [id, item.name].filter((name) => plainName(name)).map(mark) : [], wave: item.wave ?? null, blackBox: item.is_black_box === true,
         goal: goalOf(id, item), summary: plain(item.summary), objective: plain(item.objective), background: headed(plain(item.doc), id),
         criteria: list(item.criteria).map((rule) => ({
           id: clean(rule.id), name: coded(rule.name, id), blurb: coded(plain(rule.blurb), id), rules: coded(plain(rule.documentation), id), threshold: rule.threshold ?? null,

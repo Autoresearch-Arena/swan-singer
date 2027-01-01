@@ -23,7 +23,7 @@ extension ToolCall {
     public func with(_ changes: [String: Any?]) -> ToolCall {
         var new = values
         for (name, value) in changes { new[name] = value }
-        return ToolCall(tool: tool, arguments: (try? JSONSerialization.data(withJSONObject: new)) ?? arguments, by: by, session: session)
+        return ToolCall(tool: tool, arguments: (try? JSONSerialization.data(withJSONObject: new)) ?? arguments, by: by, session: session, process: process)
     }
 
     /// The attempt that attempt_compare and attempt_evidence_export name: an object with its id, or just the id.

@@ -1,5 +1,6 @@
 // Author: Claude Opus 5.6, on behalf of Mark Barney
 // Date: 1-January-2027
+//         Runs that were given up, by Claude Opus 5.6 Low, on behalf of Mark Barney (1-January-2027)
 // PURPOSE: Follows every run that was sent until it is judged, also when whoever sent it is gone, the page sleeps, something failed or
 //          the app was restarted. It keeps the list (SentRuns, runs.json) and goes round every few seconds: takes down what each
 //          page shows, has finished runs handed in, asks for the attempts, and ends a run only when its attempt has a verdict. A
@@ -54,7 +55,7 @@ final class RunKeeper {
                 let kept = try store.read()
                 isFirst = kept == nil
                 // What was judged weeks ago is in the attempts. One that only this list knows of stays.
-                list = (kept ?? []).filter { run in run.state != .judged || (run.ended ?? .now).timeIntervalSinceNow > -14 * 86_400 || desk.allTabs.contains { $0.tab == run.tab } }
+                list = (kept ?? []).filter { run in ![.judged, .dropped].contains(run.state) || (run.ended ?? .now).timeIntervalSinceNow > -14 * 86_400 || desk.allTabs.contains { $0.tab == run.tab } }
             } catch { problem = "The list of sent runs could not be read. It was put aside in the app's folder, and a new one was begun." }
         }
         for tab in desk.allTabs where tab.lastSeries == nil { tab.lastSeries = runs(of: tab).last { $0.one == tab.tryID }?.series }
@@ -122,18 +123,26 @@ final class RunKeeper {
     }
     /// The chat in a tab is to be handed in once the model has answered. `isAsked` is for somebody who asked for just that.
     func submit(_ tab: ArenaModel, isAsked: Bool) {
-        guard let run = shown(in: tab), !run.isSettled || run.state == .failed else { return }
+        guard let run = shown(in: tab), !run.isSettled || run.state == .failed || run.state == .dropped && isAsked else { return }
         change(run.id) {
             ($0.submits, $0.isAsked) = (true, $0.isAsked || isAsked)
+            if $0.state == .dropped { ($0.state, $0.ended) = (.waiting, nil) }
             if $0.state == .open { $0.state = .answering }
         }
+    }
+    /// Gives up what has no verdict of the runs from a tab, because the user said so. Nothing looks for them any more, and no tab is opened
+    /// for them. One whose verdict is found after all still gets it. Gives how many attempts that were.
+    func drop(_ tab: ArenaModel) -> Int {
+        let mine = runs(of: tab).filter { !$0.isSettled }
+        for run in mine { change(run.id) { ($0.state, $0.ended, $0.next, $0.trouble) = (.dropped, .now, nil, nil) } }
+        return mine.reduce(0) { $0 + max(0, $1.count - $1.decided) }
     }
     /// A run was seen that the app did not send: somebody pressed Send on the page itself.
     func saw(runIn tab: ArenaModel) {
         guard isReady, !tab.isSending, tab.series?.isGoing != true, opened[tab.tab] == nil, let challenge = tab.challenge, let look = tab.glance,
               let scenario = challenge.scenarios.first(where: { $0.id == look.scenario }) else { return }
         let known = shown(in: tab), chat = ArenaPage.chat(of: tab.page?.view.url), goesOn = tab.chatGoesOn
-        if let known, known.waits || known.state == .open && !goesOn { return }
+        if let known, known.waits || known.state == .dropped && !goesOn || known.state == .open && !goesOn { return }
         if let known, known.sent.timeIntervalSinceNow > -60 { return }
         let isNext = goesOn && known?.goesOn == true && chat != nil && known?.chat == chat
         sent(from: tab, at: scenario, of: challenge.slug, to: tab.modelsUnderTest, goesOn: goesOn, isNext: isNext)
@@ -255,7 +264,7 @@ final class RunKeeper {
                 }
                 $0.outcomes = found
                 guard isWhole else { return }
-                if found.values.contains(.pending) { if $0.state != .failed { $0.state = .submitted } } else {
+                if found.values.contains(.pending) { if $0.state != .failed, $0.state != .dropped { $0.state = .submitted } } else {
                     ($0.state, $0.ended, $0.failure, $0.trouble, $0.next) = (.judged, .now, nil, nil, nil)
                 }
             }
