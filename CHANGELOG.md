@@ -6,6 +6,26 @@ SRP/DRY check: Pass - the only file of its kind here.
 -->
 # Changelog
 
+## Not yet in a download - 1-January-2027, evening (Claude Opus 5.6, on behalf of Mark Barney)
+
+- Changed: the assistants' tools have MrGoose's names and take its inputs wherever both apps have a tool for the same job. A call written for MrGoose works here as it is. What Swan Singer can do beyond that is an extra input. The earlier names are gone; whoever uses one is told the new one.
+  - status is mrgoose_status, challenge and scenario are challenge_sheet, form is arena_form, write is arena_write, go_to and set_models are arena_target, tabs is arena_tabs, new_tab is arena_open_tab.
+  - results and steps are arena_response, attempts is attempt_list and attempt_get, compare is attempt_compare, save_evidence is attempt_evidence_export.
+  - tries is tries_history, mark is tries_mark, library is library_search, transforms and transform are text_transforms and text_transform, and world_open, world_read, world_click and world_save are env_open, env_read, env_click and env_save.
+  - On every tool the tab is slot and the scenario is objective, except in arena_target, where MrGoose itself says scenario. slot takes A3, T3 for the same tab, a tab's name, a number for one of yours, and new on the tools that write, aim or read the form.
+- All other tools stay as they were, send, submit and a batch included.
+- New: arena_write and spread take a title. The try then gets its name by itself, the same title is its next version, another named try or text that somebody changed is not written over without replace, and a try that was sent keeps its tab. They also take the texts surface by surface, your outside identity, and how many tabs should have the try. Without a title they work as before.
+- New: a tool that is told a scenario and no slot does not turn a tab away from other work. It opens another one.
+- New: arena_response gives a run that is over in full in one answer: what was sent, the reply, the judge's points and the agent's steps.
+- New: an input that a tool does not have is refused, with the right name. Until now it was ignored, and a send with a wrong word for the tab went to another tab.
+- Changed: untested takes your verdict on a try back. It was kept as a verdict of yours before, and hid a break the Arena had found. Without models, for a try with results on several, a verdict now stands on the try as a whole; the panel under Write shows it.
+- New: library_search also finds challenges, scenarios, models, submissions and research notes. library_read gives a checksum. Evidence can be saved for one attempt alone. env_open gives the saved notes, and can be told to make a fresh copy. env_save works without an open copy, and adds to the notes that are there.
+- The seal and the lock on a running series go by what each tool says of itself, no longer by lists of names.
+- Why: the owner wants one tool and not two. What is written for MrGoose has to work here.
+- Not built: the tools only MrGoose has. 13 of them it has retired itself, and those stay out.
+- Not tested. The tests still use the earlier names. Not tried on the real page.
+- Files: `AssistantNames`, `SurfaceContent`, `AssistantAim`, `AssistantWrite` and `AssistantResponse` are new, `AssistantToolsSteps` is gone. All `AssistantTools` files, all `Assistant` files of the app, `AssistantProtocol`, `Evidence`, `Tries`, `TriesModel`, `TryView`, `CompareModel`, `ExploreModel`, `Judging`, `Sending`, `ArenaTab`, `ArenaKeep`.
+
 ## Not yet in a download - 1-January-2027, later (Claude Opus 5.6, on behalf of Mark Barney)
 
 - New: a second window, Agents. Every tab an assistant opens is there, with a page of its own, and none of them is in your strip any more. It opens by itself on the main display when an assistant first needs it, remembers where you put it, never takes the keyboard and never comes to the front by itself. It may stand behind other windows. Agents' Window in the Arena menu (Control-Command-A) shows it, and a right-click on a tab moves it to your window or back.

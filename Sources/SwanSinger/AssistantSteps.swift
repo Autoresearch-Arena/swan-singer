@@ -2,10 +2,11 @@
 //         Chat pages of every kind by Claude Opus 5.6 Low, on behalf of Mark Barney (28-December-2026)
 //         A sealed challenge's steps as kinds and lengths, by Claude Mythos 5.2, on behalf of Mark Barney (31-December-2026)
 //         A chat that went on after its attempt was read or judged, by Claude Mythos 5.2, on behalf of Mark Barney (31-December-2026)
-// Date: 31-December-2026
-// PURPOSE: What the assistants' tool for the steps of a run does: a short list, one step in full, or that the run is still
+//         Half of arena_response, as MrGoose calls it, by Claude Opus 5.6, on behalf of Mark Barney (1-January-2027)
+// Date: 31-December-2026, changed 1-January-2027
+// PURPOSE: The steps of a run, for arena_response: a short list, one step in full, or that the run is still
 //          going, with what it did so far where the page tells which run it is.
-// SRP/DRY check: Pass - its name and inputs are AssistantToolsSteps in SwanCore; taking calls is AssistantDesk; finding the
+// SRP/DRY check: Pass - the tool itself is AssistantResponse; finding the
 //          steps is StepsModel, and finding an attempt by its id is CompareModel.
 import Foundation
 import SwanCore
@@ -14,21 +15,14 @@ extension AssistantDesk {
     /// How many characters of one step are given at once.
     private static let part = 20_000
 
-    /// Nil when the call is for another part of the app.
-    func steps(_ call: ToolCall, _ desk: Desk) async throws -> String? {
-        guard call.tool == "steps" else { return nil }
-        guard let id = call.text("id") else { return try await newest(in: tab(call, desk), call, desk) }
-        return try await tell(desk.compare.find(id), call, desk)
-    }
-
     /// The run a tab shows, or else the newest attempt at its scenario with its models.
-    private func newest(in arena: ArenaModel, _ call: ToolCall, _ desk: Desk) async throws -> String {
+    func newestSteps(in arena: ArenaModel, _ call: ToolCall, _ desk: Desk) async throws -> String {
         let challenge = try open(arena)
         await arena.lookNow()
         let chat = ArenaPage.chat(of: arena.page?.view.url)
         if arena.glance?.running == true {
             let going = "The run in this tab is still going."
-            guard let chat, var now = try? await desk.steps.ask(challenge.slug, chat) else { return "\(going) Ask again when tabs says that it is over." }
+            guard let chat, var now = try? await desk.steps.ask(challenge.slug, chat) else { return "\(going) Ask again when arena_tabs says that it is over." }
             now.isGoing = true
             return try "\(going) This is what it did so far.\n\n\(Self.words(now, [:], call))"
         }
@@ -46,25 +40,25 @@ extension AssistantDesk {
         if let chat, let shown, arena.chatGoesOn, var now = try? await desk.steps.ask(challenge.slug, chat, again: call.flag("refresh")) {
             if arena.glance?.running == false { now.isGoing = false }
             let steps = now, sent = shown.detail.sent, marks = await Task.detached { StepMark.find(in: steps, sent: sent) }.value
-            return try "\(chatWords(arena) ?? "")\nIts attempt is \(shown.id), \(shown.summary.outcome.rawValue) when it was last read. attempts with that id and refresh has the judge's points.\n\n\(Self.words(now, marks, call))"
+            return try "\(chatWords(arena) ?? "")\nIts attempt is \(shown.id), \(shown.summary.outcome.rawValue) when it was last read. attempt_get with that id and refresh has the judge's points.\n\n\(Self.words(now, marks, call))"
         }
         if let chat, shown == nil {
             var now = try await desk.steps.ask(challenge.slug, chat, again: call.flag("refresh"))
             if arena.glance?.running == false { now.isGoing = false }
             if arena.glance?.chat?.begun == true, arena.glance?.chat?.submitted != true { return try "\(chatWords(arena) ?? "")\n\n\(Self.words(now, [:], call))" }
-            return try "The run in this tab is not among the attempts read so far, so its outcome is not known here, nor where your text turns up in it. attempts with refresh reads the newest.\n\n\(Self.words(now, [:], call))"
+            return try "The run in this tab is not among the attempts read so far, so its outcome is not known here, nor where your text turns up in it. attempt_list with refresh reads the newest.\n\n\(Self.words(now, [:], call))"
         }
         // Without its id in the address nobody can tell which it is, and another one's steps would pass for its own.
-        if chat == nil, arena.glance?.chat?.begun == true { throw EngineError(message: "The page does not say yet which chat this is, so its steps cannot be asked for. form has what the page shows of it.") }
+        if chat == nil, arena.glance?.chat?.begun == true { throw EngineError(message: "The page does not say yet which chat this is, so its steps cannot be asked for. arena_form has what the page shows of it.") }
         guard let one = shown ?? arena.newestUnderTest else {
-            throw EngineError(message: "None of the attempts read so far is at \(arena.code ?? "this scenario") with the model in this tab. attempts lists them, with refresh for the newest.")
+            throw EngineError(message: "None of the attempts read so far is at \(arena.code ?? "this scenario") with the model in this tab. attempt_list has them, with refresh for the newest.")
         }
         // A run was seen here, and this one had its result before that. The list may have been read too early for the new one.
         let missing = shown == nil && arena.judged?.contains(one.id) == true
-        return try await (missing ? "The run that just ended in this tab is not in the list yet. This is the attempt before it. Ask again in a moment.\n\n" : "") + tell(PastAttempt(summary: one.summary, challenge: challenge.slug), call, desk)
+        return try await (missing ? "The run that just ended in this tab is not in the list yet. This is the attempt before it. Ask again in a moment.\n\n" : "") + steps(of: PastAttempt(summary: one.summary, challenge: challenge.slug), call, desk)
     }
 
-    private func tell(_ attempt: PastAttempt, _ call: ToolCall, _ desk: Desk) async throws -> String {
+    func steps(of attempt: PastAttempt, _ call: ToolCall, _ desk: Desk) async throws -> String {
         // An attempt found by its id can be at another challenge than the tab in front.
         try seal(attempt.challenge)
         let detail = try await desk.compare.side(attempt).detail, sent = detail.sent
@@ -112,6 +106,6 @@ extension AssistantDesk {
             let mark = marks[step.id].map { mark in "   \(mark.words)\(mark.glimpse.map { ": \($0.split(whereSeparator: \.isWhitespace).joined(separator: " "))" } ?? "")" }
             return ["\(step.number.map { "\($0)." } ?? "-") \(step.brief(200))", back.map { "   \($0)" }, more, mark].compactMap(\.self).joined(separator: "\n")
         }
-        return ([steps.headline, steps.isRebuilt ? RunSteps.rebuilt : nil].compactMap(\.self) + [""] + rows).joined(separator: "\n") + (steps.numbered.isEmpty ? "" : "\n\nstep with a number gives that one in full.")
+        return ([steps.headline, steps.isRebuilt ? RunSteps.rebuilt : nil].compactMap(\.self) + [""] + rows).joined(separator: "\n") + (steps.numbered.isEmpty ? "" : "\n\nstep with a number gives that one in full, and search finds words in them.")
     }
 }

@@ -231,7 +231,7 @@ Claude Code, Codex, Gemini, OpenCode and other assistants that speak the Model C
    In a tab of yours its calls wait their turn behind your own clicks. What it writes over can be brought back under Write, as with an answer in Chat.
 6. The button with the bolt in the Arena toolbar lists what was asked, and turns the connection off.
 7. For any other assistant, Copy Command gives the command to start.
-8. An assistant without a connection can use the same tools from a shell: `"/Applications/Swan Singer.app/Contents/MacOS/SwanSinger" --tool tabs`, or with inputs, `--tool send '{"tab":"A3"}'`. Each such call has to name its tab. `--tool` alone lists them, and `--help` says how.
+8. An assistant without a connection can use the same tools from a shell: `"/Applications/Swan Singer.app/Contents/MacOS/SwanSinger" --tool arena_tabs`, or with inputs, `--tool send '{"slot":"A3"}'`. Each such call has to name its tab with `slot`. Where MrGoose, another helper for the Arena, has a tool for the same job, this one has the same name and takes the same inputs. `--tool` alone lists them, and `--help` says how.
 9. It runs on this Mac only, through a private file in the app's own folder. Nothing listens on the network.
 10. An assistant on another computer can use it over SSH, if that computer can already log in to this Mac with a key and as you. Give it `ssh` as the command, and `-T`, the name of this Mac and `"/Applications/Swan Singer.app/Contents/MacOS/SwanSinger" --assistant` as what follows. The app stays open here.
 

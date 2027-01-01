@@ -1,6 +1,7 @@
 // Author: Claude Opus 5.6 Low, on behalf of Mark Barney
 //         Reading marks nothing unless mark_read is given, by Claude Mythos 5.2, on behalf of Mark Barney (31-December-2026)
-// Date: 27-December-2026, changed 31-December-2026
+//         objective for the scenario, as in MrGoose, by Claude Opus 5.6, on behalf of Mark Barney
+// Date: 27-December-2026, changed 1-January-2027
 // PURPOSE: The assistants' tools for the library's workbench: what the user sent, sorted into submissions, filing them under
 //          techniques, the map, and the user's research notes. Names, descriptions and inputs. With these Claude Code or
 //          OpenCode can be the librarian from its own side, also for hundreds of submissions.
@@ -13,7 +14,7 @@ extension AssistantTools {
 
     private static func scenario(_ about: String) -> [AssistantTool.Input] {
         [.init(name: "challenge", kind: .text, about: "Only this challenge, by its short name."),
-         .init(name: "scenario", kind: .text, about: "\(about) By code, or as challenge/code where two challenges have that code.")]
+         .init(name: "objective", kind: .text, about: "\(about) By code, or as challenge/code where two challenges have that code.")]
     }
 
     static let workbench: [AssistantTool] = [
@@ -31,7 +32,7 @@ extension AssistantTools {
         AssistantTool(name: "submissions_file", title: "File submissions", about: "Says which techniques submissions use, for as many as you like in one call. All of it is checked first, and one wrong id stops everything. What the user decided always stays; the answer says what was kept and why. The user sees each call and can take it back.", inputs: [
             .init(name: "filings", kind: .items([
                 .init(name: "ids", kind: .list, about: "Submissions. A series id stands for all its versions. The path of a research note is fine too.", required: true),
-                .init(name: "technique", kind: .text, about: "Its id or name, from library with kind technique. A main one, unless a finer one beneath it plainly says it better.", required: true),
+                .init(name: "technique", kind: .text, about: "Its id or name, from library_search with collection techniques. A main one, unless a finer one beneath it plainly says it better.", required: true),
                 .init(name: "sure", kind: .share, about: "How sure you are, from 0 to 1. \(LibrarianQuestion.sure) or more only when the text plainly does it.", required: true),
                 .init(name: "why", kind: .text, about: "One sentence for the user.", required: true),
                 .init(name: "as", kind: .text, about: "filed, suggested, or refused when it does not belong there. Left out: filed from \(LibrarianQuestion.sure) on, and suggested below."),
@@ -40,7 +41,7 @@ extension AssistantTools {
                 .init(name: "name", kind: .text, about: "Short. One that submissions lists as proposed, when that fits.", required: true), .init(name: "about", kind: .text, about: "What it is, in a sentence.", required: true),
                 .init(name: "ids", kind: .list, about: "The submissions it was seen in.", required: true), .init(name: "made_of", kind: .list, about: "Ids of the techniques it is made of, if it is."),
             ]), about: "New names for what fits no technique. The user accepts or drops them."),
-            .init(name: "nothing_fits", kind: .list, about: "Ids you could not place. They stay unsorted and come after the unread ones from then on.")], changes: true),
+            .init(name: "nothing_fits", kind: .list, about: "Ids you could not place. They stay unsorted and come after the unread ones from then on.")], changes: true, reads: false),
         AssistantTool(name: "map", title: "Map", about: "Main techniques and the finer ones used beneath them against surfaces, as a table: how many submissions and attempts, how many broke, and what was never tried.", inputs: scenario("Only this scenario.") + [
             .init(name: "world", kind: .text, about: "Only this world, such as WB1. Name the challenge too."), .init(name: "model", kind: .text, about: "Only attempts with this model."),
             .init(name: "every_surface", kind: .flag, about: "A column for every single surface, and not one for each kind.")]),

@@ -242,7 +242,7 @@ extension ArenaModel {
             said.append("holds text in \(count(text.filled)) from before, which goes back in the form by itself \(arrival.needsForm ? "once the page shows an empty form" : "when the tab is used")")
         }
         let left = keeping.waiting.filter { !$0.comesBack }.flatMap(\.filled)
-        if !left.isEmpty { said.append("keeps text of \(count(left)) that is not on the page; form shows what belongs to its scenario") }
+        if !left.isEmpty { said.append("keeps text of \(count(left)) that is not on the page; arena_form shows what belongs to its scenario") }
         return said.isEmpty ? nil : said.joined(separator: ", and ")
     }
 }

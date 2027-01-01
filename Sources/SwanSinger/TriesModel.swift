@@ -95,6 +95,8 @@ final class TriesModel {
     func tag(_ id: Try.ID, _ tags: [String]) throws { try change { try $0.change(id, tags: tags) } }
     /// Your own outcome, or nil to take it back.
     func mark(_ id: Try.ID, _ outcome: TryOutcome?, on models: [String]) throws { try change { try $0.mark(id, outcome, on: models) } }
+    /// The same for the try as a whole, when nobody said which models.
+    func mark(_ id: Try.ID, whole outcome: TryOutcome?) throws { try change { try $0.mark(id, whole: outcome) } }
     func delete(_ id: Try.ID) throws {
         try change { try $0.remove(id) }
         for tab in desk?.allTabs ?? [] where tab.tryID == id { hold(nil, in: tab) }

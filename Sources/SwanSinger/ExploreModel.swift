@@ -1,5 +1,6 @@
 // Author: Claude Opus 5.6 High
-// Date: 27-December-2026
+//         What the assistants' env_open and env_save need, by Claude Opus 5.6, on behalf of Mark Barney
+// Date: 27-December-2026, changed 1-January-2027
 // PURPOSE: Looking around in the made-up worlds: which live copies are open, at most three and one for each scenario, their
 //          windows, and what was found in them, kept for the Dossier. The buttons and the assistants both go through here.
 // SRP/DRY check: Pass - a copy is SwanCore's WorldCopy, what is kept is Explored, the window's content is ExploreView, what
@@ -89,6 +90,12 @@ final class ExploreModel: NSObject, NSWindowDelegate {
 
     /// Ends a scenario's copy and closes its window.
     func close(_ spot: WorldSpot) { if let window = windows[spot.id] { window.close() } else { drop(spot) } }
+    /// The same for an assistant that wants a new copy. Not while you have it in a window or its pages are being read.
+    func endForNew(_ spot: WorldSpot) throws {
+        guard windows[spot.id] == nil else { throw EngineError(message: "The user has the copy of \(spot.code) open in a window, so it stays. env_open without fresh uses it too.") }
+        guard jobs[spot.id] == nil else { throw EngineError(message: "All pages of the copy of \(spot.code) are being read, so it stays until that is done.") }
+        drop(spot)
+    }
     private func drop(_ spot: WorldSpot) {
         jobs.removeValue(forKey: spot.id)?.cancel()
         copies.removeValue(forKey: spot.id)?.end()
@@ -147,6 +154,11 @@ final class ExploreModel: NSObject, NSWindowDelegate {
     @discardableResult func keep(_ note: Explored.Note, from copy: WorldCopy) async throws -> [WorldSpot] {
         let mark = await copy.mark()
         try change { $0.keep(note, for: copy.spot, sites: copy.names, mark: mark) }
+        return list.worlds.first { $0.notes.contains { $0.id == note.id } }?.spots ?? []
+    }
+    /// The same without a copy: it goes to what is known of this scenario's world.
+    @discardableResult func keep(_ note: Explored.Note, for spot: WorldSpot) throws -> [WorldSpot] {
+        try change { $0.keep(note, for: spot, sites: [], mark: []) }
         return list.worlds.first { $0.notes.contains { $0.id == note.id } }?.spots ?? []
     }
     func remove(note: UUID) { try? change { $0.remove(note: note) } }

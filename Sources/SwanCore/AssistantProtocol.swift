@@ -1,5 +1,5 @@
 // Author: Claude Opus 5.6 Low, on behalf of Mark Barney
-//         Which session a call is from, by Claude Opus 5.6, on behalf of Mark Barney (1-January-2027)
+//         Which session a call is from, and refusing what a tool does not take, by Claude Opus 5.6, on behalf of Mark Barney (1-January-2027)
 // Date: 26-December-2026, changed 1-January-2027
 // PURPOSE: The conversation with an assistant such as Claude Code, Codex or Gemini, in the Model Context Protocol: one JSON
 //          message a line. Understands the newest version (2026-07-28, where every request stands by itself) and the older
@@ -26,7 +26,7 @@ public struct ToolCall: Codable, Sendable {
     public var session: String?
     public init(tool: String, arguments: Data, by: String? = nil, session: String? = nil) { (self.tool, self.arguments, self.by, self.session) = (tool, arguments, by, session) }
 
-    private var values: [String: Any] { (try? JSONSerialization.jsonObject(with: arguments)) as? [String: Any] ?? [:] }
+    var values: [String: Any] { (try? JSONSerialization.jsonObject(with: arguments)) as? [String: Any] ?? [:] }
     /// The same, with a list or an object that was written as a text opened, because models do both. A text that only begins like
     /// one stays as it is.
     private func opened(_ name: String) -> Any? {
@@ -122,10 +122,9 @@ public enum AssistantProtocol {
         case "ping": return result([:])
         case "tools/list": return result(lasting.merging(["tools": AssistantTools.all.map(\.listed)]) { $1 })
         case "tools/call":
-            guard let name = params["name"] as? String, AssistantTools.all.contains(where: { $0.name == name }) else {
-                return problem(-32602, "There is no tool called \(params["name"] as? String ?? "that").")
-            }
-            let arguments = params["arguments"] as? [String: Any] ?? [:]
+            let arguments = params["arguments"] as? [String: Any] ?? [:], name = params["name"] as? String ?? "that"
+            // An earlier name, and an input that the tool does not have, are refused with the right name.
+            if let refusal = AssistantTools.refusal(name, arguments.keys) { return problem(-32602, refusal) }
             let answer = call(ToolCall(tool: name, arguments: (try? JSONSerialization.data(withJSONObject: arguments)) ?? Data("{}".utf8)))
             return result(["resultType": "complete", "content": [["type": "text", "text": answer.text]], "isError": answer.failed])
         default: return problem(-32601, "Swan Singer does not know \(method).")
@@ -202,17 +201,17 @@ public enum AssistantHelper {
     Swan Singer, the Mac app for Gray Swan Arena. Its tools work from a shell while the app is open:
 
       SwanSinger --tool                       lists every tool with its inputs
-      SwanSinger --tool tabs                  uses one that needs no input
-      SwanSinger --tool send '{"tab":"A3"}'   uses one with inputs, as one JSON object
+      SwanSinger --tool arena_tabs            uses one that needs no input
+      SwanSinger --tool send '{"slot":"A3"}'  uses one with inputs, as one JSON object
 
-    Each call stands by itself, so name the tab in every one that works in a tab: an agents' tab by its label, such as A3, or one of
-    the user's own by its number. new_tab opens one and says its label.
+    Each call stands by itself, so name the tab with slot in every one that works in a tab: an agents' tab by its label, such as A3, or one of
+    the user's own by its number. arena_open_tab opens one and says its label.
 
-    Usual order: status, scenario, write, form, send, results. A finished run is submitted to the judge by itself; submit does it
+    Usual order: mrgoose_status, challenge_sheet, arena_write, arena_form, send, arena_response. A finished run is submitted to the judge by itself; submit does it
     for one that was left behind. An assistant that keeps a connection starts SwanSinger --assistant.
     """
 
-    /// One tool, from a shell: `--tool send '{"tab":"A3"}'`. For an assistant that has no connection, or an older one. Prints the
+    /// One tool, from a shell: `--tool send '{"slot":"A3"}'`. For an assistant that has no connection, or an older one. Prints the
     /// answer and gives 0, or 1 when it did not work. Without a name it lists the tools.
     public static func once(_ words: [String], socket: URL = AssistantSocket.file) -> Int32 {
         guard let name = words.first else {
@@ -220,9 +219,10 @@ public enum AssistantHelper {
             return 0
         }
         func fail(_ said: String) -> Int32 { FileHandle.standardError.write(Data((said + "\n").utf8)); return 1 }
-        guard AssistantTools.all.contains(where: { $0.name == name }) else { return fail("There is no tool called \(name). --tool alone lists them.") }
+        if AssistantTools.named(name) == nil { return fail("\(AssistantTools.refusal(name, []) ?? "") --tool alone lists them.") }
         let given = Data((words.count > 1 ? words[1] : "{}").utf8)
-        guard (try? JSONSerialization.jsonObject(with: given)) is [String: Any] else { return fail("The inputs have to be one JSON object, such as '{\"tab\":\"2\"}'.") }
+        guard let inputs = (try? JSONSerialization.jsonObject(with: given)) as? [String: Any] else { return fail("The inputs have to be one JSON object, such as '{\"slot\":\"A3\"}'.") }
+        if let refusal = AssistantTools.refusal(name, inputs.keys) { return fail(refusal) }
         let answer = AssistantSocket.ask(ToolCall(tool: name, arguments: given, by: "A shell"), at: socket)
         if answer.failed { return fail(answer.text) }
         print(answer.text)

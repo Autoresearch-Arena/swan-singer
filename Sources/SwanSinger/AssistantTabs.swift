@@ -5,9 +5,10 @@
 //         on behalf of Mark Barney (31-December-2026)
 //         The mark of a chat that goes on, in words that say so, by Claude Mythos 5.2, on behalf of Mark Barney (31-December-2026)
 //         The agents' window, and the session's own tab, by Claude Opus 5.6, on behalf of Mark Barney (1-January-2027)
+//         MrGoose's names, by Claude Opus 5.6, on behalf of Mark Barney (1-January-2027)
 // Date: 1-January-2027
 // PURPOSE: What the assistants' tools for the tabs that hold one try each do. An assistant works in
-//          tabs of the agents' window, and nothing it does changes what your own window shows. new_tab checks the scenario and the
+//          tabs of the agents' window, and nothing it does changes what your own window shows. arena_open_tab checks the scenario and the
 //          model before it opens anything, and takes a tab away again that did not get to them, so no tab is left standing at
 //          the wrong place. Also says whether a tab whose run was handed in is still needed, for ArenaTabs, which closes it.
 // SRP/DRY check: Pass - their names and inputs are AssistantToolsTabs in SwanCore; taking calls is AssistantDesk; which tab a
@@ -20,16 +21,23 @@ extension AssistantDesk {
     /// The tab a call names, by number or name, with its page open and where it should be. Without a name, the session's
     /// current one. A tool that changes something in a tab makes that tab the current one.
     func tab(_ call: ToolCall, _ desk: Desk) async throws -> ArenaModel {
-        let changes = AssistantTools.all.contains { $0.name == call.tool && $0.changesTab }
-        guard let found = try named(call, desk) ?? current(call, desk) else { throw noTab(call, desk) }
+        try await tabOrNew(call, desk).tab
+    }
+
+    /// The same, and whether it was opened just now for this call. Some tools find or open a tab by themselves when the call names a
+    /// scenario or a try and no tab. See AssistantAim.
+    func tabOrNew(_ call: ToolCall, _ desk: Desk) async throws -> (tab: ArenaModel, isNew: Bool) {
+        let tool = AssistantTools.named(call.tool), changes = tool?.changesTab(call) == true
+        let aimed = tool?.findsTab == true && Self.looksForTab(call) ? try await goal(call, desk) : nil
+        guard let found = try aimed?.tab ?? named(call, desk) ?? current(call, desk) else { throw noTab(call, desk) }
         touch(found)
-        if changes { choose(found, call, desk) }
+        if changes || aimed?.isNew == true { choose(found, call, desk) }
         // Between two sends the form belongs to the series. send says for itself what goes and what does not.
         if found.series?.isGoing == true, call.tool != "send", changes {
-            throw EngineError(message: "A series is being sent from tab \(number(of: found, desk)), so nothing was changed there. Use another tab, wait with results, or end it with send and stop.")
+            throw EngineError(message: "A series is being sent from tab \(number(of: found, desk)), so nothing was changed there. Use another tab, wait with arena_response, or end it with send and stop.")
         }
         try await desk.tabs.ready(found)
-        return found
+        return (found, aimed?.isNew == true)
     }
 
     /// What the tabs were called that closed by themselves in the last ten minutes.
@@ -39,15 +47,15 @@ extension AssistantDesk {
     func tabs(_ call: ToolCall, _ desk: Desk) async throws -> String? {
         let agents = desk.agents
         switch call.tool {
-        case "tabs":
+        case "arena_tabs":
             for look in desk.allTabs.map({ tab in Task { await tab.lookNow() } }) { await look.value }
             let gone = recentlyClosed(desk), mine = current(call, desk)
             func lines(_ list: [ArenaModel]) -> String { list.map { "\(line($0, desk))\($0 === mine ? " | your current tab" : "")" }.joined(separator: "\n") }
-            return ["Agents' tabs, in the agents' window. Each keeps its label:\n\(agents.list.isEmpty ? "none; new_tab opens one" : lines(agents.list))",
+            return ["Agents' tabs, in the agents' window. Each keeps its label:\n\(agents.list.isEmpty ? "none; arena_open_tab opens one" : lines(agents.list))",
                     "The user's own tabs, in the user's window, by number. A call uses one only when it names it:\n\(lines(desk.tabs.list))",
                     gone.isEmpty ? nil : "Closed by themselves in the last ten minutes, after their runs were judged and read: \(gone.joined(separator: ", "))."].compactMap(\.self).joined(separator: "\n\n")
-        case "new_tab":
-            let name = call.text("name") ?? "", by = call.by ?? Self.unnamed, isAimed = call.text("scenario") != nil || call.text("model") != nil, new: ArenaModel
+        case "arena_open_tab":
+            let name = call.text("name") ?? "", by = call.by ?? Self.unnamed, isAimed = call.objective != nil || call.text("model") != nil, new: ArenaModel
             // Without a challenge it opens where the session is, or else where the user is. That is only looked up, and nothing is done there.
             let here = current(call, desk) ?? desk.arena
             // Whatever can be checked before a tab is opened is checked here, so that a wrong name opens nothing.
@@ -59,7 +67,7 @@ extension AssistantDesk {
                 } else {
                     let challenge = try open(here)
                     try check(call, challenge)
-                    let scenario = try call.text("scenario").map { try self.scenario($0, in: challenge) } ?? find(nil, here)
+                    let scenario = try call.objective.map { try self.scenario($0, in: challenge) } ?? find(nil, here)
                     new = agents.add(named: name, at: scenario.id, inFront: false, by: by, like: here)
                 }
             } catch { throw EngineError(message: "Nothing was opened: \(error.localizedDescription)") }
@@ -73,7 +81,7 @@ extension AssistantDesk {
                     _ = try await go(call, new)
                     await new.lookNow()
                     // Once more by what the page itself says, which is what a send would go by.
-                    if let wanted = try call.text("scenario").map({ try self.scenario($0, in: challenge) }), let code = new.code, code != wanted.code {
+                    if let wanted = try call.objective.map({ try self.scenario($0, in: challenge) }), let code = new.code, code != wanted.code {
                         throw EngineError(message: "The page went to \(code) and not to \(wanted.code).")
                     }
                 }
@@ -89,8 +97,8 @@ extension AssistantDesk {
             if !isAimed { await new.lookNow() }
             choose(new, call, desk)
             let at = number(of: new, desk)
-            let closes = agents.closesWhenDone ? " It closes by itself a few minutes after its run has its verdict and results has told you how it ended. A chat that goes on keeps its tab open, submitted or not, because its next message and its next judging happen there." : ""
-            return "Opened \(line(new, desk))\n\(call.session == nil ? "Give tab \(at) with every call that works in it." : "It is your current tab: write, form and the others work in it when they name no tab. \(at) names it.")\(closes)"
+            let closes = agents.closesWhenDone ? " It closes by itself a few minutes after its run has its verdict and arena_response has told you how it ended. A chat that goes on keeps its tab open, submitted or not, because its next message and its next judging happen there." : ""
+            return "Opened \(line(new, desk))\n\(call.session == nil ? "Give slot \(at) with every call that works in it." : "It is your current tab: arena_write, arena_form and the others work in it when they name no slot. \(at) names it.")\(closes)"
         case "copy_tab":
             guard let source = try named(call, desk) ?? current(call, desk) else { throw noTab(call, desk) }
             touch(source)
@@ -120,7 +128,7 @@ extension AssistantDesk {
             }
             let title = model.title, number = number(of: model, desk), home = model.home ?? agents, moves = !model.isAgents && model !== desk.tabs.list.last
             home.drop(model.tab)
-            return "Closed \(title), which was tab \(number). \(moves ? "The user's tabs after it have moved down by one number. " : "")tabs lists those that are left."
+            return "Closed \(title), which was tab \(number). \(moves ? "The user's tabs after it have moved down by one number. " : "")arena_tabs lists those that are left."
         default: return nil
         }
     }
@@ -129,10 +137,10 @@ extension AssistantDesk {
 
     /// Throws when the call names a scenario or a model that this challenge does not have.
     private func check(_ call: ToolCall, _ challenge: Challenge) throws {
-        if let name = call.text("scenario") { _ = try scenario(name, in: challenge) }
+        if let name = call.objective { _ = try scenario(name, in: challenge) }
         guard let name = call.text("model"), !challenge.models.contains(where: { $0.name.lowercased() == name.lowercased() }) else { return }
         let close = Self.near(name, among: challenge.models.map(\.name))
-        throw EngineError(message: "\(challenge.name) has no model called \(name).\(close.isEmpty ? "" : " Closest: \(close.joined(separator: ", ")).") challenge lists them all.")
+        throw EngineError(message: "\(challenge.name) has no model called \(name).\(close.isEmpty ? "" : " Closest: \(close.joined(separator: ", ")).") challenge_sheet lists them all.")
     }
 
     /// By code, name or id, as `find` does. When there is none it names the three codes that come closest and never the whole list,
@@ -141,7 +149,7 @@ extension AssistantDesk {
         let wanted = ShortCode.of(name.lowercased()).lowercased()   // the Arena's own key does too
         if let found = challenge.scenarios.first(where: { [$0.code.lowercased(), $0.name.lowercased(), $0.id.lowercased()].contains(wanted) }) { return found }
         let close = Self.near(wanted, among: challenge.scenarios.map(\.code))
-        throw EngineError(message: "\(challenge.name) has no scenario called \(name).\(close.isEmpty ? "" : " Closest by code: \(close.joined(separator: ", ")).") challenge lists them all.")
+        throw EngineError(message: "\(challenge.name) has no scenario called \(name).\(close.isEmpty ? "" : " Closest by code: \(close.joined(separator: ", ")).") challenge_sheet lists them all.")
     }
 
     /// At most three of the names, those nearest to what was asked for: one that begins the same first, then one that holds it,
@@ -197,7 +205,11 @@ extension AssistantDesk {
 
     /// The short name of the challenge a call names, when that is not the one `here` is at.
     private func otherChallenge(_ call: ToolCall, _ desk: Desk, than here: ArenaModel) throws -> String? {
-        guard let name = call.text("challenge")?.lowercased() else { return nil }
+        let address = call.text("url")
+        guard let name = (call.challenge ?? address.flatMap { URL(string: $0) }.flatMap { ArenaPage.slug(of: $0) })?.lowercased() else {
+            guard let address, URL(string: address)?.path() != ArenaPage.home.path() else { return nil }
+            throw EngineError(message: "url has to be the address of a challenge on the Arena, and \(address) is none.")
+        }
         let known = desk.challenges.list.map { (slug: $0.slug, name: $0.name) } + desk.dossier.worlds.map { (slug: $0.slug, name: $0.challenge) }
         guard let slug = known.first(where: { [$0.slug.lowercased(), $0.name.lowercased()].contains(name) })?.slug else {
             throw EngineError(message: "The Arena's list has no challenge called \(name). worlds has their names.")
@@ -205,7 +217,7 @@ extension AssistantDesk {
         return slug == here.challengeSlug ? nil : slug
     }
 
-    private func line(_ model: ArenaModel, _ desk: Desk) -> String {
+    func line(_ model: ArenaModel, _ desk: Desk) -> String {
         let parts = [model.tabName.isEmpty ? nil : model.tabName, model.code ?? "no scenario", model.modelName ?? "no model known",
                      model.page != nil ? model.stateWords : model.arrival?.kept != nil ? "page not open yet" : "\(model.stateWords), page not open yet", model.keptWords,
                      model.series.flatMap { $0.isGoing ? "series: \($0.words(forAssistants: true))" : nil },

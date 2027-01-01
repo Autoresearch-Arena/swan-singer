@@ -11,9 +11,17 @@ import SwanCore
 extension AssistantDesk {
     /// Nil when the call is for another part of the app.
     func compare(_ call: ToolCall, _ desk: Desk) async throws -> String? {
-        guard ["compare", "save_evidence"].contains(call.tool) else { return nil }
-        guard let first = call.text("first"), let second = call.text("second") else { throw EngineError(message: "first and second are both needed: the ids of two attempts, from attempts.") }
-        guard first != second else { throw EngineError(message: "Both ids are the same attempt. Name two.") }
+        guard ["attempt_compare", "attempt_evidence_export"].contains(call.tool) else { return nil }
+        let baseline = try call.attempt("baseline")
+        guard let second = try call.attempt("candidate") else { throw EngineError(message: "candidate is missing: the attemptId of an attempt, from attempt_list.") }
+        guard let first = baseline else {
+            guard call.tool == "attempt_evidence_export" else { throw EngineError(message: "baseline is missing: the attemptId of the attempt to compare with.") }
+            try seal(desk.compare.find(second).challenge)
+            let (file, checksum) = try await desk.compare.save(one: second)
+            // The file's name can say what a sealed scenario is called.
+            return "Saved\(Self.isHushed ? " in the user's evidence folder." : ": \(file.path(percentEncoded: false))")\nSHA-256: \(checksum)\nIt has the attempt \(second) in full."
+        }
+        guard first != second else { throw EngineError(message: "Both are the same attempt. Name two.") }
         // Whose attempts they are is known before anything is read, and a sealed challenge stops it here.
         for id in [first, second] { try seal(desk.compare.find(id).challenge) }
         let found = try await desk.compare.comparison(of: first, and: second)
@@ -28,13 +36,13 @@ extension AssistantDesk {
             var said = [([found.headline] + found.cautions).joined(separator: "\n"), "First: \(line(found.first))\nSecond: \(line(found.second))"]
             if !scores.isEmpty { said.append("Judge's scores, first and second:\n\(scores.joined(separator: "\n"))") }
             if !boxes.isEmpty { said.append("Boxes:\n\(boxes.joined(separator: "\n"))") }
-            guard call.tool == "save_evidence" else { return said.joined(separator: "\n\n") }
+            guard call.tool == "attempt_evidence_export" else { return said.joined(separator: "\n\n") }
             // The file is the user's and has all of it. Its name can say what the scenario is called, so it stays out of the answer.
             let (_, checksum) = try desk.compare.save(found)
             return "Saved in the user's evidence folder.\nSHA-256: \(checksum)\n\(said.joined(separator: "\n\n"))"
         }
         // Two long texts in full would be most of what an assistant can hold; the evidence has all of it.
-        guard call.tool == "save_evidence" else { return found.text(longest: 4000, most: 24_000) }
+        guard call.tool == "attempt_evidence_export" else { return found.text(longest: 4000, most: 24_000) }
         let (file, checksum) = try desk.compare.save(found)
         return "Saved: \(file.path(percentEncoded: false))\nSHA-256: \(checksum)\n\(found.headline)"
     }

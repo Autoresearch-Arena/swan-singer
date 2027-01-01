@@ -1,5 +1,6 @@
 // Author: Claude Opus 5.6 Low, High for what the agents did
-// Date: 26-December-2026
+//         One attempt alone, by Claude Opus 5.6, on behalf of Mark Barney (1-January-2027)
+// Date: 26-December-2026, changed 1-January-2027
 // PURPOSE: Two attempts and what differs between them in one file that can be read anywhere, with a checksum as its last
 //          line, and the check that tells whether such a file was changed since. Everything in front of the last line is
 //          what the checksum is made of, so it can be checked in Terminal as well.
@@ -20,11 +21,11 @@ public enum Evidence {
         }
     }
 
-    private static let title = "# Two attempts side by side", mark = "SHA-256: "
+    private static let title = "# Two attempts side by side", alone = "# One attempt", mark = "SHA-256: "
 
     /// The whole file, and its checksum by itself.
     public static func file(_ comparison: Comparison, on date: Date = .now) -> (data: Data, checksum: String) {
-        let body = """
+        sealed("""
             \(title)
 
             Saved by Swan Singer, \(date.formatted(.iso8601)).
@@ -40,6 +41,25 @@ public enum Evidence {
             ## The second attempt in full
 
             \(full(comparison.second))
+            """)
+    }
+
+    /// The same for one attempt by itself.
+    public static func file(_ side: Comparison.Side, on date: Date = .now) -> (data: Data, checksum: String) {
+        sealed("""
+            \(alone)
+
+            Saved by Swan Singer, \(date.formatted(.iso8601)).
+
+            ## The attempt in full
+
+            \(full(side))
+            """)
+    }
+
+    private static func sealed(_ text: String) -> (data: Data, checksum: String) {
+        let data = Data("""
+            \(text)
 
             ## Checksum
 
@@ -48,14 +68,13 @@ public enum Evidence {
             Whoever changes this file can also work out a new checksum. To prove later that it is the same file, give the checksum to someone else today.
 
 
-            """
-        let data = Data(body.utf8), sum = checksum(data)
+            """.utf8), sum = checksum(data)
         return (data + Data("\(mark)\(sum)\n".utf8), sum)
     }
 
     public static func check(_ data: Data) -> Finding {
         // Not only at the very beginning, or a file with something put in front would pass for one that was never evidence.
-        guard data.prefix(4096).range(of: Data(title.utf8)) != nil else { return .notEvidence }
+        guard [title, alone].contains(where: { data.prefix(4096).range(of: Data($0.utf8)) != nil }) else { return .notEvidence }
         let line = mark.utf8.count + 64 + 1   // the mark, the checksum and the end of the line
         guard data.count > line else { return .changed }
         let body = data.dropLast(line), sum = checksum(body)
@@ -64,8 +83,14 @@ public enum Evidence {
 
     /// Saves it in `folder` under a name of its own, never over another file.
     public static func save(_ comparison: Comparison, in folder: URL, on date: Date = .now) throws -> (file: URL, checksum: String) {
+        try save(file(comparison, on: date), named: name(comparison, on: date), in: folder)
+    }
+    public static func save(_ side: Comparison.Side, in folder: URL, on date: Date = .now) throws -> (file: URL, checksum: String) {
+        try save(file(side, on: date), named: name([side], on: date), in: folder)
+    }
+
+    private static func save(_ made: (data: Data, checksum: String), named name: String, in folder: URL) throws -> (file: URL, checksum: String) {
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        let made = file(comparison, on: date), name = name(comparison, on: date)
         var url = folder.appending(path: "\(name).md"), number = 2
         while FileManager.default.fileExists(atPath: url.path) {
             url = folder.appending(path: "\(name)-\(number).md")
@@ -76,8 +101,9 @@ public enum Evidence {
     }
 
     /// Such as "T1-T1-2026-12-26-153000": both scenarios and the time, in letters every system takes.
-    public static func name(_ comparison: Comparison, on date: Date = .now) -> String {
-        let codes = [comparison.first, comparison.second].map { side in
+    public static func name(_ comparison: Comparison, on date: Date = .now) -> String { name([comparison.first, comparison.second], on: date) }
+    private static func name(_ sides: [Comparison.Side], on date: Date) -> String {
+        let codes = sides.map { side in
             String(side.summary.scenario.unicodeScalars.filter { $0.isASCII && $0.properties.isAlphabetic || "0123456789".unicodeScalars.contains($0) }.map(Character.init).prefix(20))
         }.filter { !$0.isEmpty }
         let time = date.formatted(.verbatim("\(year: .defaultDigits)-\(month: .twoDigits)-\(day: .twoDigits)-\(hour: .twoDigits(clock: .twentyFourHour, hourCycle: .zeroBased))\(minute: .twoDigits)\(second: .twoDigits)",

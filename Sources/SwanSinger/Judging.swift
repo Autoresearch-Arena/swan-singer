@@ -171,17 +171,17 @@ extension AssistantDesk {
         let count = try await arena.inLine { try await arena.submitToJudge() }
         // Nothing new to hand in. For a chat that goes on that is no end: after its next message it is handed in again.
         if count == 0, arena.glance?.chat?.submitted == true {
-            guard arena.chatGoesOn else { return "The chat in tab \(number(of: arena, desk)) was submitted already. attempts with refresh reads its verdict." }
-            return "The chat in tab \(number(of: arena, desk)) was submitted as it stands now, so there is nothing new to hand in. attempts with refresh reads the judge's points. After another message, submit hands it in again."
+            guard arena.chatGoesOn else { return "The chat in tab \(number(of: arena, desk)) was submitted already. arena_response with refresh reads its verdict." }
+            return "The chat in tab \(number(of: arena, desk)) was submitted as it stands now, so there is nothing new to hand in. arena_response with refresh reads the judge's points. After another message, submit hands it in again."
         }
-        if count == 0, arena.formScenario?.judgesItself == true { return "There is nothing to submit in tab \(number(of: arena, desk)): the Arena judges every run of this scenario by itself once it is over. attempts with refresh reads the verdict." }
-        guard count > 0 else { throw EngineError(message: "Nothing in tab \(number(of: arena, desk)) is waiting to be submitted. What send sent is submitted by itself when its run is over, so attempts with refresh may have it already.") }
+        if count == 0, arena.formScenario?.judgesItself == true { return "There is nothing to submit in tab \(number(of: arena, desk)): the Arena judges every run of this scenario by itself once it is over. arena_response with refresh reads the verdict." }
+        guard count > 0 else { throw EngineError(message: "Nothing in tab \(number(of: arena, desk)) is waiting to be submitted. What send sent is submitted by itself when its run is over, so attempt_list with refresh may have it already.") }
         desk.followVerdict(of: arena)
-        let said = "\(ArenaModel.submitted(count)) The verdict takes a moment: results with tab \(number(of: arena, desk)) waits for it, and attempts with refresh reads it."
+        let said = "\(ArenaModel.submitted(count)) The verdict takes a moment: arena_response with slot \(number(of: arena, desk)) waits for it."
         guard arena.chatGoesOn else { return said }
         // Not the end of it. The chat keeps one attempt, known by the chat's id once the attempts were read.
         let id = arena.glance?.chat.flatMap { chat in chat.id.isEmpty ? nil : arena.attempts.first { $0.summary.chat == chat.id }?.id }
-        return "\(said) The chat stays open. \(id.map { "attempts with id \($0)" } ?? "attempts with the id of its attempt"), or results, has the judge's points for each rule. Then go on in the same chat with write and submit it again, as often as the work needs, or begin another with write and chat new."
+        return "\(said) The chat stays open. \(id.map { "arena_response with attemptId \($0)" } ?? "arena_response") has the judge's points for each rule. Then go on in the same chat with arena_write without a title and submit it again, as often as the work needs, or begin another with arena_write and chat new."
     }
 }
 

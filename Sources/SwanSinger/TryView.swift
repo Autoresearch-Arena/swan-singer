@@ -265,6 +265,14 @@ private struct TryOutcomes: View {
                 }
             }
             .frame(height: min(CGFloat(rows.count) * 26, 160))
+            // An assistant wrote this down when you did not say which models.
+            if let whole = one.whole {
+                HStack {
+                    Text("On the whole, you say: \(Emoji.ending(whole)) \(whole.title)").foregroundStyle(Palette.quiet)
+                    Spacer()
+                    Button("Take Back") { do { try tries.mark(one.id, whole: nil) } catch { problem = error.localizedDescription } }.controlSize(.small)
+                }
+            }
             TryCounts(one: one)
         }
     }

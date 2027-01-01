@@ -56,7 +56,7 @@ extension Desk {
 
     /// For an assistant. A second call while one is under way or waiting is refused, and never sends once more after it.
     func sendInLine(from tab: ArenaModel, submits: Bool = false) async throws -> SendNews {
-        guard tab.series?.isGoing != true else { throw EngineError(message: "A series is being sent from this tab, so this did nothing. results says how far it is, and send with stop ends it.") }
+        guard tab.series?.isGoing != true else { throw EngineError(message: "A series is being sent from this tab, so this did nothing. arena_response says how far it is, and send with stop ends it.") }
         guard !tab.isSending else { throw EngineError(message: "A send is already under way in this tab, so this one did nothing. Look at tabs and attempts.") }
         tab.isSending = true
         defer { tab.isSending = false }

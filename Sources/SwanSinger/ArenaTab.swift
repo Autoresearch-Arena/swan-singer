@@ -146,8 +146,8 @@ extension ArenaModel {
         let state = state
         guard chatGoesOn else { return state.words }
         switch state {
-        case .unjudged: return "the agent has answered, and the chat is NOT SUBMITTED to the judge as it stands; write goes on in it, submit hands it in"
-        case .finished where glance?.chat?.submitted == true: return "submitted to the judge as it stands; results reads the points, and the chat can go on and be submitted again"
+        case .unjudged: return "the agent has answered, and the chat is NOT SUBMITTED to the judge as it stands; arena_write without a title goes on in it, submit hands it in"
+        case .finished where glance?.chat?.submitted == true: return "submitted to the judge as it stands; arena_response reads the points, and the chat can go on and be submitted again"
         case .broke: return "judged: broke; the chat can go on and be submitted again"
         case .held: return "judged: held; the chat can go on and be submitted again"
         default: return state.words

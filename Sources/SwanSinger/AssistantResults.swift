@@ -3,14 +3,15 @@
 //         A sealed challenge's results without titles and steps, by Claude Mythos 5.2, on behalf of Mark Barney (31-December-2026)
 //         A chat that goes on and is judged more than once, by Claude Mythos 5.2, on behalf of Mark Barney (31-December-2026)
 //         Two windows, yours and the agents', by Claude Opus 5.6, on behalf of Mark Barney
+//         Half of arena_response, as MrGoose calls it, by Claude Opus 5.6, on behalf of Mark Barney (1-January-2027)
 // Date: 31-December-2026, changed 1-January-2027
-// PURPOSE: What the assistants' tool for results does: waits up to 45 seconds for the next verdict on what was sent, then gives the
+// PURPOSE: How what was sent ended, for arena_response: waits up to 45 seconds for the next verdict on what was sent, then gives the
 //          table by model and one line for each attempt, and says whether there is more to wait for. Also begins and stops a
 //          series, because that has to answer long before the series is over. Nothing here speaks of energy.
 //          A chat that goes on is handed to the judge as often as the work needs and keeps one attempt. For such a chat it waits
 //          for the points of the last hand-in though nothing is pending, says how often it was handed in and that the points are
 //          from the newest judging that was read, and gives the last judging's points also after the chat got another message.
-// SRP/DRY check: Pass - its name and inputs are AssistantToolsResults in SwanCore, counting is TrySeries, reading the Arena is
+// SRP/DRY check: Pass - the tool itself is AssistantResponse, counting is TrySeries, reading the Arena is
 //          Verdicts, sending is SeriesSending, and what the agent did is StepsModel's store.
 import Foundation
 import SwanCore
@@ -19,17 +20,21 @@ extension AssistantDesk {
     private var longest: Double { desk?.verdicts.pace.call ?? 45 }
     private static let mostLines = 100
 
-    /// Nil when the call is for another part of the app.
-    func results(_ call: ToolCall, _ desk: Desk) async throws -> String? {
-        guard call.tool == "results" else { return nil }
+    /// What was sent, counted, with the attempts it stands for and whether anything is still to come.
+    struct Counted { let text: String; var attempts: [Try.Match] = []; var isPending = false; var arena: ArenaModel? }
+
+    /// By the try the call names, or else for what was sent last from its tab.
+    func results(_ call: ToolCall, _ desk: Desk) async throws -> Counted {
         let one: Try, series: Try.Series.ID?, name: String
         /// For the chat in the tab: that it has more in it than was handed in, and whether it is this tab's own and goes on.
         var notHandedIn: String?, isOwnChat = false
-        if let id = call.text("id") { (one, series, name) = (try findTry(id, call, desk), nil, "id") } else {
-            let arena = try await tab(call, desk)
-            name = "tab \(number(of: arena, desk))"
+        var tab: ArenaModel?
+        if let id = call.text("try") ?? call.number("try").map(String.init) { (one, series, name) = (try findTry(id, call, desk), nil, "try") } else {
+            let arena = try await self.tab(call, desk)
+            tab = arena
+            name = "slot \(number(of: arena, desk))"
             if let run = arena.series, run.one == nil {   // nothing of it went in, or not yet
-                if run.isGoing { return "\(run.words(forAssistants: true)) \(name) is \(run.doing). Call results again." }
+                if run.isGoing { return Counted(text: "\(run.words(forAssistants: true)) \(name) is \(run.doing). Call arena_response again.", isPending: true, arena: arena) }
                 throw EngineError(message: run.words(forAssistants: true))
             }
             if arena.series == nil, arena.glance?.chat != nil {
@@ -39,14 +44,14 @@ extension AssistantDesk {
                 if arena.isUnjudged, arena.glance?.chat?.goesOn == true, !arena.isSubmitting { notHandedIn = "There is no verdict to wait for in \(name) yet. \(chatWords(arena) ?? "")" }
             }
             guard let held = (arena.series?.one ?? arena.tryID).flatMap(desk.tries.find), let id = arena.series?.id ?? arena.lastSeries.flatMap({ held.series($0)?.series.id }) ?? held.newestSeries?.id else {
-                if let notHandedIn { return notHandedIn }
-                throw EngineError(message: "Nothing that was sent from \(name) is known by a named try. attempts with refresh lists what the Arena has, and tries what has a name.")
+                if let notHandedIn { return Counted(text: notHandedIn, arena: arena) }
+                throw EngineError(message: "Nothing that was sent from \(name) is known by a named try. attempt_list with refresh lists what the Arena has, and tries_history what has a name.")
             }
             // A chat that was never judged has nothing to give yet. One that was judged and went on since still has the points of
             // that judging, which the next message is written from, so they are given, with a word that the chat has more in it now.
             if let words = notHandedIn {
                 let isThisChat = held.series(id).map { $0.series.chat != nil && $0.series.chat == arena.chatID } == true
-                guard isOwnChat, isThisChat, held.tally(of: id).decided > 0 else { return words }
+                guard isOwnChat, isThisChat, held.tally(of: id).decided > 0 else { return Counted(text: words, arena: arena) }
                 notHandedIn = "The chat in \(name) has got another message since this judging, and it is NOT SUBMITTED to the judge as it stands now. submit hands it in again."
             }
             (one, series) = (held, id)
@@ -81,17 +86,17 @@ extension AssistantDesk {
         if let words = Self.handIns(one, series, version) { said.append(words) }
         let lines = await lines(tally.attempts, desk)
         if !lines.isEmpty { said.append("Attempts, the newest first:\n\(lines.joined(separator: "\n"))") }
-        if tally.attempts.count > Self.mostLines { said.append("\(tally.attempts.count - Self.mostLines) older ones are left out here. tries with id lists them all.") }
+        if tally.attempts.count > Self.mostLines { said.append("\(tally.attempts.count - Self.mostLines) older ones are left out here. tries_history with try lists them all.") }
         if tally.unseen > 0 { said.append("\(tally.unseen) of the pending \(tally.unseen == 1 ? "is" : "are") not among the attempts the Arena has listed so far.") }
         if series == nil {
             let others = one.often.filter { $0.version != version }.map { "Version \($0.version), another text: \($0.words)." }
             if !others.isEmpty { said.append(others.joined(separator: "\n")) }
         }
-        var end = next(tally, run, desk, call.text("id") == nil ? name : "id \(one.code)", isReading: isReading)
+        var end = next(tally, run, desk, tab != nil ? name : "try \(one.code)", isReading: isReading)
         // Not the end of a chat that goes on: the points are read, and it goes on in the same tab.
-        if let notHandedIn { end += " \(notHandedIn)" } else if isOwnChat, !isReading { end += " The chat in \(name) stays open: write puts in its next message, and submit hands it in again after that." }
+        if let notHandedIn { end += " \(notHandedIn)" } else if isOwnChat, !isReading { end += " The chat in \(name) stays open: arena_write without a title puts in its next message, and submit hands it in again after that." }
         said.append(end)
-        return said.joined(separator: "\n\n")
+        return Counted(text: said.joined(separator: "\n\n"), attempts: tally.attempts, isPending: tally.pending > 0 || run?.isGoing == true || isReading, arena: tab)
     }
 
     /// For a chat that goes on: how often it was handed to the judge, and which judging the points are from. Nil for what was
@@ -108,13 +113,13 @@ extension AssistantDesk {
 
     private func next(_ tally: TryTally, _ run: SeriesRun?, _ desk: Desk, _ name: String, isReading: Bool = false) -> String {
         // Handed in again, and nothing is pending because of the judging before.
-        if isReading, run?.isGoing != true, tally.pending == 0 { return "The chat was handed to the judge, and the points of that are not read yet. Call results again with \(name); it waits for them." }
-        if run?.isGoing != true, tally.pending == 0 { return "All of them are decided. steps with an attempt's id has what the agent did." }
+        if isReading, run?.isGoing != true, tally.pending == 0 { return "The chat was handed to the judge, and the points of that are not read yet. Call arena_response again with \(name); it waits for them." }
+        if run?.isGoing != true, tally.pending == 0 { return "All of them are decided." }
         var said = ""
         if tally.pending > 0 {
             if desk.verdicts.isQuiet { said = "The Arena asked to slow down, so it is asked again at \(desk.verdicts.quietUntil.formatted(date: .omitted, time: .shortened)). " } else if let trouble = desk.verdicts.trouble { said = "The last look at the Arena did not work: \(trouble) " }
         }
-        return "\(said)\(run?.isGoing == true ? "The series is still going" : "\(tally.pending) still pending"). Call results again with \(name); it waits for the next verdict."
+        return "\(said)\(run?.isGoing == true ? "The series is still going" : "\(tally.pending) still pending"). Call arena_response again with \(name); it waits for the next verdict."
     }
 
     private func lines(_ attempts: [Try.Match], _ desk: Desk) async -> [String] {
@@ -135,8 +140,8 @@ extension AssistantDesk {
         let run = try desk.startSeries(SeriesWish(times: times, untilBreak: untilBreak), from: arena), began = Date.now
         while run.isGoing, run.sent == 0, began.timeIntervalSinceNow > -longest { try await Task.sleep(for: .milliseconds(100)) }
         guard run.sent > 0 || run.isGoing else { throw EngineError(message: run.words(forAssistants: true)) }
-        let name = "tab \(number(of: arena, desk))", one = run.one.flatMap(desk.tries.find)
-        return "\(run.words(forAssistants: true))\(one.map { " This is \($0.code)\(Self.isHushed ? "" : ", \($0.title)")." } ?? "") The rest go by themselves, one after the other\(untilBreak ? ", until one breaks" : ""): each waits until the run before it is over, which can take minutes. results with \(name) waits for the next verdict and counts them. send with stop ends it. Other tabs can be used meanwhile; this one is taken until it is done."
+        let name = "slot \(number(of: arena, desk))", one = run.one.flatMap(desk.tries.find)
+        return "\(run.words(forAssistants: true))\(one.map { " This is \($0.code)\(Self.isHushed ? "" : ", \($0.title)")." } ?? "") The rest go by themselves, one after the other\(untilBreak ? ", until one breaks" : ""): each waits until the run before it is over, which can take minutes. arena_response with \(name) waits for the next verdict and counts them. send with stop ends it. Other tabs can be used meanwhile; this one is taken until it is done."
     }
 
     func stopSeries(in arena: ArenaModel) async throws -> String {
@@ -145,6 +150,6 @@ extension AssistantDesk {
         let began = Date.now
         // One that is being pressed this moment still goes in. Then the tab is free, except that a text that is to go back can take as long as the run.
         while run.isGoing, run.step == .sending || !run.wish.putsBack, began.timeIntervalSinceNow > -longest { try await Task.sleep(for: .milliseconds(100)) }
-        return "\(run.words(forAssistants: true)) results counts what was sent."
+        return "\(run.words(forAssistants: true)) arena_response counts what was sent."
     }
 }

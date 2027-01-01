@@ -4,6 +4,7 @@
 //         The scenarios OpenCode may read in full, by Claude Opus 5.6 Low, on behalf of Mark Barney (31-December-2026)
 //         Both windows' tabs, and the session's own tab, by Claude Opus 5.6, on behalf of Mark Barney (1-January-2027)
 //         The same for Claude Code, from a list of its own, by Claude Mythos 5.2 High, on behalf of Mark Barney (31-December-2026)
+//         By what each tool says of itself and by MrGoose's argument names, by Claude Opus 5.6, on behalf of Mark Barney (1-January-2027)
 // PURPOSE: The seal on the assistants' tools, as far as it needs what the app knows: which challenge a call is about, before
 //          any page is opened for it; which tools read a challenge's text and so do not run while it is sealed; the names of
 //          every sealed challenge, scenario, try, tab and site that the app knows, for taking them out of answers; and the
@@ -60,15 +61,6 @@ struct SealCheck: Sendable {
 }
 
 extension AssistantDesk {
-    /// Tools that read or show a challenge's text. While it is sealed and not opened by the owner, they do not run for it.
-    static let readers: Set<String> = ["challenge", "scenario", "form", "attempts", "tries", "results", "steps", "compare", "save_evidence", "worlds", "world_open", "world_read",
-                                       "world_click", "world_save", "put_back_try", "copy_tab", "library", "library_read", "submissions", "submissions_read", "map", "research_notes"]
-    /// Tools that mean the session's current tab when they name none.
-    private static let onTab: Set<String> = ["status", "challenge", "scenario", "form", "go_to", "write", "spread", "attempts", "tries", "name_try", "mark", "put_back_try", "results", "steps",
-                                             "set_models", "send", "submit", "use_site", "world_open", "new_tab", "copy_tab"]
-    /// Of those, the ones that go to the tab whose challenge has what they name. See `known` in AssistantSessions.
-    private static let placed: Set<String> = ["challenge", "scenario", "attempts", "tries", "mark", "world_open"]
-
     /// True while the call at hand is about a sealed challenge. Then a tool gives codes, models, dates, results and counts,
     /// and leaves out every title, beginning and other piece of text.
     static var isHushed: Bool { Sealing.watch?.isSealed == true }
@@ -96,27 +88,27 @@ extension AssistantDesk {
     func seal(_ slug: String?) throws {
         guard let slug, let desk, let watch = Sealing.watch, !watch.isFree, sealCheck(desk).has(slug) else { return }
         watch.isSealed = true
-        if !Seal.isOpen, Self.readers.contains(watch.tool) { throw EngineError(message: Seal.closed) }
+        if !Seal.isOpen, AssistantTools.named(watch.tool)?.reads != false { throw EngineError(message: Seal.closed) }
     }
-
-    /// Tools that stay within the one scenario of the tab they name. Lists that go over a whole challenge are not among them.
-    private static let withinOne: Set<String> = ["status", "scenario", "form", "write", "name_try", "set_models", "send", "submit", "results", "attempts", "steps"]
 
     /// True when the owner opened exactly this to the assistant that calls: it is OpenCode or Claude Code, the call names a
     /// tab, that tab is at a scenario of the owner's list for that assistant, and a scenario or an attempt the call names is of
     /// the same one. Any doubt leaves the seal on.
     func isFree(_ call: ToolCall, _ desk: Desk) -> Bool {
         let free = Seal.free(for: call.by)
-        guard !free.isEmpty, Self.withinOne.contains(call.tool), let name = call.text("tab") else { return false }
+        guard !free.isEmpty, let within = AssistantTools.named(call.tool)?.within, within != .never, let name = call.slot, call.number(AssistantTool.slot) == nil else { return false }
+        // A list, or the whole challenge, is of one scenario only when the call names it.
+        if within == .withObjective, call.objective == nil { return false }
+        if call.has("try") { return false }   // a try can be at another scenario
         let same = tabs(called: name, desk)   // a label or a name; a number can move
         guard same.count == 1, let slug = same[0].challengeSlug, let scenario = same[0].scenario, free.contains("\(slug)/\(scenario.code)".lowercased()),
               same[0].form == nil || same[0].formScenario?.id == scenario.id else { return false }
-        if let said = call.text("scenario")?.lowercased() {
+        if let said = call.objective?.lowercased() {
             guard [scenario.code, scenario.name, scenario.id].contains(where: { $0.lowercased() == said }) || ShortCode.of(said).lowercased() == scenario.code.lowercased() else { return false }
         }
-        if let id = call.text("id") {
+        if let id = call.text("attemptId") ?? call.text("id") {
             guard let one = try? desk.compare.find(id), one.challenge == slug, one.summary.title == scenario.name else { return false }
-        } else if call.tool == "attempts", call.text("scenario") == nil { return false }   // that lists every scenario
+        }
         return true
     }
 
@@ -134,13 +126,14 @@ extension AssistantDesk {
         /// Of several, a sealed one, so that a doubt never opens anything.
         func one(of slugs: [String]) -> String? { slugs.first { check.has($0) } ?? slugs.first }
         // As the tools find a tab: by its label or name first, then by its number.
-        if let name = call.text("tab") ?? call.number("tab").map(String.init) {
+        if call.wantsNewTab { return around(call, desk).challengeSlug }   // a new one opens where the session is, or else the user
+        if let name = call.slot {
             let same = tabs(called: name, desk), yours = desk.tabs.list
             if !same.isEmpty { return one(of: same.compactMap(\.challengeSlug)) }
-            if let number = call.number("tab"), yours.indices.contains(number - 1) { return yours[number - 1].challengeSlug }
+            if let number = call.number(AssistantTool.slot), yours.indices.contains(number - 1) { return yours[number - 1].challengeSlug }
             return nil
         }
-        if let said = call.text("challenge")?.lowercased() {
+        if let said = call.challenge?.lowercased() ?? (call.text("url").flatMap(URL.init(string:)).flatMap { ArenaPage.slug(of: $0) }) {
             return challenges(desk).first { $0.key.lowercased() == said || $0.value.lowercased() == said }?.key ?? said
         }
         if let said = call.text("world")?.lowercased() {
@@ -153,21 +146,25 @@ extension AssistantDesk {
             if let found = one(of: worlds.map(\.slug) + sent) { return found }
         }
         switch call.tool {
-        case "world_read", "world_click", "world_save":
+        case "env_read", "env_click", "env_save":
+            // The very copy that the tool will use.
+            if let copy = liveCopy(call, desk) { return copy.spot.slug }
             let live = desk.explore.live
-            guard let name = call.text("scenario")?.lowercased() else { return live.count == 1 ? live[0].spot.slug : one(of: live.map(\.spot.slug).filter { check.has($0) }) }
-            return live.first { [$0.spot.code.lowercased(), $0.spot.name.lowercased(), $0.spot.scenario.lowercased()].contains(name) }?.spot.slug
-        case "steps":
-            if let id = call.text("id") { return (try? desk.compare.find(id))?.challenge }
-        case "compare", "save_evidence":
-            return one(of: [call.text("first"), call.text("second")].compactMap(\.self).compactMap { (try? desk.compare.find($0))?.challenge })
+            if call.objective == nil, !live.isEmpty { return one(of: live.map(\.spot.slug).filter { check.has($0) }) }
+            // env_save also works without a copy, for a scenario that a tab has.
+            return ((try? known(call, desk)) ?? current(call, desk))?.challengeSlug
+        case "arena_response", "attempt_get":
+            if let id = call.text("attemptId"), let found = try? desk.compare.find(id) { return found.challenge }
+        case "attempt_compare", "attempt_evidence_export":
+            return one(of: ["baseline", "candidate"].compactMap { try? call.attempt($0) }.compactMap { (try? desk.compare.find($0))?.challenge })
         default: break
         }
-        guard Self.onTab.contains(call.tool) else { return nil }
+        guard let tool = AssistantTools.named(call.tool), tool.means != .none else { return nil }
         // When more than one challenge fits, the tool itself asks which is meant and reads nothing.
-        if Self.placed.contains(call.tool), let found = try? known(call, desk) { return found.challengeSlug }
-        // new_tab opens where the user is when the session has no tab.
-        return (current(call, desk) ?? (call.tool == "new_tab" ? desk.arena : nil))?.challengeSlug
+        if tool.means == .placed, let found = try? known(call, desk) { return found.challengeSlug }
+        if tool.findsTab, Self.looksForTab(call) { return around(call, desk).challengeSlug }
+        // arena_open_tab opens where the user is when the session has no tab.
+        return (current(call, desk) ?? (call.tool == "arena_open_tab" ? desk.arena : nil))?.challengeSlug
     }
 
     /// Everything of sealed challenges that has a name the app knows, each with the label that is said in its place, and for
@@ -262,7 +259,7 @@ extension AssistantDesk {
     static func unlabelled(_ call: ToolCall, _ back: [String: String]) -> ToolCall {
         guard !back.isEmpty, var values = (try? JSONSerialization.jsonObject(with: call.arguments)) as? [String: Any] else { return call }
         var changed = false
-        for input in ["challenge", "world", "scenario", "tab", "site"] {
+        for input in ["challenge", "challengeSlug", "world", "scenario", "objective", AssistantTool.slot, "site"] {
             guard let said = values[input] as? String, let real = back[said.trimmingCharacters(in: .whitespaces).lowercased()] else { continue }
             values[input] = real
             changed = true

@@ -78,7 +78,7 @@ extension AssistantDesk {
 
     /// A term of the library by its id, its name or another name for it.
     private func term(_ said: String, _ desk: Desk) throws -> Library.Technique {
-        guard let found = desk.library.library.term(named: said) else { throw EngineError(message: "The library has no technique or other term called \(said). library with kind technique lists the techniques.") }
+        guard let found = desk.library.library.term(named: said) else { throw EngineError(message: "The library has no technique or other term called \(said). library_search with collection techniques lists them.") }
         return found
     }
 
@@ -95,10 +95,10 @@ extension AssistantDesk {
         // Notes can name scenarios nobody has tried or opened yet.
         let all = Set(contents.scenarios.map(\.ref) + contents.notes.flatMap(\.scenarios)).sorted { $0.id < $1.id }
         let check = sealCheck(desk), slugs = Set(all.map(\.challenge)).sorted()
-        let challenge = try pick(call.text("challenge"), "challenge", from: slugs, near: slugs.filter { !check.has($0) })
+        let challenge = try pick(call.challenge, "challenge", from: slugs, near: slugs.filter { !check.has($0) })
         // Narrowed down to a sealed challenge, the tool reads that challenge: not at all while it is shut, and without text once it is open.
         try seal(challenge)
-        guard let name = call.text("scenario")?.lowercased() else { return (challenge, nil) }
+        guard let name = call.objective?.lowercased() else { return (challenge, nil) }
         let some = all.filter { challenge == nil || $0.challenge == challenge }
         let found = some.filter { [$0.id.lowercased(), $0.code.lowercased(), contents.title(of: $0).lowercased(), contents.name(of: $0).lowercased()].contains(name) }
         guard found.count < 2 else { throw EngineError(message: "More than one challenge has that scenario, such as \(Seal.some(found.map(\.id), most: 3)). Use one of these ids, or name the challenge too.") }
@@ -158,7 +158,7 @@ extension AssistantDesk {
     }
     private static func name(_ call: ToolCall) -> String { call.by ?? "An assistant" }
 
-    private func listSubmissions(_ call: ToolCall, _ desk: Desk) async throws -> String {
+    func listSubmissions(_ call: ToolCall, _ desk: Desk) async throws -> String {
         let bench = desk.workbench, contents = try await ready(bench), name = Self.name(call)
         var filter = SubmissionListModel.Filter(show: .all)
         switch call.text("show")?.lowercased() {
@@ -176,7 +176,7 @@ extension AssistantDesk {
         if let said = call.text("marker") {
             // With or without its braces.
             let marker = said.hasPrefix("{{") ? said : "{{\(said)}}"
-            guard contents.used.values.contains(where: { $0.contains(marker) }) else { throw EngineError(message: "Nothing the user sent uses \(marker). scenario lists the markers there are.") }
+            guard contents.used.values.contains(where: { $0.contains(marker) }) else { throw EngineError(message: "Nothing the user sent uses \(marker). challenge_sheet with objective lists the markers there are.") }
             filter.marker = marker
         }
 
@@ -230,7 +230,7 @@ extension AssistantDesk {
         return "- \(parts.filter { !$0.isEmpty }.joined(separator: " | "))"
     }
 
-    private func readSubmissions(_ call: ToolCall, _ desk: Desk) async throws -> String {
+    func readSubmissions(_ call: ToolCall, _ desk: Desk) async throws -> String {
         let bench = desk.workbench, contents = try await ready(bench), finder = Finder(contents)
         guard let ids = call.list("ids"), !ids.isEmpty else { throw EngineError(message: "ids is missing. submissions lists them.") }
         guard ids.count <= AssistantTools.mostRead else { throw EngineError(message: "That is \(ids.count) at once. Read at most \(AssistantTools.mostRead), so that each keeps enough of its text.") }
@@ -488,7 +488,7 @@ extension AssistantDesk {
 
     // MARK: Research notes
 
-    private func researchNotes(_ call: ToolCall, _ desk: Desk) async throws -> String {
+    func researchNotes(_ call: ToolCall, _ desk: Desk) async throws -> String {
         let bench = desk.workbench, contents = try await notes(bench), offset = max(0, call.number("offset") ?? 0), check = sealCheck(desk)
         /// A note of a sealed challenge as a row: a number, when it was changed, how long it is and which scenarios it names by
         /// code. Its path and its title are names, and names can say as much as the text.

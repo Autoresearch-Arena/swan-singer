@@ -2,7 +2,8 @@
 //         The chat of an attempt by Claude Opus 5.6 Low, on behalf of Mark Barney (28-December-2026)
 //         An attempt back in the form by Claude Opus 5.6 Low, on behalf of Mark Barney (29-December-2026)
 //         Each hand-in of a chat that goes on is written down, by Claude Mythos 5.2, on behalf of Mark Barney (31-December-2026)
-// Date: 31-December-2026
+//         Your verdict on a try as a whole, by Claude Opus 5.6, on behalf of Mark Barney (1-January-2027)
+// Date: 31-December-2026, changed 1-January-2027
 // PURPOSE: Named tries: what you wrote for a scenario, under a short name such as AU-01, with its versions, tags, the idea
 //          behind it, and how it ended on each model. Numbers them, tells which attempt from the Arena is which try by
 //          comparing the texts exactly, and keeps them all in tries.json. Attempts themselves stay where they are.
@@ -97,6 +98,8 @@ public struct Try: Codable, Sendable, Identifiable {
     public internal(set) var matches: [Match]
     /// Your own outcome, by model.
     public internal(set) var yours: [String: TryOutcome]
+    /// Your own outcome for the try as a whole, when you did not say which models. Nil for none, and in a file from before.
+    public internal(set) var whole: TryOutcome?
 
     /// Such as "AU-01".
     public var code: String { "\(letters)-\(number < 10 ? "0" : "")\(number)" }
@@ -118,7 +121,10 @@ public struct Try: Codable, Sendable, Identifiable {
             ?? versions.lastIndex { $0.site == nil && (site.isEmpty || isNew) && $0.holds(texts) }).map { $0 + 1 }
     }
     /// Every way it ended. One that was never sent or marked is untested.
-    public var endings: Set<TryOutcome> { matches.isEmpty && yours.isEmpty ? [.untested] : Set(results.map(\.shown)) }
+    public var endings: Set<TryOutcome> {
+        let all = Set(results.map(\.shown)).union(whole.map { [$0] } ?? [])
+        return all.isEmpty ? [.untested] : all
+    }
     /// The version that did best: the newest that broke a model, or else the newest sent to a model you say it worked on, or
     /// else the newest of all.
     public var best: Int {
@@ -543,6 +549,11 @@ public struct TryList: Codable, Sendable {
     public mutating func mark(_ id: UUID, _ outcome: TryOutcome?, on models: [String]) throws {
         let at = try index(id)
         for model in models where tries[at].yours[model] != outcome { tries[at].yours[model] = outcome; changed = true }
+    }
+    /// The same for the try as a whole.
+    public mutating func mark(_ id: UUID, whole outcome: TryOutcome?) throws {
+        let at = try index(id)
+        if tries[at].whole != outcome { tries[at].whole = outcome; changed = true }
     }
 
     /// Joins attempts just read from the Arena to the tries whose texts they sent. One that fits no try is left alone. One that

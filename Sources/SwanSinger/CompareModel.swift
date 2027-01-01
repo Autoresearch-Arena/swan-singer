@@ -50,7 +50,7 @@ final class CompareModel {
         let past = desk?.past.attempts.first { $0.id == id }
         if let (slug, here) = here(id), !Self.isOutdated(here, past) { return PastAttempt(summary: here.summary, challenge: slug) }
         if let past { return past }
-        throw EngineError(message: "No attempt with the id \(id) is known. Use attempts for the list; with older it reads further back.")
+        throw EngineError(message: "No attempt with the id \(id) is known. attempt_list has them, and attempt_get looks further back by itself.")
     }
 
     private func compare(_ one: PastAttempt, _ two: PastAttempt) async throws -> Comparison {
@@ -82,6 +82,9 @@ final class CompareModel {
     // MARK: Evidence
 
     func save(_ comparison: Comparison) throws -> (file: URL, checksum: String) { try Evidence.save(comparison, in: folder) }
+
+    /// One attempt alone, by its id, for an assistant.
+    func save(one id: String) async throws -> (file: URL, checksum: String) { try Evidence.save(await withSteps(side(find(id))), in: folder) }
 
     func saveAs() {
         guard let comparison else { return }
