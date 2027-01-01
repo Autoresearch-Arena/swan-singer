@@ -1,5 +1,6 @@
 // Author: Claude Opus 5.6 Low, one place more by High, when attempts were read and which names stay by Low on behalf of Mark Barney
 //         Two windows, yours and the agents', by Claude Opus 5.6, on behalf of Mark Barney
+//         The way to the list of sent runs, by Claude Opus 5.6, on behalf of Mark Barney
 // Date: 27-December-2026, changed 1-January-2027
 // PURPOSE: What the tabs on the Arena screen have in common. ArenaChallenge is what belongs to a challenge: its data and your
 //          attempts, read from the Arena once however many tabs have it open. ArenaShared is what belongs to all tabs: how the
@@ -68,6 +69,8 @@ final class ArenaShared {
     /// Your strip of tabs, and the agents'.
     @ObservationIgnored weak var tabs: ArenaTabs?
     @ObservationIgnored weak var agents: ArenaTabs?
+    /// Every run that was sent. Nil only outside of the app itself, as in some tests.
+    @ObservationIgnored weak var runs: RunKeeper?
     /// Every tab there is, yours first.
     var all: [ArenaModel] { (tabs?.list ?? []) + (agents?.list ?? []) }
     /// How long the page may take to show a verdict, in seconds.

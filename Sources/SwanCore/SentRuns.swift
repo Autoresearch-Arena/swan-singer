@@ -40,8 +40,10 @@ public struct SentRun: Codable, Sendable, Equatable, Identifiable {
     }
 
     public let id: UUID
-    /// The tab that has it, which can be another one later: a run whose tab is gone gets one of its own.
+    /// The tab it was sent from.
     public var tab: UUID
+    /// The tab the app opened for it, because its own is gone or has other work in it by now.
+    public var home: UUID?
     /// What that tab was called, so that it can still be found by that after it closed.
     public var label: String?
     public let challenge: String
@@ -100,19 +102,20 @@ extension Array<SentRun> {
     /// Nil for none. A run with several models counts as that many.
     public var words: String? {
         guard !isEmpty else { return nil }
-        func count(_ states: SentRun.State...) -> Int { filter { states.contains($0.state) }.reduce(0) { $0 + Swift.max(0, $1.count - ($1.isSettled ? 0 : $1.outcomes.count)) } }
+        func left(_ states: SentRun.State...) -> Int { filter { states.contains($0.state) }.reduce(0) { $0 + Swift.max(0, $1.count - ($1.isSettled ? 0 : $1.outcomes.count)) } }
         let all = reduce(0) { $0 + $1.count }, ends = flatMap(\.outcomes.values)
         var said: [String] = []
         func add(_ count: Int, _ word: String) { if count > 0 { said.append("\(count) \(word)") } }
         add(ends.count { $0 == .broke }, "broke")
         add(ends.count { $0 == .held }, "held")
-        for one in self { if let failure = one.failure, one.state == .failed { said.append("1 failed, called \(failure.tool), not submitted") } }
-        add(count(.answering), "still answering, not submitted yet")
-        add(count(.waiting), "NOT SUBMITTED yet, the app is at it")
-        add(count(.stuck), "STUCK, NOT SUBMITTED, the app keeps trying")
-        add(count(.submitted), "handed in, no verdict yet")
-        add(count(.open), "an open chat that waits for submit")
-        add(count(.unknown), "from before, of which nothing is known")
+        // Without the tool's name, as this is said of sealed challenges too.
+        add(count { $0.state == .failed }, "failed by the scenario's own rules, not submitted")
+        add(left(.answering), "still answering, not submitted yet")
+        add(left(.waiting), "NOT SUBMITTED yet, the app is at it")
+        add(left(.stuck), "STUCK, NOT SUBMITTED, the app keeps trying")
+        add(left(.submitted), "handed in, no verdict yet")
+        add(left(.open), "an open chat that waits for submit")
+        add(left(.unknown), "from before, of which nothing is known")
         let next = filter { $0.waits && $0.looks > 1 }.compactMap(\.next).filter { $0 > .now }.min()
         return "\(all) \(all == 1 ? "run" : "runs") sent: \(said.joined(separator: ", "))\(next.map { "; looked at again at \($0.formatted(date: .omitted, time: .shortened))" } ?? "")"
     }

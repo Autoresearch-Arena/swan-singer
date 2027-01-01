@@ -1,6 +1,7 @@
 // Author: Claude Opus 5.6, on behalf of Mark Barney
 // Date: 1-January-2027
 //         slot, as in MrGoose, and T3 for A3, by Claude Opus 5.6, on behalf of Mark Barney
+//         When a session is gone, and where the runs of a closed tab are, by Claude Opus 5.6, on behalf of Mark Barney
 // PURPOSE: Which tab a call from an assistant means. A call can name one: an agents' tab by its label, such as A3, one of the owner's
 //          by its number, or either by its name. A call that names none means the session's current tab, which is the one that session
 //          last opened, had shown, or changed something in. It is never the tab the owner has in front. One of the owner's own tabs is
@@ -49,6 +50,7 @@ extension AssistantDesk {
         if let taken = desk.tabs.list.first(where: { $0.label?.lowercased() == (Self.asLabel(name) ?? name.lowercased()) }) {
             throw EngineError(message: "The user moved \(name) to their own window, where it is tab \(self.number(of: taken, desk)). Use that number only if you mean their tab, or arena_open_tab for another of your own.")
         }
+        if let gone = desk.runs.closed(Self.asLabel(name) ?? name) { throw EngineError(message: gone) }
         let moved = recentlyClosed(desk).isEmpty ? "" : " Finished agents' tabs close by themselves."
         throw EngineError(message: "There is no tab \(name). arena_tabs lists them.\(moved)")
     }
@@ -74,6 +76,28 @@ extension AssistantDesk {
         var all = (settings.dictionary(forKey: Self.key) as? [String: String] ?? [:]).filter { open.contains($0.value) }
         all[session] = model.tab.uuidString
         settings.set(all, forKey: Self.key)
+    }
+
+    // MARK: Whether a session is gone
+
+    private static let seen = "assistantSessions"
+    /// A session can stay open for days without doing anything here. After this long without a call it counts as gone.
+    private static let silence = 6 * 3600.0
+
+    /// When each session last asked for something, and its helper's process. Kept, as the app can be restarted in between.
+    func noteSession(_ call: ToolCall) {
+        guard let session = call.session, let settings = desk?.tabs.shared.settings else { return }
+        var all = settings.dictionary(forKey: Self.seen) as? [String: [Double]] ?? [:]
+        all = all.filter { ($0.value.first ?? 0) > Date.now.timeIntervalSince1970 - 3 * 86_400 }
+        all[session] = [Date.now.timeIntervalSince1970, Double(call.process ?? 0)]
+        settings.set(all, forKey: Self.seen)
+    }
+    /// A call from a shell has no session, so nobody comes back to what it left.
+    func isGone(_ session: String?) -> Bool {
+        guard let session, let kept = (desk?.tabs.shared.settings.dictionary(forKey: Self.seen) as? [String: [Double]])?[session], kept.count == 2 else { return true }
+        if Date.now.timeIntervalSince1970 - kept[0] > Self.silence { return true }
+        let process = pid_t(kept[1])
+        return process > 0 && kill(process, 0) != 0 && errno == ESRCH
     }
 
     /// What a call is told that names no tab and has none of its own.

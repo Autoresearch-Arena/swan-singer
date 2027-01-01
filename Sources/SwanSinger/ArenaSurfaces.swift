@@ -1,7 +1,8 @@
 // Author: Claude Opus 5.6 High; what the form held before New by Claude Opus 5.6 Low, on behalf of Mark Barney
 //         Chat pages of every kind by Claude Opus 5.6 Low, on behalf of Mark Barney (28-December-2026)
 //         A chat that goes on stays the tab's own after a submit, by Claude Mythos 5.2, on behalf of Mark Barney (31-December-2026)
-// Date: 31-December-2026
+//         No New while the submit button is grey, by Claude Opus 5.6, on behalf of Mark Barney (1-January-2027)
+// Date: 31-December-2026, changed 1-January-2027
 // PURPOSE: Gets the page's form ready for a text: presses the page's own New when an attempt is showing, waits until the
 //          form is drawn, and adds the surfaces that are missing, again where the page did not take one. Used by everything
 //          that puts text in the page and by everything that brings an attempt back under Write.
@@ -45,7 +46,11 @@ extension ArenaModel {
         if now.fields.isEmpty || isOver {
             // New would leave a run that is over without a verdict for good. If the page does not take it, the text still goes in.
             // Not for a page that is only brought back behind you: that needs the screen.
-            if (try await page.glance()).unjudged ?? 0 > 0, arrival?.isQuiet != true { await submitLeft() }
+            let over = try await page.glance()
+            saw(over)
+            // Grey means that the model still answers. Once it is stuck New may be pressed: the run is in the list and is followed elsewhere.
+            if isGrey, !isStuck { throw EngineError(message: "The model is still answering in this tab: the page's submit button is grey. So nothing was put in. It takes seconds, or 3 to 4 minutes. Wait, or use another tab.") }
+            if over.unjudged ?? 0 > 0, arrival?.isQuiet != true { await submitLeft() }
             now = try await page.fresh()
             isNew = true
             if isOver { (chat, opening, followUps) = (nil, nil, []) }
@@ -62,7 +67,7 @@ extension ArenaModel {
     func newForm() { run { [self] in try await openForm(.new) } }
 
     /// Hands in what is over on the page. When that does not work it is only said, because what comes after it goes on.
-    func submitLeft() async { do { try await submitToJudge() } catch { if !(error is CancellationError) { note = error.localizedDescription } } }
+    func submitLeft() async { do { if await shared.runs?.hasFailed(self) != true { try await submitToJudge() } } catch { if !(error is CancellationError) { note = error.localizedDescription } } }
 
     /// Another model answers in a chat of its own, so one that has begun is handed in and left first.
     func leaveChat(on page: ArenaPage) async throws { if try await page.glance().chat?.begun == true { try await openForm(.new) } }

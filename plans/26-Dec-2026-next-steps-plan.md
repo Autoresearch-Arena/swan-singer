@@ -40,6 +40,7 @@ All of this is on main and, unless it says otherwise, installed on the owner's M
 | Sending, and one form for several models | `Sending`, `ArenaPage.send`, the parts of `arena-page.js` with those names |
 | The Library's workbench: glossary, what was sent, research notes, the librarian, the map | [its own plan](27-Dec-2026-library-workbench-plan.md); `WorkbenchStore`, `Librarian`, `WorkbenchModel`, `LibrarianRun`, `AssistantWorkbench`. Not installed yet |
 | Markers: how many, in which forms, what each turned into; the Dossier's pages | the two sections on markers in [the workbench's plan](27-Dec-2026-library-workbench-plan.md); `MarkerSheet`, `MarkerSheets`, `MarkerGrid`, `DossierPage`. Not installed yet |
+| Every run until it is judged, and agents' tabs that close by themselves | `RunKeeper`, `RunClosing`, `RunWords`, `SentRuns` |
 | The agents' window, and which tab a call means | `AgentsWindow`, `AssistantSessions` |
 | Claude Code, Codex, Gemini and OpenCode working in the app | `AssistantProtocol`, `AssistantSocket`, `AssistantClients`, `AssistantDesk`, `AssistantView` |
 
@@ -106,7 +107,7 @@ Keep this true. Write "in progress" with your name and the time before you start
 | T. A chat that goes on is judged as often as the work needs; the owner can name single sealed scenarios that OpenCode may read, and in a list of its own those that Claude Code may read | R | Built, 31 December 2026. Not tested, not tried on the real page |
 | U. A window of their own for the agents, apart from the owner's, and a current tab for each assistant session | nothing | Built, Claude Opus 5.6, 1 January 2027. `AgentsWindow`, `AssistantSessions`, and two `ArenaTabs`, one for each window. Not tested; the clicks in the agents' window were not tried on the real page |
 | V. The assistants' tools under MrGoose's names, with its inputs | U | Built, Claude Opus 5.6, 1 January 2027. `AssistantNames`, `AssistantAim`, `AssistantWrite`, `AssistantResponse`, `SurfaceContent`. Names and inputs of the tools both apps have; those only MrGoose has are not built, and the 13 it has retired stay out. Not tested, not tried on the real page; the tests still use the earlier names |
-| W. Every run that was sent is followed until it is judged, and the agents' tabs close by themselves after that | U, V | In progress, Claude Opus 5.6, 1 January 2027, 15:40 |
+| W. Every run that was sent is followed until it is judged, and the agents' tabs close by themselves after that | U, V | Built, Claude Opus 5.6, 1 January 2027. `SentRuns`, `RunKeeper`, `RunClosing`, `FailingTools`. Not tested, not tried on the real page. Open: single failed runs inside a batch, failed runs on the map, and whether a batch whose page was unloaded always comes back |
 | O. The sealed shelf: Hazard Hunt filed by a model on the owner's own machine, with no text of it reaching an assistant | K | Not started; waits for the owner's word. [Its plan](28-Dec-2026-sealed-shelf-plan.md) |
 
 A can be built beside B or C if two agents work, as long as only one of them has `arena-page.js` at a time. Give each its own working copy. B and C are best done by one agent, one after the other.

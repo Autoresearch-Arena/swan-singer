@@ -1,4 +1,5 @@
 // Author: Claude Opus 5.6, on behalf of Mark Barney
+//         Grey submit, and staying until each run is judged, by Claude Opus 5.6, on behalf of Mark Barney
 // Date: 1-January-2027
 // PURPOSE: What arena_response does, MrGoose's one tool for what came of something that was sent: how it ended and the counts by model,
 //          and of a run that is over, or of the ones that are named, the reply, the judge's points and the agent's steps. Of
@@ -39,7 +40,7 @@ extension AssistantDesk {
             for match in some.prefix(AssistantTools.mostModels) { said.append(await full(match.attempt, call, desk, most: some.count == 1 ? .max : part)) }
             if some.isEmpty { said.append("None of these attempts is with \(names.joined(separator: ", ")).") }
             if some.count > AssistantTools.mostModels { said.append("\(some.count - AssistantTools.mostModels) more attempts with these models are left out here. Name fewer models, or give attemptId.") }
-        } else if let arena = counted.arena, counted.attempts.count < 2, counted.isPending || arena.glance?.running == true || arena.glance?.chat?.begun == true {
+        } else if let arena = counted.arena, counted.attempts.count < 2, counted.isPending || arena.glance?.running == true || arena.isGrey || arena.glance?.chat?.begun == true {
             // One run, or a chat, as its page has it now.
             if let steps = try? await newestSteps(in: arena, call, desk) { said.append(steps) }
             if let end = chatEnd(arena) { said.append(end) }
@@ -51,7 +52,7 @@ extension AssistantDesk {
         }
         // What else is going on at this challenge. Not when the owner opened only this one scenario to the assistant.
         if !namesTry, !Self.namesTab(call), Sealing.watch?.isFree != true, let mine = counted.arena {
-            let others = desk.agents.list.filter { $0 !== mine && $0.challengeSlug == mine.challengeSlug && ![.empty, .filled, .changed].contains($0.state) }
+            let others = desk.agents.list.filter { $0 !== mine && $0.challengeSlug == mine.challengeSlug && ![.empty, .filled, .changed, .asleep].contains($0.state) }
             if !others.isEmpty { said.append("Other runs at this challenge, in agents' tabs; slot gives one of them:\n\(others.map { line($0, desk) }.joined(separator: "\n"))") }
         }
         return said.joined(separator: "\n\n")

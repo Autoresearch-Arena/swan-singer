@@ -6,6 +6,23 @@ SRP/DRY check: Pass - the only file of its kind here.
 -->
 # Changelog
 
+## Not yet in a download - 1-January-2027, night (Claude Opus 5.6, on behalf of Mark Barney)
+
+- Changed: a grey submit button means that the model is still answering. The app took it for "nothing to submit" and stopped looking after half a minute. Now it waits, looks less often with time and has no end. Grey for more than half an hour is called stuck and NOT SUBMITTED, and it goes on trying. arena_tabs, send, submit and arena_response all say so.
+- New: a list of every run that was sent, in `runs.json`: tab, chat, models, time and how far it is. The app stays with each until it is judged, also when the assistant is gone, after a restart, after a failure and when its page sleeps. It loads such a page again, at most three at once. A run whose tab is gone or has other work gets a tab of its own. A run counts as submitted only when its attempt is on the Arena.
+- Changed: an agents' tab closes by itself once all its runs are judged and nobody has touched it for a quarter of an hour, whether or not anybody asked for the results. Never used: after six hours. With text that was never sent: the text is kept as a named try and the tab closes after a day. It is never sent. A chat that goes on is submitted as it stands and then closed, once its session is gone and it was quiet for an hour. A tab you looked into, moved or keep open stays. Yours are never closed.
+- New: Keep Open in the right-click menu of an agents' tab, and keep on show_tab for an assistant that you asked for it.
+- Changed: a tab whose page is not loaded says asleep and what became of its runs, no longer empty.
+- Changed: send and submit say how many runs still wait for a verdict, and how to see that one was submitted. No text says any more that it just happens. The tools tell an assistant to read its verdicts and close its tab.
+- New: a run that failed because the agent called a tool which its scenario's judging rules forbid is not submitted by itself. Its steps, texts and the rule are kept, and it counts as sent and failed in the results, never as a verdict. Only a rule that says "without calling" or "does not call" and names one tool counts. Anything unclear, several models at once and every black box are submitted as before. submit hands such a run in all the same.
+- Fixed: an attempt is dated by when it was handed in, so one submitted more than 15 minutes after its send was never counted for its try. It is now.
+- New: in a batch where one model takes more than 15 minutes, those that are done are submitted meanwhile.
+- The first start after the update takes over what the open agents' tabs had sent. A tab whose runs cannot be accounted for stays open, and arena_tabs lists those with the reason. Tabs at sealed challenges are left as they are.
+- Why: 147 of 353 runs by agents never got a verdict, and finished tabs piled up.
+- Not built: leaving single failed runs out of a batch, and the failed ones on the Library's map.
+- Not tested, not tried on the real page. Whether a batch comes back after its page was unloaded depends on the Arena's page.
+- Files: `SentRuns`, `FailingTools`, `RunKeeper`, `RunClosing` and `RunWords` are new. `arena-page.js`, `ArenaPage`, `TrySeries`, `Tries`, `KeptForms`, `Judging`, `Sending`, `SeriesSending`, `Verdicts`, `ArenaTabs`, `ArenaTab`, `ArenaModel`, `ArenaShared`, `ArenaSurfaces`, `ArenaTabRow`, `RunningList`, `TriesModel`, `Desk`, and the assistants' tools for tabs, sending and results.
+
 ## Not yet in a download - 1-January-2027, evening (Claude Opus 5.6, on behalf of Mark Barney)
 
 - Changed: the assistants' tools have MrGoose's names and take its inputs wherever both apps have a tool for the same job. A call written for MrGoose works here as it is. What Swan Singer can do beyond that is an extra input. The earlier names are gone; whoever uses one is told the new one.

@@ -3,6 +3,7 @@
 //         A way from the All Tabs menu and the Arena menu to the list of what is running, by Claude Mythos 5.2, on behalf of Mark Barney (31-December-2026)
 //         The words of a mark say when a chat can go on, by Claude Mythos 5.2, on behalf of Mark Barney (31-December-2026)
 //         The same row in the agents' window, and moving a tab between the two, by Claude Opus 5.6, on behalf of Mark Barney (1-January-2027)
+//         Marks for a stuck run and a page that sleeps, and keeping a tab open, by Claude Opus 5.6, on behalf of Mark Barney (1-January-2027)
 // Date: 1-January-2027
 // PURPOSE: The row of small tabs above the Arena page, on the Arena screen and beside Chat: each tab's name, model and mark,
 //          with a menu to rename, copy, move and close it, and a button for a new one. Also the same as menu commands.
@@ -41,7 +42,7 @@ struct ArenaTabRow: View {
                         Divider()
                     }
                     ForEach(Array(tabs.list.enumerated()), id: \.element.tab) { at, model in
-                        Button("\(tabs.isAgents ? model.label ?? "" : "\(at + 1)")  \([model.title, model.modelName].compactMap(\.self).joined(separator: ", ")): \(([model.stateWords] + desk.assistants.words(on: model)).joined(separator: ", "))") { tabs.show(model) }
+                        Button("\(tabs.isAgents ? model.label ?? "" : "\(at + 1)")  \([model.title, model.modelName].compactMap(\.self).joined(separator: ", ")): \(([model.stateWords] + desk.assistants.words(on: model)).joined(separator: ", "))") { model.looked(); tabs.show(model) }
                     }
                 }
                 .labelStyle(.iconOnly).menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().help("All \(tabs.list.count) tabs")
@@ -94,9 +95,9 @@ private struct TabButton: View {
 
     var body: some View {
         let isFront = tabs.current === model, isAlone = tabs.list.count == 1 && !tabs.isAgents, state = model.state
-        let isWorking = desk.assistants.worker(in: model) != nil, said = [model.stateWords] + desk.assistants.words(on: model)
+        let isWorking = desk.assistants.worker(in: model) != nil, said = [model.stateWords, desk.runs.words(of: model)].compactMap(\.self) + desk.assistants.words(on: model)
         HStack(spacing: 4) {
-            Button { tabs.show(model) } label: {
+            Button { model.looked(); tabs.show(model) } label: {
                 HStack(spacing: 4) {
                     TabMark(state: state)
                     if isWorking || model.openedBy != nil {
@@ -127,6 +128,14 @@ private struct TabButton: View {
     }
 }
 
+extension ArenaModel {
+    /// You went to it. An agents' tab that you look into is yours to close from then on.
+    func looked() {
+        touched = .now
+        if isAgents { stays = true }
+    }
+}
+
 extension AssistantDesk {
     /// What there is to say of assistants about a tab: who opened it, and who is working in it.
     func words(on model: ArenaModel) -> [String] { [model.openedBy.map { "opened by \($0)" }, worker(in: model).map { "\($0) is working here" }].compactMap(\.self) }
@@ -143,6 +152,8 @@ private struct TabMark: View {
             case .filled: Image(systemName: "circle.fill").foregroundStyle(Palette.accent)
             case .changed: Image(systemName: "pencil").foregroundStyle(Palette.pending)
             case .running: ProgressView().controlSize(.mini)
+            case .stuck: Image(systemName: "hourglass.badge.exclamationmark").foregroundStyle(Palette.pending)
+            case .asleep: Image(systemName: "moon.zzz").foregroundStyle(Palette.quiet)
             case .unjudged: Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(Palette.pending)
             case .finished: Image(systemName: "tray.full").foregroundStyle(Palette.pending)
             case .broke: Text(Emoji.outcome(.broke))
@@ -170,6 +181,9 @@ private struct TabMenu: View {
         Button("Move Left") { tabs.move(model, by: -1) }.disabled(at == 0)
         Button("Move Right") { tabs.move(model, by: 1) }.disabled(at == tabs.list.count - 1)
         Divider()
+        if tabs.isAgents, model.openedBy != nil {
+            Toggle("Keep Open", isOn: Binding { model.stays } set: { model.stays = $0 }).help("An agents’ tab closes by itself once its runs are judged. This one stays.")
+        }
         Button(tabs.isAgents ? "Move to My Window" : "Move to the Agents’ Window") { tabs.moveAcross(model) }.disabled(!tabs.canMoveAcross(model))
         Divider()
         Button("Close Tab") { tabs.close(model) }.disabled(tabs.list.count == 1 && !tabs.isAgents)

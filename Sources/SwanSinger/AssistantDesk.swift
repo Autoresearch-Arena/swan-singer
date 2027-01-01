@@ -8,6 +8,7 @@
 //         Scenarios OpenCode may read in full, by Claude Opus 5.6 Low, on behalf of Mark Barney (31-December-2026)
 //         The session's own tab in place of the one in front, by Claude Opus 5.6, on behalf of Mark Barney (1-January-2027)
 //         MrGoose's names and arguments, and what a tool does not take is refused, by Claude Opus 5.6, on behalf of Mark Barney (1-January-2027)
+//         Which session a call and a tab belong to, and a grey submit button, by Claude Opus 5.6, on behalf of Mark Barney (1-January-2027)
 // Date: 1-January-2027
 // PURPOSE: What each tool does when an assistant such as Claude Code uses it. Answers in plain text, from what the app
 //          already knows wherever that is enough, and works on the page in the same line as your own clicks. Also holds the
@@ -29,6 +30,8 @@ final class AssistantDesk {
         let title, about: String
         /// Which assistant it is, by the name it gave.
         let by: String
+        /// Its session. Nil for a call from a shell.
+        let session: String?
         /// The tab it works in, once that is known.
         var tab: UUID?
         var answer: ToolAnswer?
@@ -55,9 +58,13 @@ final class AssistantDesk {
     }
     /// The call being answered works in this tab from now on, so that the row of tabs can show it.
     func touch(_ model: ArenaModel) {
-        guard let at = entries.firstIndex(where: { $0.id == Asking.entry }), entries[at].tab != model.tab else { return }
-        entries[at].tab = model.tab
+        guard let at = entries.firstIndex(where: { $0.id == Asking.entry }) else { return }
+        model.touched = .now
+        if let session = entries[at].session { model.session = session }
+        if entries[at].tab != model.tab { entries[at].tab = model.tab }
     }
+    /// Who the work at hand is for. Nil when it is the owner's own.
+    var asker: (by: String?, session: String?)? { entries.first { $0.id == Asking.entry }.map { ($0.by, $0.session) } }
 
     @ObservationIgnored private var listener: AssistantListener?
     /// Trying again while the line is taken. Only ever one, however often the switch is flipped.
@@ -90,7 +97,8 @@ final class AssistantDesk {
     }
 
     func answer(_ call: ToolCall) async -> ToolAnswer {
-        let entry = Entry(title: AssistantTools.named(call.tool)?.title ?? call.tool, about: Self.about(call), by: call.by ?? Self.unnamed)
+        let entry = Entry(title: AssistantTools.named(call.tool)?.title ?? call.tool, about: Self.about(call), by: call.by ?? Self.unnamed, session: call.session)
+        noteSession(call)
         entries.insert(entry, at: 0)
         if entries.count > 100 { entries.removeLast() }
         // A helper from before an update may still send an earlier name.
@@ -284,7 +292,7 @@ final class AssistantDesk {
         guard chat.begun else { return "This challenge is a chat, and a new one is showing. arena_write puts its first message in the box Message." }
         let isWaiting = look.unjudged ?? 0 > 0
         let judged = isWaiting ? "It is NOT SUBMITTED to the judge; submit does that when you are done with it." : chat.submitted ? "It was submitted to the judge." : arena.formScenario?.judgesItself == true ? "The Arena judges it by itself." : "The page does not offer to submit it now."
-        if look.running { return "This challenge is a chat, and the agent is answering now." }
+        if look.running || arena.isGrey { return "This challenge is a chat, and the agent is still answering\(arena.isGrey ? ": submit is grey" : ""). It is NOT SUBMITTED yet." }
         guard chat.goesOn else { return "This challenge is a chat with one message in each. The one showing is over. \(judged) arena_write begins a new one." }
         let isOwn = arena.owns(look), begun = "This challenge is a chat that goes on, and the one showing \(isOwn ? "was begun from this tab" : "was not begun from this tab")."
         if chat.submitted, !isWaiting {

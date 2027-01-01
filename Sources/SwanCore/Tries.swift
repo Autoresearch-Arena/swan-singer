@@ -470,8 +470,10 @@ public struct TryList: Codable, Sendable {
     public mutating func note(failed tool: String, on model: String, send: Date, in series: Try.Series.ID, of id: UUID) throws {
         let at = try index(id), new = Try.Series.Failed(send: send, model: model, tool: tool)
         for version in tries[at].versions.indices {
-            guard let known = tries[at].versions[version].series?.firstIndex(where: { $0.id == series }), tries[at].versions[version].series?[known].failed?.contains(new) != true else { continue }
-            tries[at].versions[version].series?[known].failed = (tries[at].versions[version].series?[known].failed ?? []) + [new]
+            guard let known = tries[at].versions[version].series?.firstIndex(where: { $0.id == series }) else { continue }
+            let before = tries[at].versions[version].series?[known].failed ?? []
+            guard !before.contains(new) else { continue }
+            tries[at].versions[version].series?[known].failed = before + [new]
             changed = true
         }
     }

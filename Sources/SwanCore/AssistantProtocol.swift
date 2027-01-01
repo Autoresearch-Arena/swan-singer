@@ -1,5 +1,6 @@
 // Author: Claude Opus 5.6 Low, on behalf of Mark Barney
 //         Which session a call is from, and refusing what a tool does not take, by Claude Opus 5.6, on behalf of Mark Barney (1-January-2027)
+//         Grey submit, and staying until each run is judged, by Claude Opus 5.6, on behalf of Mark Barney
 // Date: 26-December-2026, changed 1-January-2027
 // PURPOSE: The conversation with an assistant such as Claude Code, Codex or Gemini, in the Model Context Protocol: one JSON
 //          message a line. Understands the newest version (2026-07-28, where every request stands by itself) and the older
@@ -209,8 +210,8 @@ public enum AssistantHelper {
     Each call stands by itself, so name the tab with slot in every one that works in a tab: an agents' tab by its label, such as A3, or one of
     the user's own by its number. arena_open_tab opens one and says its label.
 
-    Usual order: mrgoose_status, challenge_sheet, arena_write, arena_form, send, arena_response. A finished run is submitted to the judge by itself; submit does it
-    for one that was left behind. An assistant that keeps a connection starts SwanSinger --assistant.
+    Usual order: mrgoose_status, challenge_sheet, arena_write, arena_form, send, arena_response until every run has its verdict, close_tab. The app submits a
+    run once the model has answered, and it counts when arena_response shows its verdict; submit does it by hand. An assistant that keeps a connection starts SwanSinger --assistant.
     """
 
     /// One tool, from a shell: `--tool send '{"slot":"A3"}'`. For an assistant that has no connection, or an older one. Prints the

@@ -3,7 +3,8 @@
 //         Chat pages of every kind, and waiting while the page loads an earlier batch, by Claude Opus 5.6 Low, on behalf of Mark Barney (28-December-2026)
 //         Leaving out models that are switched off, and waiting or trying again when nothing was sent, by Claude Opus 5.6 Low, on behalf of Mark Barney
 //         Two comments about a chat that goes on, which a submit does not end; no code, by Claude Mythos 5.2, on behalf of Mark Barney (31-December-2026)
-// Date: 31-December-2026
+//         Every send goes in the list of sent runs, by Claude Opus 5.6, on behalf of Mark Barney (1-January-2027)
+// Date: 31-December-2026, changed 1-January-2027
 // PURPOSE: Sending a tab's form from the app, for the button under Write and for assistants: looks at the page once more, says
 //          what stands in the way, presses the page's own Send once, names the try if it has no name, and says what came of it.
 //          What it cost is said in the app's own window only.
@@ -67,6 +68,7 @@ extension Desk {
                 return news
             }
             tab.series = nil
+            if submits { runs.submit(tab, isAsked: false) }
             submitWhenOver(tab, whole: submits)
             return news
         } catch let stop as SendStop {
@@ -202,6 +204,9 @@ extension Desk {
         if !sent.isTaken, !sent.said.isEmpty, mine == tab.turn { tab.wasNotSent(form, doubt) }
         if sent.isTaken { tab.wasSent(form, in: scenario, of: challenge.slug) }
         if mine == tab.turn, let now = try? await page.glance() { tab.saw(now) }
+        // From here on it is followed until it is judged, whatever becomes of this tab. One in doubt too, as it may have gone in.
+        let isChat = goesOn || (before.chat.map { $0.goesOn && models.count < 2 } ?? (before.told?.isEmpty == false)), isNext = goesOn || followed != nil
+        let run = sent.isTaken || sent.said.isEmpty ? runs.sent(from: tab, at: scenario, of: challenge.slug, to: models, goesOn: isChat && series == nil, isNext: isNext, isInDoubt: !sent.isTaken) : nil
         guard sent.isTaken else {
             throw SendStop(kind: sent.said.isEmpty ? .inDoubt : .refused, before: "Send was pressed once, but the page does not show a run.\(sent.said.isEmpty ? "" : " It says:")", said: sent.said,
                            after: "Look at the page and at Attempts before you send again; it may have gone in.")
@@ -229,6 +234,7 @@ extension Desk {
                     let id = series?.id ?? UUID()
                     try tries.note(sent: version, of: one.id, to: models, in: id, wanted: series?.wanted ?? 1)
                     tab.lastSeries = id
+                    if let run, !models.isEmpty { runs.name(run, as: one.id, in: id) }
                     news.one = models.isEmpty ? nil : one.id
                     // Several models at once are several chats, and the page then shows a list of them.
                     let isChat = before.chat.map { $0.goesOn && models.count < 2 } ?? (before.told?.isEmpty == false)

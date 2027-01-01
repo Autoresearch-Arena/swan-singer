@@ -1,5 +1,5 @@
 // Author: Claude Opus 5.6 (Max, later High and Low); Tone, Compare, the Library, its workbench and the Arena's tabs wired in by Claude Opus 5.6 Low, kept forms, steps, worlds and verdicts by High, on behalf of Mark Barney
-//         The agents' window and their tabs by Claude Opus 5.6, on behalf of Mark Barney
+//         The agents' window and their tabs, and the list of sent runs, by Claude Opus 5.6, on behalf of Mark Barney
 // Date: 1-January-2027
 // PURPOSE: The one place that knows which screen is showing. It holds every screen's state, moves text between
 //          screens, and remembers where a text came from, so Put Back can return it to the same box in the Arena.
@@ -104,6 +104,8 @@ final class Desk {
     let steps = StepsModel()
     let explore = ExploreModel()
     let verdicts = Verdicts()
+    /// Every run that was sent, until it is judged.
+    let runs: RunKeeper
     /// Why the last text could not go back into the Arena, and the text itself, so it can still be copied.
     private(set) var stuck: (reason: String, text: String)?
     private var origins: [Section: Origin] = [:]
@@ -119,6 +121,7 @@ final class Desk {
     init(settings: UserDefaults = .standard, forms: URL? = nil) {
         tabs = ArenaTabs(settings: settings, forms: forms)
         agents = ArenaTabs(beside: tabs)
+        runs = RunKeeper(folder: forms == nil ? nil : SentRunStore.home)
         workbench = WorkbenchModel(settings: settings)
         chat = ChatModel(roles: roles)
         dossier = DossierModel(roles: roles)
@@ -138,6 +141,8 @@ final class Desk {
         sites.desk = self
         explore.desk = self
         verdicts.desk = self
+        runs.desk = self
+        tabs.shared.runs = runs
         workbench.library = library
         workbench.results = { [weak results] in results?.repository }
         workbench.librarian.librarian = { [weak roles] in roles?.librarian }
@@ -168,6 +173,7 @@ final class Desk {
         agents.start()
         past.start()
         tries.start()
+        runs.start()
         assistants.start()
         Task {
             await models.start()

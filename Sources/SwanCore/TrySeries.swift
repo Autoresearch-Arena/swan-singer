@@ -65,6 +65,8 @@ extension Try {
     /// An attempt can be well after its send, as several models at once may be started one after the other. Before it only by what the
     /// clocks differ and the moment it takes to write a send down: one from longer before was sent some other way, such as by hand.
     private static let late = 900.0, early = 90.0
+    /// One that was handed in long after its send.
+    private static let longest = 14 * 86_400.0
     /// Writing it down takes less than this. An attempt further ahead of a send goes to one before it, if that has none.
     private static let moment = 20.0
 
@@ -96,6 +98,15 @@ extension Try {
                 }
             }
             var taken: Set<Int> = [], used: Set<Int> = []
+            // The Arena dates an attempt by when it was handed in, and that can be hours or days after the send: a slow model, a restart, a
+            // run that was left behind. So what is still single on both sides is paired too, each attempt with the nearest send before it.
+            defer {
+                for (at, attempt) in attempts.enumerated() where !taken.contains(at) {
+                    guard let index = sends.indices.last(where: { !used.contains($0) && sends[$0].date < attempt.date! }), attempt.date!.timeIntervalSince(sends[index].date) < Self.longest else { continue }
+                    used.insert(index)
+                    if let id = sends[index].series { found[id, default: []].append((attempt, sends[index].date)) }
+                }
+            }
             for pair in pairs.sorted(by: { ($0.isAhead ? 1 : 0, $0.apart, $0.send) < ($1.isAhead ? 1 : 0, $1.apart, $1.send) }) where !taken.contains(pair.attempt) && !used.contains(pair.send) {
                 taken.insert(pair.attempt)
                 used.insert(pair.send)

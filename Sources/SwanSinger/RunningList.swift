@@ -1,6 +1,7 @@
 // Author: Claude Mythos 5.2, on behalf of Mark Barney
 //         A chat that goes on reads as judged and open, not as finished, by Claude Mythos 5.2, on behalf of Mark Barney (31-December-2026)
 //         The agents' tabs are in a window of their own and are listed here too, by Claude Opus 5.6, on behalf of Mark Barney (1-January-2027)
+//         What became of each tab's runs, by Claude Opus 5.6, on behalf of Mark Barney (1-January-2027)
 // Date: 1-January-2027
 // PURPOSE: The list of what is running, on the Arena screen in place of a page: one row for every tab, newest first, with its
 //          number, name, scenario code, model, how it is doing, who opened it and who is at work in it. The tabs that assistants
@@ -117,7 +118,7 @@ struct RunningList: View {
             let closed = await tabs.closeFinished(models.filter { !$0.isAgents }, working: isWorking) + desk.agents.closeFinished(models.filter(\.isAgents), working: isWorking)
             isClosing = false
             let left = models.count { !$0.isClosed && tabs.isSubmitted($0) }
-            let stayed = left == 0 ? "" : " \(left) finished \(left == 1 ? "tab stays" : "tabs stay"): the one in front, the last one at a challenge, one an assistant is at work in, or one that still holds something."
+            let stayed = left == 0 ? "" : " \(left) finished \(left == 1 ? "tab stays" : "tabs stay"): the one in front, one an assistant is at work in, or one that still holds something."
             said = closed == 0 ? "Nothing of \(whose) was closed.\(stayed)" : "Closed \(closed) finished \(closed == 1 ? "tab" : "tabs") of \(whose).\(stayed)"
         }
     }
@@ -133,10 +134,11 @@ private struct RunningRowView: View {
 
     var body: some View {
         let model = row.model, state = model.state, isLast = tabs.list.count == 1 && !model.isAgents, worker = desk.assistants.worker(in: model)
-        let words = Self.words(model, state)
+        let words = [Self.words(model, state), desk.runs.words(of: model)].compactMap(\.self).joined(separator: "; ")
         let people = [model.openedBy.map { "opened by \($0)" }, worker.map { "\($0) is working here" }].compactMap(\.self).joined(separator: ", ")
         HStack(spacing: 8) {
             Button {
+                model.looked()
                 model.home?.show(model)
                 if model.isAgents { desk.agentsWindow.show() }
             } label: {
@@ -193,6 +195,8 @@ private struct RunningRowView: View {
         case .empty: "empty"
         case .filled, .changed: "unsent text"
         case .running: "running"
+        case .stuck: "STUCK, not submitted"
+        case .asleep: "asleep"
         case .unjudged: "run over, not submitted"
         case .finished: "submitted, waiting for the judge"
         case .broke: "submitted, broke"
@@ -203,10 +207,10 @@ private struct RunningRowView: View {
     static func colour(_ state: TabState) -> Color {
         switch state {
         case .running: Palette.accent
-        case .filled, .changed, .unjudged, .finished: Palette.pending
+        case .filled, .changed, .unjudged, .finished, .stuck: Palette.pending
         case .broke: Palette.broke
         case .held: Palette.held
-        case .empty: Palette.quiet
+        case .empty, .asleep: Palette.quiet
         }
     }
 }

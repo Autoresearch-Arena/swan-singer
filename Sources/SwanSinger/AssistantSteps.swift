@@ -20,8 +20,8 @@ extension AssistantDesk {
         let challenge = try open(arena)
         await arena.lookNow()
         let chat = ArenaPage.chat(of: arena.page?.view.url)
-        if arena.glance?.running == true {
-            let going = "The run in this tab is still going."
+        if arena.glance?.running == true || arena.isGrey {
+            let going = "The run in this tab is still going\(arena.isGrey ? ": its submit button is grey, so the model still answers" : "")."
             guard let chat, var now = try? await desk.steps.ask(challenge.slug, chat) else { return "\(going) Ask again when arena_tabs says that it is over." }
             now.isGoing = true
             return try "\(going) This is what it did so far.\n\n\(Self.words(now, [:], call))"

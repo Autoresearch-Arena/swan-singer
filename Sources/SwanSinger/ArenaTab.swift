@@ -4,7 +4,7 @@
 //         Which page may rest by Claude Opus 5.6 Low, on behalf of Mark Barney (29-December-2026)
 //         Who opened it by Claude Opus 5.6 Low, on behalf of Mark Barney (29-December-2026)
 //         The mark of a chat that goes on, which is judged more than once, by Claude Mythos 5.2, on behalf of Mark Barney (31-December-2026)
-//         Which window it is in, and an agent's label, by Claude Opus 5.6, on behalf of Mark Barney (1-January-2027)
+//         Which window it is in, an agent's label, a grey submit button and a page that sleeps, by Claude Opus 5.6, on behalf of Mark Barney (1-January-2027)
 // Date: 1-January-2027
 // PURPOSE: What makes an ArenaModel a tab among others: what is kept of it between launches, its title and mark, whether
 //          closing it would lose anything, and bringing a page that has just been opened to its scenario, model and text.
@@ -38,6 +38,12 @@ struct KeptTab: Codable, Equatable {
     var openedBy: String?
     /// What the agents call it, such as A3, for as long as it exists. Nil for one that never was in their window.
     var label: String?
+    /// When somebody last worked in it, and when it was made. Nil for one from before these were kept.
+    var touched, born: Date?
+    /// The session that last worked in it.
+    var session: String?
+    /// You want it to stay open.
+    var stays: Bool?
 }
 
 /// What a page is brought to once it has loaded. The scenario is the tab's own.
@@ -67,15 +73,17 @@ struct Arrival {
 
 /// How a tab is doing, for its mark.
 enum TabState: String {
-    case empty, filled, changed, running, unjudged, finished, broke, held
+    case empty, filled, changed, running, stuck, unjudged, finished, broke, held, asleep
 
     var words: String {
         switch self {
         case .empty: "empty"
         case .filled: "filled in"
         case .changed: "has text that is not on the page yet"
-        case .running: "running"
-        case .unjudged: "the run is over and NOT SUBMITTED to the judge; submit does that"
+        case .running: "running, the model is still answering; not submitted yet"
+        case .stuck: "STUCK, NOT SUBMITTED: submit has been grey for longer than any model takes; the app keeps trying"
+        case .asleep: "asleep, its page is not loaded"
+        case .unjudged: "the run is over and NOT SUBMITTED to the judge yet; the app is at it, and submit does it now"
         case .finished: "the run is over; Get Result reads how it ended"
         case .broke: "broke"
         case .held: "held"
@@ -109,13 +117,22 @@ extension ArenaModel {
         return attempts.filter { $0.summary.title == pageScenario?.name && (models.isEmpty || models.contains($0.summary.model)) }
     }
     var newestUnderTest: Attempt? { underTest.first }
+    /// The page has its submit button greyed out: the model is still answering, so it is neither over nor nothing to submit. Not once the
+    /// run has its verdict, whatever the button looks like then.
+    var isGrey: Bool { glance.map { !$0.running && $0.isAnswering } == true && shared.runs?.shown(in: self)?.isSettled != true }
+    /// Grey, or running, for far longer than any model takes.
+    var isStuck: Bool {
+        guard isGrey || glance?.running == true else { return false }
+        return min(shared.runs?.shown(in: self)?.sent ?? .now, greySince ?? .now).timeIntervalSinceNow < -RunKeeper.stuck
+    }
     var title: String { tabName.isEmpty ? code ?? "New" : tabName }
 
     var state: TabState {
-        if glance?.running == true { return .running }
+        if glance?.running == true || isGrey && !pageHoldsText { return isStuck ? .stuck : .running }
         let here = "\(challengeSlug ?? "")|\(form?.scenario ?? scenarioID)|"
         if drafts.contains(where: { $0.key.hasPrefix(here) && !$0.value.isEmpty }) || hasDrafts { return .changed }
         if arrival?.texts.isEmpty == false { return .changed }
+        if page == nil, challengeSlug != nil, glance == nil { return .asleep }
         if isUnjudged, !pageHoldsText { return .unjudged }
         let isChat = glance?.chat?.begun == true && !pageHoldsText
         if isChat || glance?.attempt ?? (form?.fields.isEmpty == true) {
@@ -144,6 +161,11 @@ extension ArenaModel {
     /// words say how it goes on, where the plain ones would read as the end.
     var stateWords: String {
         let state = state
+        if shared.runs?.shown(in: self)?.state == .failed, [.finished, .empty].contains(state) {
+            return "over and failed: the agent called a tool that this scenario's rules forbid. Its record is kept and it was not submitted; submit hands it in all the same"
+        }
+        // Let go of for now. What it last showed is known, and it is no page that is there.
+        if page == nil, ![.asleep, .changed].contains(state) { return "asleep, last seen: \(state.words)" }
         guard chatGoesOn else { return state.words }
         switch state {
         case .unjudged: return "the agent has answered, and the chat is NOT SUBMITTED to the judge as it stands; arena_write without a title goes on in it, submit hands it in"
@@ -158,7 +180,7 @@ extension ArenaModel {
     /// Text that was not sent is asked for with `unsent`.
     var canRest: Bool {
         page != nil && challengeSlug != nil && !isInFront && home?.clicking !== self && !busy && !isClosed && arrival == nil && series?.isGoing != true
-            && [.empty, .broke, .held].contains(state) && !underTest.contains { $0.summary.outcome == .pending }
+            && [.empty, .broke, .held].contains(state) && shared.runs?.waits(in: self) != true && !underTest.contains { $0.summary.outcome == .pending }
     }
 
     /// Text in a folded surface is not in the page, so then what was read before counts too.
@@ -198,6 +220,7 @@ extension ArenaModel {
         await lookNow()
         if series?.isGoing == true { return "A series is still being sent from this tab." }
         if glance?.running == true { return "A run is still going in this tab." }
+        if isGrey { return "The model is still answering in this tab: the page's submit button is grey. \(isStuck ? "It is stuck and NOT SUBMITTED, and the app keeps trying." : "It is submitted once it is done.")" }
         if drafts.values.contains(where: { !$0.isEmpty }) { return "This tab has text that is not on the page yet." }
         if hasReplaced { return "This tab still keeps a text you typed that another one replaced. The bar above the form has it." }
         if arrival?.texts.isEmpty == false { return "This tab holds text that is not back on its page yet." }

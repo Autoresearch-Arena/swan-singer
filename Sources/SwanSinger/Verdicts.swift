@@ -1,11 +1,12 @@
 // Author: Claude Opus 5.6 High, corrected after a review by Claude Opus 5.6 Low, on behalf of Mark Barney
 //         Asked by challenge by Claude Opus 5.6 Low, on behalf of Mark Barney (28-December-2026)
 //         A chat that was judged before is read again after each hand-in, by Claude Mythos 5.2, on behalf of Mark Barney (31-December-2026)
-//         Two windows, yours and the agents', by Claude Opus 5.6, on behalf of Mark Barney
+//         Two windows, yours and the agents', and readings that RunKeeper asks for, by Claude Opus 5.6, on behalf of Mark Barney
 // Date: 31-December-2026, changed 1-January-2027
 // PURPOSE: Waits for the verdicts on what was sent. Reads the newest attempts now and then, one question at a time for all
 //          series together, more slowly the longer nothing changes. When the Arena asks to slow down it leaves it alone for
-//          minutes. Gives up after a while and says so. The attempts it reads join the named tries as any others do.
+//          minutes. A series is followed closely for a while here; after that RunKeeper goes on asking, more rarely, for as long as
+//          anything has no verdict. The attempts it reads join the named tries as any others do.
 //          A form is judged once, and then nothing of it is pending. A chat that goes on is judged as often as the work needs and
 //          keeps one attempt, so after its first judging nothing is pending either, and yet a new judging is on its way. For
 //          that it is read again after every hand-in (`again`), until a reading from after it has the chat's attempt with a verdict.
@@ -26,8 +27,10 @@ struct SeriesPace {
     var first = 8.0, most = 60.0
     /// After it asked to slow down. Twice as long each time, up to a quarter of an hour.
     var quiet = 120.0
-    /// After the last send.
+    /// After the last send. Then RunKeeper asks, more rarely and without an end.
     var patience = 1500.0
+    /// Between two looks at a run that was sent so many seconds ago. Most answer within four minutes. It never ends.
+    func gap(after age: Double) -> Double { look * (age < 300 ? 1 : age < 1800 ? 5 : age < 7200 ? 30 : 120) }
     /// How long one call of an assistant may wait for news. Longer, and it may take the tool for broken.
     var call = 45.0
 }
@@ -59,6 +62,15 @@ final class Verdicts {
     @ObservationIgnored private var wasRunning: Set<Try.ID> = []
     @ObservationIgnored private var work: Task<Void, Never>?
 
+    /// Challenges whose attempts are to be read once, and from when on. RunKeeper asks for these, as long as a run there has no verdict.
+    @ObservationIgnored private var wants: [String: Date] = [:]
+    /// Reads the attempts of a challenge once more, in turn with everything else that is asked here.
+    func want(_ challenge: String, since: Date) {
+        wants[challenge] = min(wants[challenge] ?? since, since)
+        if gap == 0 { gap = pace.first }
+        if work == nil { work = Task { [weak self] in await self?.go() } }
+    }
+
     func isWaiting(for series: Try.Series.ID) -> Bool { waits[series] != nil }
     /// True while the points of a chat that was handed in, perhaps not for the first time, are still to be read.
     func isReadingAgain(_ series: Try.Series.ID) -> Bool { waits[series]?.again != nil }
@@ -76,7 +88,7 @@ final class Verdicts {
     }
 
     private func go() async {
-        while !waits.isEmpty {
+        while !waits.isEmpty || !wants.isEmpty {
             await look()
             try? await Task.sleep(for: .seconds(min(0.5, pace.look)))
         }
@@ -84,12 +96,14 @@ final class Verdicts {
     }
 
     private func look() async {
-        guard let desk else { waits = [:]; return }
+        guard let desk else { (waits, wants) = ([:], [:]); return }
         let running = await running(desk)
         // A run that has just ended is judged soon, so then it is asked sooner.
         if !wasRunning.subtracting(running).isEmpty { gap = pace.first }
         wasRunning = running
-        var due: [String: Date] = [:]
+        // One whose last page has gone is asked for again when there is one.
+        wants = wants.filter { reader($0.key, desk) != nil }
+        var due = wants
         for (id, wait) in waits {
             guard let one = desk.tries.find(wait.one), let found = one.series(id) else { waits[id] = nil; continue }   // the try was deleted
             let tally = one.tally(of: id), isGoing = desk.allTabs.contains { $0.series?.id == id && $0.series?.isGoing == true }
@@ -126,7 +140,7 @@ final class Verdicts {
         return Set(tabs.filter { $0.glance?.running == true }.compactMap(\.tryID))
     }
 
-    private func reader(_ challenge: String, _ desk: Desk) -> ArenaModel? { (desk.agents.list + desk.tabs.list).first { $0.page != nil && $0.slug == challenge && $0.challenge != nil } }
+    func reader(_ challenge: String, _ desk: Desk) -> ArenaModel? { (desk.agents.list + desk.tabs.list).first { $0.page != nil && $0.slug == challenge && $0.challenge != nil } }
 
     /// Leaves the page and its form alone, so it does not wait for what is being done there.
     private func ask(_ tab: ArenaModel, since: Date, _ desk: Desk) async {
@@ -141,6 +155,7 @@ final class Verdicts {
         switch outcome {
         case .success:
             trouble = nil
+            if let slug = tab.challengeSlug { wants[slug] = nil }
             (timesQuiet, desk.tabs.shared.slowed) = (0, false)   // it answers again
             readAgain(since: began, at: tab.challengeSlug, desk)
         case .failure(let error):

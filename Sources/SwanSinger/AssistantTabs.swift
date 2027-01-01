@@ -6,11 +6,12 @@
 //         The mark of a chat that goes on, in words that say so, by Claude Mythos 5.2, on behalf of Mark Barney (31-December-2026)
 //         The agents' window, and the session's own tab, by Claude Opus 5.6, on behalf of Mark Barney (1-January-2027)
 //         MrGoose's names, by Claude Opus 5.6, on behalf of Mark Barney (1-January-2027)
+//         What became of a tab's runs, by Claude Opus 5.6, on behalf of Mark Barney (1-January-2027)
 // Date: 1-January-2027
 // PURPOSE: What the assistants' tools for the tabs that hold one try each do. An assistant works in
 //          tabs of the agents' window, and nothing it does changes what your own window shows. arena_open_tab checks the scenario and the
 //          model before it opens anything, and takes a tab away again that did not get to them, so no tab is left standing at
-//          the wrong place. Also says whether a tab whose run was handed in is still needed, for ArenaTabs, which closes it.
+//          the wrong place.
 // SRP/DRY check: Pass - their names and inputs are AssistantToolsTabs in SwanCore; taking calls is AssistantDesk; which tab a
 //          call means is AssistantSessions; making,
 //          copying and closing is ArenaTabs.
@@ -52,8 +53,9 @@ extension AssistantDesk {
             let gone = recentlyClosed(desk), mine = current(call, desk)
             func lines(_ list: [ArenaModel]) -> String { list.map { "\(line($0, desk))\($0 === mine ? " | your current tab" : "")" }.joined(separator: "\n") }
             return ["Agents' tabs, in the agents' window. Each keeps its label:\n\(agents.list.isEmpty ? "none; arena_open_tab opens one" : lines(agents.list))",
+                    desk.runs.left.map { "These tabs stay open because the app cannot account for what was sent from them, by reason:\n\($0)" },
                     "The user's own tabs, in the user's window, by number. A call uses one only when it names it:\n\(lines(desk.tabs.list))",
-                    gone.isEmpty ? nil : "Closed by themselves in the last ten minutes, after their runs were judged and read: \(gone.joined(separator: ", "))."].compactMap(\.self).joined(separator: "\n\n")
+                    gone.isEmpty ? nil : "Closed by themselves in the last ten minutes, after their runs were judged; arena_response with the label in slot says where they are: \(gone.joined(separator: ", "))."].compactMap(\.self).joined(separator: "\n\n")
         case "arena_open_tab":
             let name = call.text("name") ?? "", by = call.by ?? Self.unnamed, isAimed = call.objective != nil || call.text("model") != nil, new: ArenaModel
             // Without a challenge it opens where the session is, or else where the user is. That is only looked up, and nothing is done there.
@@ -97,7 +99,7 @@ extension AssistantDesk {
             if !isAimed { await new.lookNow() }
             choose(new, call, desk)
             let at = number(of: new, desk)
-            let closes = agents.closesWhenDone ? " It closes by itself a few minutes after its run has its verdict and arena_response has told you how it ended. A chat that goes on keeps its tab open, submitted or not, because its next message and its next judging happen there." : ""
+            let closes = " Read its verdict with arena_response and then close it with close_tab.\(agents.closesWhenDone ? " Left behind, it closes by itself some time after its runs are judged." : "")"
             return "Opened \(line(new, desk))\n\(call.session == nil ? "Give slot \(at) with every call that works in it." : "It is your current tab: arena_write, arena_form and the others work in it when they name no slot. \(at) names it.")\(closes)"
         case "copy_tab":
             guard let source = try named(call, desk) ?? current(call, desk) else { throw noTab(call, desk) }
@@ -113,6 +115,7 @@ extension AssistantDesk {
             guard let model = try named(call, desk) else { throw EngineError(message: "Say which tab, by label or name.") }
             guard model.isAgents else { throw EngineError(message: "Tab \(number(of: model, desk)) is the user's own, and which of those is in front is theirs to choose. show_tab is for agents' tabs.") }
             agents.show(model)
+            if call.has("keep") { model.stays = call.flag("keep") }
             desk.agentsWindow.open()
             choose(model, call, desk)
             return "In front in the agents' window: \(line(model, desk))"
@@ -122,13 +125,14 @@ extension AssistantDesk {
             touch(model)
             // No run is lost with its tab. When it cannot be handed in, that is the reason not to close.
             await model.lookNow()
-            if model.isUnjudged, model.series?.isGoing != true, await (try? model.inLine { try await model.submitToJudge() }) ?? 0 > 0 { desk.followVerdict(of: model) }
+            if model.isUnjudged, model.series?.isGoing != true, await !desk.runs.hasFailed(model), await (try? model.inLine { try await model.submitToJudge() }) ?? 0 > 0 { desk.followVerdict(of: model) }
             if !call.flag("discard"), let reason = await model.unsent() {
                 throw EngineError(message: "\(reason) Nothing was closed. Use discard if that may be lost.")
             }
             let title = model.title, number = number(of: model, desk), home = model.home ?? agents, moves = !model.isAgents && model !== desk.tabs.list.last
             home.drop(model.tab)
-            return "Closed \(title), which was tab \(number). \(moves ? "The user's tabs after it have moved down by one number. " : "")arena_tabs lists those that are left."
+            let still = desk.runs.list.filter { $0.tab == model.tab && $0.waits }.words.map { "From it: \($0). The app follows those without it. " } ?? ""
+            return "Closed \(title), which was tab \(number). \(still)\(moves ? "The user's tabs after it have moved down by one number. " : "")arena_tabs lists those that are left."
         default: return nil
         }
     }
@@ -181,28 +185,6 @@ extension AssistantDesk {
         return ranked.sorted { ($0.far, $0.place) < ($1.far, $1.place) }.prefix(3).map(\.name)
     }
 
-    // MARK: A tab that is done
-
-    /// Whether somebody still needs a tab whose run was handed to the judge. ArenaTabs asks this before it closes an assistant's tab by
-    /// itself. It is needed while a call is at work in it, while a verdict on what was sent from it is still to come, and until results
-    /// has told the end of it once: results is asked by the tab's number, so the tab has to be there for that.
-    func needs(_ model: ArenaModel, _ desk: Desk) -> Bool {
-        if worker(in: model) != nil { return true }
-        // In the middle of a chat that this tab began and that goes on. Such a chat is judged as often as the work needs, and its next
-        // message and its next judging happen here, so the tab is needed, submitted or not. ArenaTabs.isDone says so for every chat
-        // page; this also holds for a chat on a page of the older kind, which is known only by its words.
-        if desk.tries.followed(in: model) != nil { return true }
-        // The same try and series that results with this tab would count. Without them results could say nothing, so nobody waits.
-        guard let one = (model.series?.one ?? model.tryID).flatMap(desk.tries.find),
-              let id = model.series?.id ?? model.lastSeries.flatMap({ one.series($0)?.series.id }) ?? one.newestSeries?.id else { return false }
-        let tally = one.tally(of: id)
-        if tally.pending > 0 { return true }
-        // `told` has how far results was when it last answered: twice the verdicts, and one more once nothing is being sent any more.
-        // Asked by the try's id it counts the whole version, so that has to be decided as well.
-        if let whole = one.series(id).map({ one.tally(version: $0.version) }), whole.pending == 0, told[one.id] ?? 0 > whole.decided * 2 { return false }
-        return told[id] ?? 0 <= tally.decided * 2
-    }
-
     /// The short name of the challenge a call names, when that is not the one `here` is at.
     private func otherChallenge(_ call: ToolCall, _ desk: Desk, than here: ArenaModel) throws -> String? {
         let address = call.text("url")
@@ -218,8 +200,8 @@ extension AssistantDesk {
     }
 
     func line(_ model: ArenaModel, _ desk: Desk) -> String {
-        let parts = [model.tabName.isEmpty ? nil : model.tabName, model.code ?? "no scenario", model.modelName ?? "no model known",
-                     model.page != nil ? model.stateWords : model.arrival?.kept != nil ? "page not open yet" : "\(model.stateWords), page not open yet", model.keptWords,
+        let parts = [model.tabName.isEmpty ? nil : model.tabName, model.code ?? "no scenario", model.modelName ?? "no model known", model.stateWords, desk.runs.words(of: model), model.keptWords,
+                     model.stays && model.isAgents ? "the user keeps it open" : nil,
                      model.series.flatMap { $0.isGoing ? "series: \($0.words(forAssistants: true))" : nil },
                      model.openedBy.map { "opened by \($0)" }, worker(in: model, besidesThis: true).map { "\($0) is working in it" }]
         return "\(number(of: model, desk)). \(parts.compactMap(\.self).joined(separator: " | "))\(model.isInFront ? " | in front" : "")"

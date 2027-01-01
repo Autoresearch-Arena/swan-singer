@@ -6,7 +6,7 @@
 //         A page that rests, and a look at the page after a switch to one model, by Claude Opus 5.6 Low, on behalf of Mark Barney (29-December-2026)
 //         A page that rests, and who opened the tab, by Claude Opus 5.6 Low, on behalf of Mark Barney (29-December-2026)
 //         When a chat that goes on was last handed in, for its mark, by Claude Mythos 5.2, on behalf of Mark Barney (31-December-2026)
-//         The window it is in, by Claude Opus 5.6, on behalf of Mark Barney (1-January-2027)
+//         The window it is in, and how long it has been quiet, by Claude Opus 5.6, on behalf of Mark Barney (1-January-2027)
 // Date: 1-January-2027
 // PURPOSE: State behind the Arena screen: the page, the challenge read from it, the text you are writing for each
 //          field, and your attempts. The Arena is asked once when a challenge opens and once per button press;
@@ -161,8 +161,22 @@ final class ArenaModel {
     /// The page was opened before you signed in, so it does not know that you have since.
     @ObservationIgnored private(set) var isSignedOut = false
     private(set) var isClosed = false
-    /// When you or an assistant last did something in this tab.
+    /// When something was last done in this tab, by whomever, the app's own looking after runs included.
     @ObservationIgnored var lastUsed = Date.now
+    /// When you or an assistant last worked in it. Kept between launches, as it says how long the tab has been quiet.
+    @ObservationIgnored var touched: Date
+    /// When it was made. Nil for one from before that was kept, which the app closes only when it can account for its runs.
+    @ObservationIgnored let born: Date?
+    /// The session of an assistant that last worked in it.
+    @ObservationIgnored var session: String?
+    /// You looked into this agents' tab, moved it or asked to keep it, so it never closes by itself.
+    var stays: Bool { didSet { if stays != oldValue { home?.keep() } } }
+    /// The chat of a run that the page is opened for next time, when that is not the tab's own.
+    @ObservationIgnored var wantsChat: String?
+    /// Since when the page's submit button has been grey.
+    @ObservationIgnored private(set) var greySince: Date?
+    /// A watch for the run that was sent last is on. See Judging.
+    var isWatched: Bool { judging != nil }
 
     var learned: ([Attempt], String) -> Void { get { shared.learned } set { shared.learned = newValue } }
     @ObservationIgnored private var windows: ArenaWindows?
@@ -186,6 +200,7 @@ final class ArenaModel {
         (tab, tabName, tryID, isFirst, openedBy) = (kept.id, kept.name ?? "", kept.tryID, kept.isFirst == true, kept.openedBy)
         (lastModel, lastCode, lastSite, wantsSite) = (kept.model ?? "", kept.code ?? "", kept.site ?? "", kept.site ?? "")
         label = kept.label
+        (touched, born, session, stays) = (kept.touched ?? .now, kept.born, kept.session, kept.stays == true)
         drawer = ArenaDrawer(memory: shared.drawer)
         let last = kept.isFirst == true ? "" : ".\(kept.id)"
         drafts = shared.settings.dictionary(forKey: "arenaDrafts" + last) as? [String: String] ?? [:]
@@ -206,7 +221,8 @@ final class ArenaModel {
     /// What is kept of this tab between launches. The unsent text has places of its own.
     var kept: KeptTab {
         KeptTab(id: tab, name: tabName.isEmpty ? nil : tabName, tryID: tryID, slug: known?.slug, scenario: scenarioID.isEmpty ? nil : scenarioID,
-                code: code, model: modelName, models: batch.isEmpty ? nil : batch, site: lastSite.isEmpty ? nil : lastSite, chat: chat, chatID: chatID, isFirst: isFirst ? true : nil, openedBy: openedBy, label: label)
+                code: code, model: modelName, models: batch.isEmpty ? nil : batch, site: lastSite.isEmpty ? nil : lastSite, chat: chat, chatID: chatID, isFirst: isFirst ? true : nil, openedBy: openedBy, label: label,
+                touched: touched, born: born, session: session, stays: stays ? true : nil)
     }
     private func keep(_ texts: [String: String], at name: String) {
         guard !isClosed else { return }
@@ -236,7 +252,8 @@ final class ArenaModel {
             watch = page.view.observe(\.url) { [weak self] _, _ in
                 Task { @MainActor in self?.moved() }
             }
-            shared.load(page.view, known.map { Self.address($0.slug, chat == nil ? nil : chatID) } ?? ArenaPage.home)
+            shared.load(page.view, known.map { Self.address($0.slug, wantsChat ?? (chat == nil ? nil : chatID)) } ?? ArenaPage.home)
+            wantsChat = nil
         } catch { problem = error.localizedDescription }
     }
     /// With a chat the page opens right in it, as its own links do.
@@ -248,8 +265,9 @@ final class ArenaModel {
     /// Takes in a look at the page.
     func saw(_ now: ArenaPage.Glance) {
         let isNew = now.running && glance?.running != true
-        // Also one that was launched on the page itself. After a send from the app this is replaced by the watch that knows its try.
-        if isNew { submitWhenOver(pace: shared.pace) {} }
+        // Also one that was launched on the page itself. After a send from the app this is replaced by the watch that knows its try, and a
+        // watch that is on already goes on.
+        if isNew, judging == nil { submitWhenOver(pace: shared.pace) {} }
         if isNew { judged = Set(attempts.filter { $0.summary.outcome != .pending }.map(\.id)) }
         else if !now.running, now.boxes > 0 && now.chat?.begun != true || now.folded || now.scenario != glance?.scenario { judged = nil }
         // The chat that was just begun from here has its id now.
@@ -271,10 +289,12 @@ final class ArenaModel {
             let count = now.model.firstMatch(of: /\d+/).flatMap { Int($0.0) }
             if !now.model.lowercased().hasPrefix("batch") || count != nil && count != batch.count { batch = [] }
         }
+        greySince = !now.running && now.isAnswering ? greySince ?? .now : nil
         if now != glance {
             glance = now
             home?.keep()
         }
+        if isNew { shared.runs?.saw(runIn: self) }
         // An empty form can come without a new address, or too late for the look that follows one. Copied text waits for it.
         if let arrival, arrival.needsForm, now.boxes > 0, now.scenario == arrival.scenario, scenarioID == arrival.scenario {
             run { [self] in

@@ -175,6 +175,11 @@ final class TriesModel {
         guard let chat = tab.chatID, let series = tab.lastSeries, let one = tab.tryID, find(one)?.series(series) != nil else { return }
         try? change { try $0.note(chat: chat, in: series, of: one) }   // only makes its attempt easier to find
     }
+    /// The same for a run that was sent once, whatever tab it is in by now.
+    func note(chat: String, in series: Try.Series.ID, of one: Try.ID) {
+        guard find(one)?.series(series)?.series.wanted == 1 else { return }   // each send of a series is a chat of its own
+        try? change { try $0.note(chat: chat, in: series, of: one) }
+    }
     /// This tab's own chat was handed to the judge. It goes on and can be handed in again, so each time is kept with the send that
     /// began it; results says how often that was.
     func note(handedIn tab: ArenaModel) {

@@ -4,6 +4,7 @@
 //         Send says where it goes, and refuses when that is not what was asked for, by Claude Mythos 5.2, on behalf of Mark Barney (31-December-2026)
 //         What send says of a chat that goes on, which stays open after a submit, by Claude Mythos 5.2, on behalf of Mark Barney (31-December-2026)
 //         Models set by arena_target, as in MrGoose, by Claude Opus 5.6, on behalf of Mark Barney (1-January-2027)
+//         How many runs still wait, and how to see that one was submitted, by Claude Opus 5.6, on behalf of Mark Barney (1-January-2027)
 // Date: 31-December-2026, changed 1-January-2027
 // PURPOSE: What the assistants' tools for setting up several models and for sending do. Before send presses anything it reads
 //          from the page which scenario and which models the tab is at. A call that names another scenario or other models is
@@ -28,15 +29,15 @@ extension AssistantDesk {
             let place = try await aim(call, arena, desk)
             if times > 1 {
                 let said = try await sendSeries(times, untilBreak: call.flag("until_break"), from: arena, desk)
-                return "Sent from tab \(number(of: arena, desk)): \(place). \(said)"
+                return "Sent from tab \(number(of: arena, desk)): \(place). \(said) \(RunKeeper.finish) \(desk.runs.waiting(in: arena, for: call))"
             }
             let submits = call.flag("submit"), sent = try await desk.sendInLine(from: arena, submits: submits), name = "tab \(number(of: arena, desk))"
             var news = sent
             news.words = "Sent from \(name): \(place). \(sent.words)"
             // A chat that goes on is scouted turn by turn, and a submit is not its end: it stays open and can be handed in again.
-            if news.isInChat, !submits { return "\(news.words) The answer takes a while: arena_tabs says when it is there, and arena_response with slot \(number(of: arena, desk)) reads it. arena_write without a title then puts in the next message of the same chat, and submit hands the chat to the judge as it stands then. It stays open after that: read the judge's points for each rule, go on in the same chat and submit again, as often as the work needs." }
-            if news.isInChat { return "\(news.words) The answer takes a while, and the chat is submitted to the judge by itself as soon as the agent has answered. arena_response with slot \(number(of: arena, desk)) waits for the judge's points. The chat stays open: arena_write without a title puts in its next message, and submit hands it in again after that." }
-            return "\(news.words) The answer takes a while, and the run is submitted to the judge by itself when it is over. \(news.one == nil ? "arena_tabs says whether the run is still going, and attempt_list with refresh reads how it ended." : "arena_response with slot \(number(of: arena, desk)) waits for how it ended.") Then go on with the next."
+            if news.isInChat, !submits { return "\(news.words) The answer takes a while: arena_tabs says when it is there, and arena_response with slot \(number(of: arena, desk)) reads it. arena_write without a title then puts in the next message of the same chat, and submit hands the chat to the judge as it stands then, as often as the work needs. Nobody else submits it while you are here: submit it, read its points and close_tab before you finish." }
+            if news.isInChat { return "\(news.words) The answer takes a while, and the chat stays open after it: arena_write without a title puts in its next message. \(RunKeeper.finish) \(desk.runs.waiting(in: arena, for: call))" }
+            return "\(news.words) \(RunKeeper.finish)\(news.one == nil ? " This one has no named try, so arena_tabs and attempt_list with refresh tell of it." : "") \(desk.runs.waiting(in: arena, for: call))"
         default: return nil
         }
     }

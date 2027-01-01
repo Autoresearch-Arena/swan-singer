@@ -1,6 +1,7 @@
 // Author: Claude Opus 5.6 High, corrected after a review by Claude Opus 5.6 Low, on behalf of Mark Barney
 //         Chat pages of every kind by Claude Opus 5.6 Low, on behalf of Mark Barney (28-December-2026)
-// Date: 28-December-2026
+//         Waits while submit is grey, and leaves out a run that failed by itself, by Claude Opus 5.6, on behalf of Mark Barney (1-January-2027)
+// Date: 28-December-2026, changed 1-January-2027
 // PURPOSE: Sends the same form several times in a row from one tab. Each time it waits until the run on the page is over, presses
 //          New, puts exactly the same texts, days, menus, models and site back, and sends after the same checks as ever. It stops
 //          at the first thing that is not as it should be, when you press Stop, and if asked at the first break. It never sends
@@ -76,7 +77,7 @@ extension Desk {
         run.step = .running
         try await waitForRun(run, in: tab)
         // Before New, and before the verdict is waited for: without this there is none.
-        _ = try await tab.inLine { try await tab.submitToJudge() }
+        if await !runs.hasFailed(tab) { _ = try await tab.inLine { try await tab.submitToJudge() } }
         if run.isStopping { throw CancellationError() }
         if run.wish.untilBreak {
             run.step = .verdict
@@ -114,7 +115,8 @@ extension Desk {
             guard tab.scenarioID == text.scenario else { throw EngineError(message: "The tab went to another scenario.") }
             let now = try? await page.glance()
             if let now, !tab.busy { tab.saw(now) }   // the tab's mark, also while its row is not showing
-            if now?.running == true { (calm, hasSeen) = (0, true) } else if let now, now.attempt || now.boxes > 0 {
+            // A grey submit button says the same: the model is still answering.
+            if now?.running == true || tab.isGrey { (calm, hasSeen) = (0, true) } else if let now, now.attempt || now.boxes > 0 {
                 let isPlain = now.boxes > 0 || now.new == true
                 (calm, wasPlain) = (isPlain == wasPlain ? calm + 1 : 1, isPlain)
             } else { calm = 0 }

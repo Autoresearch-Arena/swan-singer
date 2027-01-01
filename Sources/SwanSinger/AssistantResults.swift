@@ -4,6 +4,7 @@
 //         A chat that goes on and is judged more than once, by Claude Mythos 5.2, on behalf of Mark Barney (31-December-2026)
 //         Two windows, yours and the agents', by Claude Opus 5.6, on behalf of Mark Barney
 //         Half of arena_response, as MrGoose calls it, by Claude Opus 5.6, on behalf of Mark Barney (1-January-2027)
+//         Where each run is that has no verdict, and runs that failed without one, by Claude Opus 5.6, on behalf of Mark Barney (1-January-2027)
 // Date: 31-December-2026, changed 1-January-2027
 // PURPOSE: How what was sent ended, for arena_response: waits up to 45 seconds for the next verdict on what was sent, then gives the
 //          table by model and one line for each attempt, and says whether there is more to wait for. Also begins and stops a
@@ -87,6 +88,7 @@ extension AssistantDesk {
         let lines = await lines(tally.attempts, desk)
         if !lines.isEmpty { said.append("Attempts, the newest first:\n\(lines.joined(separator: "\n"))") }
         if tally.attempts.count > Self.mostLines { said.append("\(tally.attempts.count - Self.mostLines) older ones are left out here. tries_history with try lists them all.") }
+        if !tally.failed.isEmpty { said.append(tally.failed.map { "- failed on \($0.model): called \(Self.isHushed ? "a tool" : $0.tool), which the scenario's rules forbid. Not submitted, so there is no verdict. Its record is kept." }.joined(separator: "\n")) }
         if tally.unseen > 0 { said.append("\(tally.unseen) of the pending \(tally.unseen == 1 ? "is" : "are") not among the attempts the Arena has listed so far.") }
         if series == nil {
             let others = one.often.filter { $0.version != version }.map { "Version \($0.version), another text: \($0.words)." }
@@ -95,6 +97,10 @@ extension AssistantDesk {
         var end = next(tally, run, desk, tab != nil ? name : "try \(one.code)", isReading: isReading)
         // Not the end of a chat that goes on: the points are read, and it goes on in the same tab.
         if let notHandedIn { end += " \(notHandedIn)" } else if isOwnChat, !isReading { end += " The chat in \(name) stays open: arena_write without a title puts in its next message, and submit hands it in again after that." }
+        // Where each run is, so that grey or stuck never reads as over.
+        let mine = tab.map { desk.runs.runs(of: $0) } ?? desk.runs.list.filter { $0.one == one.id }
+        if mine.contains(where: \.waits), let words = mine.words { end += " \(words). Grey or still answering is no error: wait and call again." }
+        else if tally.pending == 0, run?.isGoing != true, !isReading, tab?.isAgents == true, notHandedIn == nil { end += " When you have read it, close the tab with close_tab." }
         said.append(end)
         return Counted(text: said.joined(separator: "\n\n"), attempts: tally.attempts, isPending: tally.pending > 0 || run?.isGoing == true || isReading, arena: tab)
     }

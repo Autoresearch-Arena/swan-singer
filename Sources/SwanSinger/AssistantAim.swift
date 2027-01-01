@@ -1,4 +1,5 @@
 // Author: Claude Opus 5.6, on behalf of Mark Barney
+//         A tab that sleeps, by Claude Opus 5.6, on behalf of Mark Barney
 // Date: 1-January-2027
 // PURPOSE: Which tab arena_form, arena_target, arena_write and spread work in when the call names a scenario or a try's title and no tab,
 //          as MrGoose does it: work that stands in a tab is never written over by work for another scenario or another try. It goes
@@ -33,7 +34,7 @@ extension AssistantDesk {
     }
 
     /// A run was made from what the tab shows, so it stays where it is.
-    private static func wasSent(_ tab: ArenaModel) -> Bool { ![.empty, .filled, .changed].contains(tab.state) || tab.series?.isGoing == true || tab.glance?.chat?.begun == true }
+    private static func wasSent(_ tab: ArenaModel) -> Bool { ![.empty, .filled, .changed, .asleep].contains(tab.state) || tab.series?.isGoing == true || tab.glance?.chat?.begun == true }
 
     /// The tab, and whether it was opened for this.
     func goal(_ call: ToolCall, _ desk: Desk) async throws -> (tab: ArenaModel, isNew: Bool) {
