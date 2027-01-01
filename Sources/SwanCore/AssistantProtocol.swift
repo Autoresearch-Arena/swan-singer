@@ -1,5 +1,6 @@
 // Author: Claude Opus 5.6 Low, on behalf of Mark Barney
-// Date: 26-December-2026, changed 27-December-2026
+//         Which session a call is from, by Claude Opus 5.6, on behalf of Mark Barney (1-January-2027)
+// Date: 26-December-2026, changed 1-January-2027
 // PURPOSE: The conversation with an assistant such as Claude Code, Codex or Gemini, in the Model Context Protocol: one JSON
 //          message a line. Understands the newest version (2026-07-28, where every request stands by itself) and the older
 //          ones that begin with a greeting, because assistants still use both. Knows nothing about the Arena: which tools
@@ -20,7 +21,10 @@ public struct ToolCall: Codable, Sendable {
     public let arguments: Data
     /// Which assistant it is, such as "Claude Code". Nil when it did not say.
     public var by: String?
-    public init(tool: String, arguments: Data, by: String? = nil) { (self.tool, self.arguments, self.by) = (tool, arguments, by) }
+    /// Which connection it came over, so that two sessions of the same assistant are told apart. Each helper makes one up when it
+    /// starts. Nil for a single call from a shell, which has no session, and for a helper from before there were any.
+    public var session: String?
+    public init(tool: String, arguments: Data, by: String? = nil, session: String? = nil) { (self.tool, self.arguments, self.by, self.session) = (tool, arguments, by, session) }
 
     private var values: [String: Any] { (try? JSONSerialization.jsonObject(with: arguments)) as? [String: Any] ?? [:] }
     /// The same, with a list or an object that was written as a text opened, because models do both. A text that only begins like
@@ -55,7 +59,7 @@ public struct ToolCall: Codable, Sendable {
     public func items(_ name: String) -> [ToolCall]? {
         let value = opened(name)
         return (value as? [Any] ?? (value as? [String: Any]).map { [$0] })?.map { one in
-            ToolCall(tool: tool, arguments: (one as? [String: Any]).flatMap { try? JSONSerialization.data(withJSONObject: $0) } ?? Data("{}".utf8), by: by)
+            ToolCall(tool: tool, arguments: (one as? [String: Any]).flatMap { try? JSONSerialization.data(withJSONObject: $0) } ?? Data("{}".utf8), by: by, session: session)
         }
     }
     /// A chain of transforms: each a name, or a name with its setting.
@@ -140,14 +144,18 @@ public enum AssistantProtocol {
 /// starts itself anew on the same line and says that its list of tools changed, so a session that is open gets the new ones.
 public enum AssistantHelper {
     private static let renewed = "SWANSINGER_RENEWED"
+    /// The session's id goes along when the helper starts itself anew, so an update of the app does not cost a session its tab.
+    private static let sessionKey = "SWANSINGER_SESSION"
 
     public static func run(version: String, socket: URL = AssistantSocket.file) {
+        let session = ProcessInfo.processInfo.environment[sessionKey] ?? UUID().uuidString
+        unsetenv(sessionKey)
         let calls = DispatchGroup(), writing = NSLock(), underWay = Counter()
         @Sendable func write(_ line: String) { writing.withLock { FileHandle.standardOutput.write(Data((line + "\n").utf8)) } }
         @Sendable func reply(_ line: String, _ asker: String?) {
             func ask(_ call: ToolCall) -> ToolAnswer {
                 var call = call
-                call.by = asker
+                (call.by, call.session) = (asker, session)
                 return AssistantSocket.ask(call, at: socket)
             }
             if let answer = AssistantProtocol.answer(line, version: version, call: ask) { write(answer) }
@@ -170,9 +178,10 @@ public enum AssistantHelper {
             defer { seen = now }
             guard underWay.isZero, let now, now != first, now == seen, FileManager.default.isExecutableFile(atPath: program) else { return }
             setenv(renewed, (isGreeted ? "greeted " : "") + (asker ?? ""), 1)
+            setenv(sessionKey, session, 1)
             var words = ([program] + CommandLine.arguments.dropFirst()).map { strdup($0) } + [nil]
             execv(program, &words)
-            unsetenv(renewed)   // it did not start, so this one goes on
+            for name in [renewed, sessionKey] { unsetenv(name) }   // it did not start, so this one goes on
         }) {
             if line.isEmpty { continue }
             asker = AssistantProtocol.asker(in: line) ?? asker
