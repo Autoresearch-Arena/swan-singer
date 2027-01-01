@@ -1,13 +1,15 @@
 // Author: Claude Mythos 5.2, on behalf of Mark Barney
 //         Scenarios that OpenCode may read in full, by Claude Opus 5.6 Low, on behalf of Mark Barney (31-December-2026)
+//         A list of its own for Claude Code, by Claude Mythos 5.2 High, on behalf of Mark Barney (31-December-2026)
 // Date: 31-December-2026
 // PURPOSE: Which challenges are sealed for assistants, and what stands in an answer in place of their words. A challenge is
 //          sealed when its short name or its name has "hazard" in it, or when the owner put its short name in the list kept in
 //          the app's settings ("sealedChallenges"). A second setting ("sealedOpenToAssistants") lets assistants work there with
 //          codes, dates and results and no text. A third ("sealedFreeForOpenCode") names single scenarios whose text OpenCode
-//          alone may read, for an owner whose own model works on them there. Gives every sealed thing a neutral label that is the same after every start,
+//          alone may read, for an owner whose own model works on them there, and a fourth ("sealedFreeForClaude") does the
+//          same for Claude Code, for a scenario the owner works on with it by name. Gives every sealed thing a neutral label that is the same after every start,
 //          takes known sealed names and marked-off texts out of an answer, and finds the few codes nearest to a misspelled one,
-//          so that no error message has to list everything. Reads the three settings; writes nothing. Used by the app's
+//          so that no error message has to list everything. Reads the four settings; writes nothing. Used by the app's
 //          AssistantDesk, which passes every tool answer and every error through here.
 // SRP/DRY check: Pass - values and text work only. Which names are sealed right now is gathered by the app (AssistantSeal),
 //          fences are written by Markup.fenced and marked-off material by LibrarianQuestion.handedOver; this only finds them.
@@ -15,7 +17,7 @@ import Foundation
 
 public enum Seal {
     /// The settings' names. The list holds short names of challenges, such as "feed-the-ducks".
-    public static let listKey = "sealedChallenges", openKey = "sealedOpenToAssistants", freeKey = "sealedFreeForOpenCode"
+    public static let listKey = "sealedChallenges", openKey = "sealedOpenToAssistants", freeKey = "sealedFreeForOpenCode", freeClaudeKey = "sealedFreeForClaude"
 
     /// What a tool says in place of its answer when a sealed challenge is not open to assistants.
     public static let closed = "This challenge is sealed for assistants. The user can open it in the app's Assistants settings."
@@ -35,6 +37,16 @@ public enum Seal {
     public static var free: Set<String> { free(in: UserDefaults.standard.string(forKey: freeKey) ?? "") }
     public static func free(in line: String) -> Set<String> {
         Set(line.lowercased().split { $0 == " " || $0 == "," || $0.isNewline }.map(String.init).filter { $0.contains("/") })
+    }
+
+    /// The scenarios one assistant may read in full, by the name it goes by in the app: OpenCode's list for OpenCode, Claude
+    /// Code's for Claude Code, nothing for anybody else, the tools from a shell included. Two lists on purpose: what the owner
+    /// opens to a model of their own is not open to Claude by that, and the other way round.
+    public static func free(for asker: String?) -> Set<String> {
+        let asker = asker?.lowercased() ?? ""
+        if asker.contains("opencode") { return free }
+        if asker.contains("claude code") { return free(in: UserDefaults.standard.string(forKey: freeClaudeKey) ?? "") }
+        return []
     }
 
     /// True for a challenge that assistants must not read. Either of the two may be missing.

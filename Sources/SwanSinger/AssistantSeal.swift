@@ -2,6 +2,7 @@
 // Date: 31-December-2026
 //         Codes in place of titles for every other challenge, by Claude Mythos 5.2, on behalf of Mark Barney (31-December-2026)
 //         The scenarios OpenCode may read in full, by Claude Opus 5.6 Low, on behalf of Mark Barney (31-December-2026)
+//         The same for Claude Code, from a list of its own, by Claude Mythos 5.2 High, on behalf of Mark Barney (31-December-2026)
 // PURPOSE: The seal on the assistants' tools, as far as it needs what the app knows: which challenge a call is about, before
 //          any page is opened for it; which tools read a challenge's text and so do not run while it is sealed; the names of
 //          every sealed challenge, scenario, try, tab and site that the app knows, for taking them out of answers; and the
@@ -100,11 +101,12 @@ extension AssistantDesk {
     /// Tools that stay within the one scenario of the tab they name. Lists that go over a whole challenge are not among them.
     private static let withinOne: Set<String> = ["status", "scenario", "form", "write", "name_try", "set_models", "send", "submit", "results", "attempts", "steps"]
 
-    /// True when the owner opened exactly this to OpenCode: the call comes from OpenCode, names a tab, that tab is at a scenario
-    /// of the owner's list, and a scenario or an attempt the call names is of the same one. Any doubt leaves the seal on.
+    /// True when the owner opened exactly this to the assistant that calls: it is OpenCode or Claude Code, the call names a
+    /// tab, that tab is at a scenario of the owner's list for that assistant, and a scenario or an attempt the call names is of
+    /// the same one. Any doubt leaves the seal on.
     func isFree(_ call: ToolCall, _ desk: Desk) -> Bool {
-        let free = Seal.free
-        guard !free.isEmpty, call.by?.lowercased().contains("opencode") == true, Self.withinOne.contains(call.tool), let name = call.text("tab")?.lowercased() else { return false }
+        let free = Seal.free(for: call.by)
+        guard !free.isEmpty, Self.withinOne.contains(call.tool), let name = call.text("tab")?.lowercased() else { return false }
         let same = desk.tabs.list.filter { $0.tabName.lowercased() == name }
         guard same.count == 1, let slug = same[0].challengeSlug, let scenario = same[0].scenario, free.contains("\(slug)/\(scenario.code)".lowercased()),
               same[0].form == nil || same[0].formScenario?.id == scenario.id else { return false }

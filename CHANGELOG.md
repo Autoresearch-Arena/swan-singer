@@ -6,6 +6,13 @@ SRP/DRY check: Pass - the only file of its kind here.
 -->
 # Changelog
 
+## Not yet in a download - 31-December-2026, night (Claude Mythos 5.2 High, on behalf of Mark Barney)
+
+- New: a second line in the assistants step of Settings names single sealed scenarios that Claude Code may read in full, each as challenge/code, as the line for OpenCode does. The two lists are apart: what is open to OpenCode is not open to Claude Code by that, and the other way round. The same limits hold: only calls from that assistant that name a tab at that scenario, and only tools that stay within it. The tools from a shell, every other assistant and every other sealed scenario stay sealed.
+- Why: the owner works on a single sealed scenario with a Claude session now and then, by name, and the seal had no way to let that one through.
+- Not tested.
+- Files: `Seal`, `AssistantSeal`, `AssistantView`, `AssistantDesk` (a comment).
+
 ## Not yet in a download - 31-December-2026, evening (Claude Opus 5.6 Low, on behalf of Mark Barney)
 
 - New: The owner can name single sealed scenarios that OpenCode may read in full, in the assistants step of Settings, each as challenge/code. It counts only for calls from OpenCode that name a tab at that scenario, and only for tools that stay within it (scenario, form, write, send, submit, results, steps, attempts with that scenario or one of its ids). Every other assistant and every other sealed scenario stays as sealed as before. Why: a model of the owner's own that holds a conversation has to read the replies.

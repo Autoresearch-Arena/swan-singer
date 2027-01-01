@@ -101,7 +101,7 @@ final class AssistantDesk {
         // The fence: whatever the call was about, no answer and no error carries a sealed challenge's names, and one about a
         // sealed challenge carries no marked-off text either. The names are gathered again, as the call may have opened a tab.
         // And of every other challenge, a scenario's title comes as its code: see codedNames.
-        // A scenario the owner opened to OpenCode keeps its own words, as its rules and its goal are what the work is about.
+        // A scenario the owner opened to the assistant that calls keeps its own words, as its rules and its goal are what the work is about.
         let names = (watch.isFree ? [] : desk.map { sealedNames($0).names } ?? before?.names ?? []) + (desk.map { codedNames($0) } ?? [])
         answer = ToolAnswer(await Self.fenced(answer.text, names: names, withoutTexts: watch.isSealed), failed: answer.failed)
         if let at = entries.firstIndex(where: { $0.id == entry.id }) { entries[at].answer = answer }
