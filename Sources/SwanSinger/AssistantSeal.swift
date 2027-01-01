@@ -265,7 +265,7 @@ extension AssistantDesk {
             changed = true
         }
         guard changed, let data = try? JSONSerialization.data(withJSONObject: values) else { return call }
-        return ToolCall(tool: call.tool, arguments: data, by: call.by, session: call.session)
+        return ToolCall(tool: call.tool, arguments: data, by: call.by, session: call.session, process: call.process)
     }
 
     /// An answer or an error as an assistant gets it: without its marked-off texts when the call was about a sealed

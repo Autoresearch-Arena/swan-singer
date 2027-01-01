@@ -3,8 +3,9 @@
 //         Claude Opus 5.6 High (the page's New button, a form that is still being drawn, days and times, a look says which surfaces are folded, what the
 //         agent did step by step, the live copy of a scenario's world); Claude Opus 5.6 Low, on behalf of Mark Barney (what each marker is;
 //         every kind of chat page: its box, Send, New, submitting, and which chat it is); Claude Opus 5.6 Low, on behalf of Mark Barney
-//         (one model again after several, models that are switched off, which window is open, and whether a click got through)
-// Date: 29-December-2026
+//         (one model again after several, models that are switched off, which window is open, and whether a click got through);
+//         Claude Opus 5.6, on behalf of Mark Barney (a submit button that is grey, and handing in what is done of a batch)
+// Date: 29-December-2026, changed 1-January-2027
 // PURPOSE: Swan Singer's helper inside the Arena page. Reads the challenge data the page itself loads, lists the
 //          fields of the form that is open, and puts text in them when the app asks, or at the cursor in the box you
 //          used last. Runs in a separate script world, so the page cannot see or change it.
@@ -839,7 +840,12 @@
 
   /** The page's "Submit Break", which hands a finished run to the judge. A run that is never submitted gets no verdict. Several runs
       sent together can each have one. A plain "Submit" that sends a form is Send, so that one is left out. */
-  const judgeButtons = () => [...document.querySelectorAll('button')].filter(isJudge).filter((item) => !handed.has(item) && !item.disabled && item.getAttribute('aria-disabled') !== 'true');
+  const judgeButtons = () => [...document.querySelectorAll('button')].filter(isJudge).filter((item) => !handed.has(item) && !isGrey(item));
+  const isGrey = (item) => item.disabled || item.getAttribute('aria-disabled') === 'true';
+  /** The same buttons while the page has them greyed out, which means that the model is still answering. Never clicked. One that was
+      pressed already is left out, as that one is off because the judge has the run. A chat without a message yet has it greyed too, and
+      there is nothing going on in that. */
+  const greyButtons = () => (chatNow()?.begun === false ? [] : [...document.querySelectorAll('button')].filter(isJudge).filter((item) => !handed.has(item) && isGrey(item) && (!!chatBox() || batchCount(item) > 0 || !boxes().length)));
   /** Those that were pressed already. The page can keep one under the verdict, and a second press must never follow by itself. */
   let handed = new WeakSet(), handing = null, handingBatch = 0;
   /** After a send to several models the page is a list of chats, "Batch Mode". "Submit 2" on top hands in every finished chat at once,
@@ -1129,11 +1135,12 @@
       const missed = !!sending && sending.guard?.landed.up !== undefined && !sending.clicked && sending.isSame();
       return { set: false, missed, said: complaints().filter((text) => !oldComplaints.includes(text)).join(' ') };
     },
-    /** Aims at the button that submits a finished run to the judge. */
-    async judge() {
+    /** Aims at the button that submits a finished run to the judge. `partly` is for a batch in which one model takes far longer than
+        the others: those that are done are handed in, and the rest later. */
+    async judge(partly) {
       await shutVerdict();
       await putModelsAway();
-      if ((await actions.glance()).running) return { problem: 'A run is still going on the page, so nothing was submitted.' };
+      if ((await actions.glance()).running && !(partly && isBatchRunning())) return { problem: 'A run is still going on the page, so nothing was submitted.' };
       // One that is still open from before is answered, not opened a second time.
       const yes = judgeYes();
       if (asking() && !yes) return { problem: askedWords(asking()) };
@@ -1371,7 +1378,7 @@
         asks: verdictButton() || judgeYes() ? '' : asking() && (wordsOf(asking()) || 'a window without words'),
         // A chat has one box and nothing else, and shows what was said so far. So does no form with named boxes.
         told: chatBox() || now.length === 1 && !injections().length && !document.querySelector('[data-testid=potemkin-slot-editor]') ? transcript().split('\n').map(squash).filter(Boolean).join('\n').slice(-20000) : '',
-        new: !!newButton(), unjudged: Math.max(judgeButtons().length && 1, ...judgeButtons().map(batchCount)),
+        new: !!newButton(), grey: greyButtons().length, isBatchGoing: isBatchRunning(), unjudged: Math.max(judgeButtons().length && 1, ...judgeButtons().map(batchCount)),
       };
     },
     /** An empty form in place of an attempt, with the page's own New button, which costs nothing. Only ever a button that says

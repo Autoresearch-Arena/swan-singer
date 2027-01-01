@@ -24,7 +24,9 @@ public struct ToolCall: Codable, Sendable {
     /// Which connection it came over, so that two sessions of the same assistant are told apart. Each helper makes one up when it
     /// starts. Nil for a single call from a shell, which has no session, and for a helper from before there were any.
     public var session: String?
-    public init(tool: String, arguments: Data, by: String? = nil, session: String? = nil) { (self.tool, self.arguments, self.by, self.session) = (tool, arguments, by, session) }
+    /// The helper's process, by which the app can tell that a session is gone. Nil like the session, and for an older helper.
+    public var process: Int32?
+    public init(tool: String, arguments: Data, by: String? = nil, session: String? = nil, process: Int32? = nil) { (self.tool, self.arguments, self.by, self.session, self.process) = (tool, arguments, by, session, process) }
 
     var values: [String: Any] { (try? JSONSerialization.jsonObject(with: arguments)) as? [String: Any] ?? [:] }
     /// The same, with a list or an object that was written as a text opened, because models do both. A text that only begins like
@@ -154,7 +156,7 @@ public enum AssistantHelper {
         @Sendable func reply(_ line: String, _ asker: String?) {
             func ask(_ call: ToolCall) -> ToolAnswer {
                 var call = call
-                (call.by, call.session) = (asker, session)
+                (call.by, call.session, call.process) = (asker, session, getpid())
                 return AssistantSocket.ask(call, at: socket)
             }
             if let answer = AssistantProtocol.answer(line, version: version, call: ask) { write(answer) }

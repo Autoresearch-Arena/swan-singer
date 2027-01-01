@@ -1,7 +1,8 @@
 // Author: Claude Opus 5.6 (Low, later Max, later High, then Low; big forms and inserting at the cursor by Low; New, days and a look past folded surfaces and an attempt's chat by High; what the Arena says about markers by Low, on behalf of Mark Barney)
 //         Chat pages of every kind by Claude Opus 5.6 Low, on behalf of Mark Barney (28-December-2026)
 //         Models that are switched off, a window that is open, and clicks that did not get through by Claude Opus 5.6 Low, on behalf of Mark Barney
-// Date: 29-December-2026
+//         A submit button that is grey because the model still answers, by Claude Opus 5.6, on behalf of Mark Barney (1-January-2027)
+// Date: 29-December-2026, changed 1-January-2027
 // PURPOSE: The Arena page, open inside the app. Asks arena-page.js for the challenge, the form's fields and past
 //          attempts, and hands Swift plain values. Can fill fields, or insert at the cursor,
 //          when told to. Send is pressed only through `send`, once each time it is called.
@@ -294,9 +295,10 @@ public final class ArenaPage {
     /// has no finished run any more.
     public enum JudgePress: Sendable { case pressed, missed, nothingLeft }
     /// Presses the page's own Submit Break once, for a run that is over. Needs the screen; `judged` does not.
-    public func judge() async throws -> JudgePress {
+    /// `partly` hands in what is done of a batch while others in it still go on.
+    public func judge(partly: Bool = false) async throws -> JudgePress {
         guard isOnScreen else { throw EngineError(message: "The Arena page is not showing, so nothing was submitted.") }
-        let aim = try await answer("judge")
+        let aim = try await answer("judge", partly)
         if let problem = aim.problem { throw EngineError(message: problem) }
         if aim.none == true { return .nothingLeft }
         guard let at = aim.at, try await press(at) else { return .missed }
@@ -359,6 +361,12 @@ public final class ArenaPage {
         public var asks: String?
         /// Runs on the page that are over and were not handed to the judge. Without that there is never a verdict.
         public var unjudged: Int?
+        /// Submit buttons that the page has greyed out. The model is still answering then: it is neither over nor nothing to submit.
+        public var grey: Int?
+        /// A batch in which some are still running. Others in it can be over already.
+        public var isBatchGoing: Bool?
+        /// A model is still answering, by the page's own words or by its grey submit button.
+        public var isAnswering: Bool { running || (grey ?? 0) > 0 && (unjudged ?? 0) == 0 }
 
         /// The form was read since, and says more.
         public mutating func note(_ form: ArenaForm) {

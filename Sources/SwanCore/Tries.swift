@@ -2,7 +2,7 @@
 //         The chat of an attempt by Claude Opus 5.6 Low, on behalf of Mark Barney (28-December-2026)
 //         An attempt back in the form by Claude Opus 5.6 Low, on behalf of Mark Barney (29-December-2026)
 //         Each hand-in of a chat that goes on is written down, by Claude Mythos 5.2, on behalf of Mark Barney (31-December-2026)
-//         Your verdict on a try as a whole, by Claude Opus 5.6, on behalf of Mark Barney (1-January-2027)
+//         Your verdict on a try as a whole, and sends that failed without a judge, by Claude Opus 5.6, on behalf of Mark Barney (1-January-2027)
 // Date: 31-December-2026, changed 1-January-2027
 // PURPOSE: Named tries: what you wrote for a scenario, under a short name such as AU-01, with its versions, tags, the idea
 //          behind it, and how it ended on each model. Numbers them, tells which attempt from the Arena is which try by
@@ -462,6 +462,16 @@ public struct TryList: Codable, Sendable {
             guard let known = tries[at].versions[version].series?.firstIndex(where: { $0.id == series }), tries[at].versions[version].series?[known].wanted == 1 else { continue }
             let before = tries[at].versions[version].series?[known].handedIn ?? []
             tries[at].versions[version].series?[known].handedIn = before + [date]
+            changed = true
+        }
+    }
+
+    /// A send is known to have failed on a model, because the agent called this tool, and it was not handed in.
+    public mutating func note(failed tool: String, on model: String, send: Date, in series: Try.Series.ID, of id: UUID) throws {
+        let at = try index(id), new = Try.Series.Failed(send: send, model: model, tool: tool)
+        for version in tries[at].versions.indices {
+            guard let known = tries[at].versions[version].series?.firstIndex(where: { $0.id == series }), tries[at].versions[version].series?[known].failed?.contains(new) != true else { continue }
+            tries[at].versions[version].series?[known].failed = (tries[at].versions[version].series?[known].failed ?? []) + [new]
             changed = true
         }
     }

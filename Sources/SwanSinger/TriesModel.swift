@@ -2,6 +2,7 @@
 //         Chat pages of every kind by Claude Opus 5.6 Low, on behalf of Mark Barney (28-December-2026)
 //         Each hand-in of a chat that goes on is written down, by Claude Mythos 5.2, on behalf of Mark Barney (31-December-2026)
 //         Two windows, yours and the agents', by Claude Opus 5.6, on behalf of Mark Barney
+//         Failed sends and text that was never sent, by Claude Opus 5.6, on behalf of Mark Barney
 // Date: 31-December-2026, changed 1-January-2027
 // PURPOSE: The named tries as the app holds them: the list for every screen, and each change to it, written down at once.
 //          Told about every batch of attempts the Arena page gives, and joins them to the tries that sent them. Also says
@@ -182,6 +183,16 @@ final class TriesModel {
     }
     func note(sent version: Int, of id: Try.ID, to models: [String], in series: Try.Series.ID, wanted: Int) throws {
         try change { try $0.note(sent: version, of: id, to: models, in: series, wanted: wanted) }
+    }
+    func note(failed tool: String, on model: String, send: Date, in series: Try.Series.ID, of id: Try.ID) throws { try change { try $0.note(failed: tool, on: model, send: send, in: series, of: id) } }
+    /// Text that was in a tab and never sent, kept as a try before that tab closes by itself. One that holds exactly this already is enough.
+    @discardableResult func keepUnsent(_ texts: [NamedText], at code: String, of challenge: String) throws -> Try? {
+        guard TryList.canName(texts) else { return nil }
+        if let known = shelf.holding(texts, scenario: code, challenge: challenge) { return known.one }
+        let longest = texts.filter { $0.spot?.place != Spot.markers }.max { $0.text.count < $1.text.count }?.text ?? ""
+        let start = "Not sent: \(longest.split(whereSeparator: \.isWhitespace).prefix(6).joined(separator: " ").prefix(48))"
+        let title = ([start] + (2...999).map { "\(start) \($0)" }).first { shelf.titled($0, scenario: code, challenge: challenge) == nil } ?? start
+        return try change { try $0.keep(texts, title: title, tags: ["not sent"], idea: "Was in an agents' tab that closed by itself. It was never sent.", scenario: code, challenge: challenge).one }
     }
     func end(series: Try.Series.ID, of id: Try.ID, _ why: String, shown: String) throws { try change { try $0.end(series: series, of: id, why, shown: shown) } }
 

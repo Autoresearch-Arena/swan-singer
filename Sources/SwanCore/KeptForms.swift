@@ -1,5 +1,6 @@
 // Author: Claude Opus 5.6 High; texts in doubt, partly back or sent meanwhile by Claude Opus 5.6 Low, on behalf of Mark Barney
-// Date: 27-December-2026
+//         A kept text as a try holds it, by Claude Opus 5.6, on behalf of Mark Barney
+// Date: 27-December-2026, changed 1-January-2027
 // PURPOSE: The text in the Arena page's own form, kept for when the page or the app goes away before it was sent. Says what is
 //          kept of a tab: what its page holds now, and texts that are not on the page and wait to go back or to be let go.
 //          FormStore writes that down in the folder it is given, one file for each tab, whole or not at all.
@@ -195,6 +196,17 @@ public struct KeptForms: Codable, Sendable, Equatable {
 }
 
 // MARK: On disk
+
+extension KeptForm {
+    /// The same as a named try holds it. Messages have no place and go by their number there.
+    public var asTexts: [NamedText] {
+        var messages = 0
+        return boxes.filter { !$0.text.isEmpty }.map { box in
+            if box.spot == nil { messages += 1 }
+            return NamedText(name: box.spot == nil ? "Message \(messages)" : box.name, text: box.text, spot: box.spot)
+        }
+    }
+}
 
 /// A file for each tab, so that writing one never touches another's.
 public struct FormStore: Sendable {
