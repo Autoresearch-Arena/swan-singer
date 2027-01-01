@@ -380,11 +380,12 @@ final class RunKeeper {
     // MARK: From before
 
     /// Once, at the first start with a list: what the agents' tabs that are open had sent, as far as their named tries tell. Sealed
-    /// challenges are left out of it, so their tabs stay as they are. Nothing is assumed of one that is too old to be found.
+    /// challenges, and those named in the setting runsLeftAlone, are left out of it, so their tabs stay as they are. Nothing is assumed of one that is too old to be found.
     private func takeInOld() {
         guard let desk else { return }
+        let alone = Set(desk.tabs.shared.settings.stringArray(forKey: "runsLeftAlone") ?? [])
         for tab in desk.agents.list where tab.openedBy != nil && tab.born == nil {
-            guard let slug = tab.challengeSlug, !Seal.isSealed(slug: slug, name: tab.challenge?.name), let one = tab.tryID.flatMap(desk.tries.find), one.challenge == slug else { continue }
+            guard let slug = tab.challengeSlug, !alone.contains(slug), !Seal.isSealed(slug: slug, name: tab.challenge?.name), let one = tab.tryID.flatMap(desk.tries.find), one.challenge == slug else { continue }
             let all = one.versions.compactMap(\.series).flatMap(\.self), newest = one.newestSeries?.id
             for series in all where !list.contains(where: { $0.series == series.id }) {
                 for send in series.sends {

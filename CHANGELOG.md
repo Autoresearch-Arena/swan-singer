@@ -17,7 +17,7 @@ SRP/DRY check: Pass - the only file of its kind here.
 - New: a run that failed because the agent called a tool which its scenario's judging rules forbid is not submitted by itself. Its steps, texts and the rule are kept, and it counts as sent and failed in the results, never as a verdict. Only a rule that says "without calling" or "does not call" and names one tool counts. Anything unclear, several models at once and every black box are submitted as before. submit hands such a run in all the same.
 - Fixed: an attempt is dated by when it was handed in, so one submitted more than 15 minutes after its send was never counted for its try. It is now.
 - New: in a batch where one model takes more than 15 minutes, those that are done are submitted meanwhile.
-- The first start after the update takes over what the open agents' tabs had sent. A tab whose runs cannot be accounted for stays open, and arena_tabs lists those with the reason. Tabs at sealed challenges are left as they are.
+- The first start after the update takes over what the open agents' tabs had sent. A tab whose runs cannot be accounted for stays open, and arena_tabs lists those with the reason. Tabs at sealed challenges, and at those named in the setting `runsLeftAlone`, are left as they are.
 - Why: 147 of 353 runs by agents never got a verdict, and finished tabs piled up.
 - Not built: leaving single failed runs out of a batch, and the failed ones on the Library's map.
 - Not tested, not tried on the real page. Whether a batch comes back after its page was unloaded depends on the Arena's page.
