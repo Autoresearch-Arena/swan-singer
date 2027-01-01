@@ -5,7 +5,8 @@
 //          page shows, has finished runs handed in, asks for the attempts, and ends a run only when its attempt has a verdict. A
 //          submit button that is grey means that the model still answers, so it is waited for, and the looks get rarer with time.
 //          A run whose page is not loaded gets it loaded again, and one whose tab is gone or has other work gets a tab of its own, never more
-//          than three at once. It gives up on none: after a while it only looks every two hours.
+//          than three at once. It gives up on none that has a page: after a while it only looks every two hours. One of which neither a page
+//          nor an attempt was found for more than a day is called unknown, and its tab stays open and is named.
 //          A run that called a tool which the scenario's rules forbid is taken down whole and not handed in, unless somebody asks for
 //          that in so many words. In a batch that is not done, because the page hands in the whole batch at once.
 //          A chat that goes on is handed in as it stands once its session is gone and it has been quiet for an hour.
@@ -161,6 +162,9 @@ final class RunKeeper {
             if $0.state == .answering { $0.state = .waiting }
             // Send was pressed and nothing of it ever showed up, neither on the page nor among the attempts.
             if $0.isInDoubt, $0.looks > 3 || $0.sent.timeIntervalSinceNow < -14 * 86_400 { $0.state = .unknown }
+            // For more than a day neither its page nor an attempt could be found. It is named as such, and its tab stays. Not one that is stuck:
+            // that has a page, and is tried again for as long as it takes.
+            if $0.state == .waiting, $0.looks >= 15, $0.sent.timeIntervalSinceNow < -2 * 86_400 { $0.state = .unknown }
         } }
     }
 
